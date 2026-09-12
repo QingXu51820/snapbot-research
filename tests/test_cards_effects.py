@@ -1,0 +1,227 @@
+from snapbot.cards import default_registry
+from snapbot.engine.effects import run_effects
+from snapbot.engine.state import LocationInPlay, MatchState
+
+REGISTRY = default_registry()
+
+
+def make_state() -> MatchState:
+    state = MatchState(seed=1, registry=REGISTRY)
+    state.locations = [LocationInPlay("Ruins", revealed=True) for _ in range(3)]
+    state.turn = 3
+    return state
+
+
+def place(state: MatchState, def_id: str, owner: int, location: int, *, revealed: bool = True, power_delta: int = 0):
+    eid = state.new_card(def_id, owner, "board", location=location)
+    card = state.cards[eid]
+    card.revealed = revealed
+    card.turn_resolved = state.turn
+    card.power_delta = power_delta
+    state.players[owner].lanes[location].append(eid)
+    state.invalidate_power()
+    return eid
+
+
+def add_hand(state: MatchState, def_id: str, owner: int):
+    eid = state.new_card(def_id, owner, "hand")
+    state.players[owner].hand.append(eid)
+    return eid
+
+
+def test_blue_marvel_aura():
+    state = make_state()
+    place(state, "BlueMarvel", 0, 1)
+    hulk = place(state, "Hulk", 0, 0)
+    assert state.card_power(hulk) == 13
+    enemy = place(state, "Hulk", 1, 0)
+    assert state.card_power(enemy) == 12
+
+
+def test_iron_man_doubles_lane():
+    state = make_state()
+    place(state, "IronMan", 0, 0)
+    place(state, "Hulk", 0, 0)
+    assert state.lane_power(0, 0) == 24
+    assert state.lane_power(1, 0) == 0
+
+
+def test_klaw_buffs_right_lane():
+    state = make_state()
+    place(state, "Klaw", 0, 0)
+    assert state.lane_power(0, 1) == 7
+    assert state.lane_power(0, 2) == 0
+
+
+def test_namor_only_card_condition():
+    state = make_state()
+    namor = place(state, "Namor", 0, 0)
+    assert state.card_power(namor) == 11
+    place(state, "MistyKnight", 0, 0)
+    assert state.card_power(namor) == 6
+
+
+def test_lizard_condition():
+    state = make_state()
+    lizard = place(state, "Lizard", 0, 0)
+    assert state.card_power(lizard) == 6
+    for _ in range(4):
+        place(state, "MistyKnight", 1, 0)
+    assert state.card_power(lizard) == 2
+
+
+def test_punisher_per_enemy_card():
+    state = make_state()
+    punisher = place(state, "Punisher", 0, 0)
+    for _ in range(3):
+        place(state, "MistyKnight", 1, 0)
+    assert state.card_power(punisher) == 6
+
+
+def test_angela_triggers_on_play_here():
+    state = make_state()
+    angela = place(state, "Angela", 0, 0)
+    card = add_hand(state, "MistyKnight", 0)
+    state.players[0].energy = 5
+    assert state.play_card(0, card, 0)
+    assert state.card_power(angela) == 4
+
+
+def test_gamora_conditional_on_opponent_play():
+    state = make_state()
+    opponent_card = place(state, "MistyKnight", 1, 2)
+    state.players[1].plays_by_location[2].append(opponent_card)
+    gamora = place(state, "Gamora", 0, 2)
+    run_effects(state, gamora, "on_reveal", location=2, player=0)
+    assert state.card_power(gamora) == 12
+
+
+def test_cosmo_blocks_on_reveal():
+    state = make_state()
+    place(state, "Cosmo", 1, 2)
+    opponent_card = place(state, "MistyKnight", 1, 2)
+    state.players[1].plays_by_location[2].append(opponent_card)
+    gamora = place(state, "Gamora", 0, 2)
+    run_effects(state, gamora, "on_reveal", location=2, player=0)
+    assert state.card_power(gamora) == 8
+
+
+def test_carnage_destroys_own_cards_here():
+    state = make_state()
+    victim1 = place(state, "MistyKnight", 0, 1)
+    victim2 = place(state, "Squirrel", 0, 1)
+    carnage = place(state, "Carnage", 0, 1)
+    run_effects(state, carnage, "on_reveal", location=1, player=0)
+    assert state.cards[victim1].zone == "destroyed"
+    assert state.cards[victim2].zone == "destroyed"
+    assert state.card_power(carnage) == 6
+
+
+def test_armor_prevents_destruction():
+    state = make_state()
+    place(state, "Armor", 0, 1)
+    victim = place(state, "MistyKnight", 0, 1)
+    assert not state.destroy(victim, cause="test")
+    assert state.cards[victim].zone == "board"
+
+
+def test_elektra_kills_one_cost_here():
+    state = make_state()
+    target = place(state, "MistyKnight", 1, 0)
+    big = place(state, "Hulk", 1, 0)
+    elektra = place(state, "Elektra", 0, 0)
+    run_effects(state, elektra, "on_reveal", location=0, player=0)
+    assert state.cards[target].zone == "destroyed"
+    assert state.cards[big].zone == "board"
+
+
+def test_squirrel_girl_fills_other_locations():
+    state = make_state()
+    squirrel_girl = place(state, "SquirrelGirl", 0, 1)
+    run_effects(state, squirrel_girl, "on_reveal", location=1, player=0)
+    assert len(state.players[0].lanes[0]) == 1
+    assert len(state.players[0].lanes[2]) == 1
+    assert len(state.players[0].lanes[1]) == 1
+
+
+def test_hawkeye_watch_triggers_next_turn():
+    state = make_state()
+    hawkeye = place(state, "Hawkeye", 0, 0)
+    run_effects(state, hawkeye, "on_reveal", location=0, player=0)
+    state.turn += 1
+    card = add_hand(state, "MistyKnight", 0)
+    state.players[0].energy = 5
+    from snapbot.engine.env import MatchConfig, SnapEnv
+
+    env = SnapEnv(MatchConfig(deck0=("Hulk",) * 12, deck1=("Hulk",) * 12, registry=REGISTRY))
+    env.state = state
+    env._episode_steps = 0
+    assert state.play_card(0, card, 0)
+    # play_card alone does not run the pending-effect bookkeeping; the env does.
+    state.cards[hawkeye].flags.pop("watch", None)
+    state.cards[hawkeye].flags["watch"] = {"turn": state.turn, "location": 0, "amount": 3}
+    env._apply_pending_on_play(0, card, 0)
+    assert state.card_power(hawkeye) == 4
+
+
+def test_korg_adds_rock_to_opponent_deck():
+    state = make_state()
+    korg = place(state, "Korg", 0, 0)
+    run_effects(state, korg, "on_reveal", location=0, player=0)
+    assert any(state.cards[eid].def_id == "Rock" for eid in state.players[1].deck)
+
+
+def test_ironheart_buffs_two_others():
+    state = make_state()
+    a = place(state, "Hulk", 0, 0)
+    b = place(state, "Hulk", 0, 1)
+    c = place(state, "Hulk", 0, 2)
+    ironheart = place(state, "Ironheart", 0, 1)
+    run_effects(state, ironheart, "on_reveal", location=1, player=0)
+    buffs = [state.card_power(eid) - 12 for eid in (a, b, c)]
+    assert sorted(buffs) == [0, 3, 3]
+
+
+def test_moon_girl_copies_hand():
+    state = make_state()
+    add_hand(state, "Hulk", 0)
+    add_hand(state, "MistyKnight", 0)
+    moon_girl = place(state, "MoonGirl", 0, 0)
+    run_effects(state, moon_girl, "on_reveal", location=0, player=0)
+    assert len(state.players[0].hand) == 4
+
+
+def test_blade_discards_rightmost():
+    state = make_state()
+    first = add_hand(state, "Hulk", 0)
+    second = add_hand(state, "MistyKnight", 0)
+    blade = place(state, "Blade", 0, 0)
+    run_effects(state, blade, "on_reveal", location=0, player=0)
+    assert second not in state.players[0].hand
+    assert first in state.players[0].hand
+
+
+def test_wolverine_regenerates():
+    state = make_state()
+    wolverine = place(state, "Wolverine", 0, 1)
+    assert state.destroy(wolverine, cause="test")
+    regenerated = [eid for eid in state.all_board_cards() if state.cards[eid].def_id == "Wolverine"]
+    assert len(regenerated) == 1
+    assert state.card_power(regenerated[0]) == 5
+
+
+def test_multiple_man_copies_on_move():
+    state = make_state()
+    man = place(state, "MultipleMan", 0, 0)
+    assert state.move_card(man, 1)
+    copies = [eid for eid in state.players[0].lanes[0] if state.cards[eid].def_id == "MultipleMan"]
+    assert len(copies) == 1
+
+
+def test_scarlet_witch_replaces_location():
+    state = make_state()
+    state.location_deck = ["Xandar", "Wakanda"]
+    witch = place(state, "ScarletWitch", 0, 1)
+    before = state.locations[1].def_id
+    run_effects(state, witch, "on_reveal", location=1, player=0)
+    assert state.locations[1].def_id != before

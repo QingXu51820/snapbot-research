@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+runs/
+data/client/
+data/raw/
+data/episodes/
+data/checkpoints/
+data/cards/community_cards.json
+data/locations/
+*.log
+.env
