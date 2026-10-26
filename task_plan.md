@@ -4,7 +4,7 @@
 Implement the approved local MCP + Agents SDK continuous-ladder system with live card synchronization, structured synergy knowledge, fixed-deck play, and Combo Memory.
 
 ## Current Phase
-Phase 3: Implementation
+Phase 5: Delivery
 
 ## Phases
 
@@ -22,30 +22,30 @@ Phase 3: Implementation
 - **Status:** complete
 
 ### Phase 3: Implementation
-- [ ] Task 1: Versioned catalogue storage
-- [ ] Task 2: Catalogue synchronization
-- [ ] Task 3: Ability and synergy index
-- [ ] Task 4: Combo Memory
-- [ ] Task 5: Live observations and legal actions
-- [ ] Task 6: Snapshot-bound execution
-- [ ] Task 7: MCP server
-- [ ] Task 8: Agents SDK match runner
-- [ ] Task 9: Combo trace attribution
-- [ ] Task 10: Continuous ladder supervisor
-- [ ] Task 11: CLI, documentation, and verification
-- [ ] Keep unrelated user changes untouched
-- **Status:** in_progress
+- [x] Task 1: Versioned catalogue storage
+- [x] Task 2: Catalogue synchronization
+- [x] Task 3: Ability and synergy index
+- [x] Task 4: Combo Memory
+- [x] Task 5: Live observations and legal actions
+- [x] Task 6: Snapshot-bound execution
+- [x] Task 7: MCP server
+- [x] Task 8: Agents SDK match runner
+- [x] Task 9: Combo trace attribution
+- [x] Task 10: Continuous ladder supervisor
+- [x] Task 11: CLI, documentation, and verification
+- [x] Keep unrelated user changes untouched
+- **Status:** complete
 
 ### Phase 4: Testing & Verification
-- [ ] Run focused and full test suites
-- [ ] Run simulated continuous-ladder acceptance
-- [ ] Document remaining real-client calibration work
-- **Status:** pending
+- [x] Run focused and full test suites
+- [x] Run simulated continuous-ladder acceptance
+- [x] Document remaining real-client calibration work
+- **Status:** complete
 
 ### Phase 5: Delivery
-- [ ] Review implementation against the approved specification
-- [ ] Report usage, verification evidence, and live-client prerequisites
-- **Status:** pending
+- [x] Review implementation against the approved specification
+- [x] Report usage, verification evidence, and live-client prerequisites
+- **Status:** in_progress
 
 ## Key Questions
 1. Which current client-state files expose enough data for exact legal-action generation?
@@ -65,3 +65,7 @@ Phase 3: Implementation
 | Error | Attempt | Resolution |
 |-------|---------|------------|
 | None yet | 0 | None |
+| PyPI mirror returned `IncompleteRead` | 1 | Retried with the official PyPI index and installed successfully |
+| Upstream `RevealOn1` location had a blank name | 1 | Preserved the record and used `defId` as the display-name fallback |
+| Upstream `Ruins` location had a blank effect | 1 | Preserved the record and marked `description_missing` instead of dropping it |
+| A freshness test initially used 99 seconds instead of over 24 hours | 1 | Corrected the test clock and verified the intended stale-cache behavior |

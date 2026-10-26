@@ -22,6 +22,8 @@
 - Official OpenAI Docs show local/private MCP servers connected through `agents.mcp.MCPServerStdio` and `Agent(..., mcp_servers=[server])`, with `Runner.run(...)` owning the model/tool loop.
 - MCP package v1's stable `FastMCP` API is the safer implementation target for the pinned-compatible Agents SDK integration.
 - The existing `tests/test_live.py` already uses dependency injection for the mouse controller and deterministic dry-run input, which will be reused for action executor tests.
+- The live catalogue currently contains 791 card records and 230 location records; one special location has a blank display name and `Ruins` has a blank effect. Both are preserved rather than discarded.
+- A successful conditional `304` check must update verification freshness without creating a new catalogue version.
 
 ## Technical Decisions
 | Decision | Rationale |
@@ -34,6 +36,9 @@
 | Use dependency injection around client, model, clock, and input | Enables deterministic tests without a live game |
 | Pin `mcp>=1.30,<2` and `openai-agents==0.24.0` for the first integration | Keeps the FastMCP server API stable and remains within the Agents SDK's supported MCP range |
 | Keep MCP tool business logic outside the transport module | Allows exhaustive tests without spawning a subprocess for every behavior |
+| Treat `304` as a successful freshness check | Prevents unchanged upstream data from becoming falsely stale after 24 hours |
+| Preserve blank location effects with `description_missing` | Keeps every current object in the catalogue without inventing effect text |
+| Use an exclusive lock file around `agent-run` | Prevents concurrent processes from controlling the same game window |
 
 ## Resources
 - Product specification: `docs/superpowers/specs/2026-10-26-continuous-ladder-mcp-agent-design.md`
