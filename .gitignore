@@ -10,5 +10,7 @@ data/episodes/
 data/checkpoints/
 data/cards/community_cards.json
 data/locations/
+data/catalog/
+data/runtime/
 *.log
 .env
