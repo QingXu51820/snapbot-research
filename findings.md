@@ -1,0 +1,43 @@
+# Findings & Decisions
+
+## Requirements
+- Continuous ladder must automatically finish one match, record the result, start the next match, and repeat until a stop condition.
+- The MVP uses one fixed preconfigured deck.
+- Card and location data must come from a current, complete, validated snapshot.
+- Card ability text must be indexed structurally and combined with runtime observations to support combo reasoning.
+- Combo Memory may learn only from own games and opponent-visible play.
+- The model receives visibility-filtered observations and only semantic legal actions.
+- Every action is tied to a snapshot and must be verified after execution.
+
+## Research Findings
+- The existing repository has passive state parsing, live window/input support, a safety envelope, and a UI controller in `snapbot.collectors` and `snapbot.live`.
+- The current live controller chooses from the local engine action mask rather than a live legality layer. Continuous ladder needs a live adapter that does not depend on the limited local card registry.
+- `GameState.json` parsing currently depends on `ClientResultMessage`; the live path therefore needs a separate current-state normalizer instead of reusing the completed-episode parser unchanged.
+- The untapped.gg latest catalogue returned 791 English cards, 791 Chinese cards with matching `defId` sets, and 230 locations on 2026-10-26.
+- Catalogue records contain `defId`, `name`, `description`, `cost`, `power`, `series`, and structured `attributes`.
+- Existing `snapbot.cards.Registry` is intentionally limited to implemented engine cards. The new catalogue must be a separate layer rather than replacing this registry.
+- Existing user changes are present in `snapbot/collectors/recorder.py`, `tests/test_collector.py`, and `tools/inspect_state.py`; new work must avoid reverting or committing them accidentally.
+- The project virtual environment is Python 3.13.11 and currently has none of `mcp`, `openai-agents`, or `openai` installed.
+- Current package indexes expose `mcp 2.3.0` and `openai-agents 0.24.0`; `openai-agents 0.24.0` accepts `mcp>=1.19,<3`.
+- Official OpenAI Docs show local/private MCP servers connected through `agents.mcp.MCPServerStdio` and `Agent(..., mcp_servers=[server])`, with `Runner.run(...)` owning the model/tool loop.
+- MCP package v1's stable `FastMCP` API is the safer implementation target for the pinned-compatible Agents SDK integration.
+- The existing `tests/test_live.py` already uses dependency injection for the mouse controller and deterministic dry-run input, which will be reused for action executor tests.
+
+## Technical Decisions
+| Decision | Rationale |
+|----------|-----------|
+| Keep an immutable, versioned catalogue snapshot | Makes card-derived decisions reproducible and avoids partial updates |
+| Separate raw ability text from parsed ability structure | Preserves source truth and allows unresolved cards to remain usable |
+| Store combo evidence as directed, contextual edges | Prevents simple co-occurrence from masquerading as a synergy |
+| Re-observe after every action | Eliminates stale-action replay and blind clicking |
+| Persist operational state in SQLite | Supports auditability, recovery, and Combo Memory queries |
+| Use dependency injection around client, model, clock, and input | Enables deterministic tests without a live game |
+| Pin `mcp>=1.30,<2` and `openai-agents==0.24.0` for the first integration | Keeps the FastMCP server API stable and remains within the Agents SDK's supported MCP range |
+| Keep MCP tool business logic outside the transport module | Allows exhaustive tests without spawning a subprocess for every behavior |
+
+## Resources
+- Product specification: `docs/superpowers/specs/2026-10-26-continuous-ladder-mcp-agent-design.md`
+- Card source: `https://snapjson.untapped.gg/v2/latest/{en,zh}/cards.json`
+- Location source: `https://snapjson.untapped.gg/v2/latest/{en,zh}/locations.json`
+- Existing state reader: `snapbot/collectors/client_state.py`
+- Existing live adapter: `snapbot/live/agent.py`
