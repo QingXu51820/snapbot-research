@@ -7,7 +7,7 @@ import json
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Callable, Mapping, Protocol
 
 from snapbot.catalog.models import CatalogSnapshot, CatalogSyncResult
@@ -56,13 +56,22 @@ def _records(content: bytes, name: str) -> tuple[dict[str, Any], ...]:
         raise CatalogSyncError(f"{name} is not valid JSON") from exc
     if not isinstance(data, list) or not data:
         raise CatalogSyncError(f"{name} must be a non-empty list")
+    normalized: list[dict[str, Any]] = []
     for index, item in enumerate(data):
         if not isinstance(item, dict):
             raise CatalogSyncError(f"{name}[{index}] must be an object")
-        for field in ("defId", "name", "description"):
-            if not str(item.get(field, "")).strip():
-                raise CatalogSyncError(f"{name}[{index}] missing {field}")
-    return tuple(data)
+        record = dict(item)
+        if not str(record.get("defId", "")).strip():
+            raise CatalogSyncError(f"{name}[{index}] missing defId")
+        if not str(record.get("description", "")).strip():
+            if name.endswith("_cards"):
+                raise CatalogSyncError(f"{name}[{index}] missing description")
+            record["description"] = ""
+            record["description_missing"] = True
+        if not str(record.get("name", "")).strip():
+            record["name"] = str(record["defId"])
+        normalized.append(record)
+    return tuple(normalized)
 
 
 def validate_catalog(
@@ -138,7 +147,9 @@ class CatalogSyncer:
             changed = changed or current is None or records != current.resources.get(name)
 
         if current is not None and all_not_modified:
-            return CatalogSyncResult(False, False, current, "catalogue unchanged")
+            verified = replace(current, verified_at=self.clock())
+            self.store.mark_verified(verified)
+            return CatalogSyncResult(False, False, verified, "catalogue unchanged")
 
         validate_catalog(resources, current)
         digest = hashlib.sha256(
@@ -150,8 +161,18 @@ class CatalogSyncer:
             ).encode()
         ).hexdigest()[:16]
         if current is not None and not changed and digest == current.version:
-            return CatalogSyncResult(False, False, current, "catalogue unchanged")
+            verified = replace(current, verified_at=self.clock())
+            self.store.mark_verified(verified)
+            return CatalogSyncResult(False, False, verified, "catalogue unchanged")
 
-        snapshot = CatalogSnapshot(digest, self.clock(), etags, modified, resources)
+        now = self.clock()
+        snapshot = CatalogSnapshot(
+            digest,
+            now,
+            etags,
+            modified,
+            resources,
+            verified_at=now,
+        )
         self.store.save(snapshot)
         return CatalogSyncResult(True, False, snapshot, f"saved catalogue {digest}")

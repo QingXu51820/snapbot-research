@@ -34,6 +34,7 @@ class CatalogStore:
             manifest = {
                 "version": snapshot.version,
                 "fetched_at": snapshot.fetched_at,
+                "verified_at": snapshot.verified_at,
                 "etags": snapshot.etags,
                 "last_modified": snapshot.last_modified,
                 "resources": list(snapshot.resources),
@@ -53,6 +54,20 @@ class CatalogStore:
         temp = self.pointer.with_suffix(".tmp")
         temp.write_text(version, encoding="utf-8")
         os.replace(temp, self.pointer)
+
+    def mark_verified(self, snapshot: CatalogSnapshot) -> None:
+        path = self.versions / snapshot.version / "manifest.json"
+        if not path.exists():
+            self.save(snapshot)
+            return
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest["verified_at"] = snapshot.verified_at
+        temp = path.with_suffix(".tmp")
+        temp.write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        os.replace(temp, path)
 
     def load_current(self) -> CatalogSnapshot | None:
         if not self.pointer.exists():
@@ -75,4 +90,5 @@ class CatalogStore:
             etags=dict(manifest.get("etags") or {}),
             last_modified=dict(manifest.get("last_modified") or {}),
             resources=resources,
+            verified_at=manifest.get("verified_at"),
         )
