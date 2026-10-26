@@ -38,6 +38,10 @@ class LiveLayout:
     snap_confirm: tuple[float, float] = (0.50, 0.62)
     retreat_button: tuple[float, float] = (0.11, 0.72)
     retreat_confirm: tuple[float, float] = (0.50, 0.62)
+    play_button: tuple[float, float] = (0.83, 0.91)
+    deck_button: tuple[float, float] = (0.12, 0.90)
+    deck_first_slot: tuple[float, float] = (0.20, 0.32)
+    post_match_continue: tuple[float, float] = (0.50, 0.78)
     window_margin: float = 0.0
 
     def hand_point(self, rect: Rect, slot: int) -> tuple[int, int]:
@@ -71,7 +75,17 @@ class LiveLayout:
         data = json.loads(path.read_text(encoding="utf-8"))
         data["hand_slots"] = [tuple(point) for point in data.get("hand_slots", [])]
         data["lane_centers"] = [tuple(point) for point in data.get("lane_centers", [])]
-        for key in ("end_turn", "snap_button", "snap_confirm", "retreat_button", "retreat_confirm"):
+        for key in (
+            "end_turn",
+            "snap_button",
+            "snap_confirm",
+            "retreat_button",
+            "retreat_confirm",
+            "play_button",
+            "deck_button",
+            "deck_first_slot",
+            "post_match_continue",
+        ):
             if key in data:
                 data[key] = tuple(data[key])
         return LiveLayout(**data)

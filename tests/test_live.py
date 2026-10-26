@@ -30,6 +30,14 @@ def test_layout_roundtrip(tmp_path: Path):
     loaded = LiveLayout.load(path)
     assert loaded.hand_slots == layout.hand_slots
     assert loaded.lane_centers == layout.lane_centers
+    assert loaded.play_button == layout.play_button
+    assert loaded.deck_button == layout.deck_button
+
+
+def test_layout_exposes_ladder_navigation_buttons():
+    layout = LiveLayout()
+    assert 0 <= layout.play_button[0] <= 1
+    assert 0 <= layout.deck_button[1] <= 1
 
 
 def test_dry_run_mouse_records_gestures():
