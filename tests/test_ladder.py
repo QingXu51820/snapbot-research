@@ -1,7 +1,10 @@
 import asyncio
 
+import pytest
+
 from snapbot.agent.config import DeckConfig
 from snapbot.agent.ladder import LadderSupervisor
+from snapbot.agent.lock import InstanceLock, InstanceLockError
 from snapbot.agent.runner import MatchRunner
 from snapbot.live.geometry import LiveLayout, Rect
 from snapbot.live.input import InputConfig, MouseController
@@ -105,3 +108,11 @@ def test_live_controller_prepares_deck_and_starts_match(tmp_path):
     asyncio.run(controller.start_match())
 
     assert [entry["gesture"] for entry in mouse.history] == ["click", "click", "click"]
+
+
+def test_instance_lock_rejects_second_process(tmp_path):
+    path = tmp_path / "agent.lock"
+    with InstanceLock(path):
+        with pytest.raises(InstanceLockError):
+            with InstanceLock(path):
+                pass
