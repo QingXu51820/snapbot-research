@@ -5,6 +5,8 @@ description = "Marvel Snap research stack: passive match recorder, rules engine,
 requires-python = ">=3.11"
 dependencies = [
     "numpy>=1.26",
+    "mcp>=1.30,<2",
+    "openai-agents==0.24.0",
 ]
 
 [project.optional-dependencies]
