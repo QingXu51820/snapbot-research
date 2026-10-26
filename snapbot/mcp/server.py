@@ -16,7 +16,9 @@ from snapbot.mcp.service import SnapToolService
 from snapbot.paths import DATA_DIR, RUNS_DIR
 
 
-catalog_store = CatalogStore(DATA_DIR / "catalog")
+catalog_store = CatalogStore(
+    os.environ.get("SNAPBOT_CATALOG_DIR") or (DATA_DIR / "catalog")
+)
 snapshot = catalog_store.load_current()
 if snapshot is None:
     raise RuntimeError("catalogue not initialized; run snapbot catalog-sync first")

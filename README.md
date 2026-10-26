@@ -76,6 +76,30 @@ IL samples  ──►  behaviour cloning  ──►  policy ──►  PPO self-
 | `benchmark` | Multiprocess self-play throughput. |
 | `live-calibrate` | Verify the SNAP window and write the input layout file. |
 | `live` | Run the live agent (`shadow`/`assist`/`semi`/`auto`). |
+| `catalog-sync` | Download and validate the latest complete bilingual card/location catalogue. |
+| `agent-run` | Run the fixed-deck continuous ladder supervisor and per-match MCP Agent loop. |
+
+## Continuous MCP Agent
+
+The continuous runner uses a local stdio MCP server for visibility-filtered
+observations, semantic actions, card effects, synergy edges, and persistent
+Combo Memory. It uses one Agents SDK run per match and an outer supervisor for
+settlement detection, cooldown, and the next match.
+
+Copy [examples/deck.example.json](examples/deck.example.json) to
+`runs/deck.json` and replace the card list with the fixed deck configured in
+the PC client. The catalogue must contain all twelve `def_id` values.
+
+```powershell
+.\.venv\Scripts\python.exe -m snapbot.cli catalog-sync
+$env:OPENAI_API_KEY = "sk-..."
+.\.venv\Scripts\python.exe -m snapbot.cli agent-run --config runs\deck.json --max-matches 5 --live
+```
+
+Without `--live`, `agent-run` performs the ladder setup without model calls or
+mouse input. Live runs require a calibrated `data/live_layout.json`, an
+installed SNAP client, a selected fixed deck, and `OPENAI_API_KEY`. Start with
+`--max-matches 1` and verify the current layout before increasing the run.
 
 ## What is implemented
 

@@ -20,7 +20,7 @@ from snapbot.engine.env import MatchConfig, SnapEnv, default_deck
 from snapbot.ml.dataset import SampleSet, expert_rollout_samples, recorded_samples, zip_samples
 from snapbot.ml.evaluate import evaluate
 from snapbot.ml.policy_agent import PolicyAgent
-from snapbot.paths import DATASET_DIR, EPISODE_DIR, RUNS_DIR
+from snapbot.paths import DATA_DIR, DATASET_DIR, EPISODE_DIR, RUNS_DIR
 from snapbot.types import Episode
 
 
@@ -241,6 +241,117 @@ def cmd_live(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_catalog_sync(args: argparse.Namespace) -> int:
+    from snapbot.catalog import CatalogStore
+    from snapbot.catalog.sync import CatalogSyncer
+
+    store = CatalogStore(Path(args.root))
+    try:
+        result = CatalogSyncer(store).sync()
+    except Exception as exc:
+        print(f"catalogue sync failed: {exc}", file=sys.stderr)
+        return 2
+    print(
+        json.dumps(
+            {
+                "changed": result.changed,
+                "version": result.snapshot.version,
+                "cards": len(result.snapshot.cards("en")),
+                "locations": len(result.snapshot.locations("en")),
+                "message": result.message,
+            },
+            indent=2,
+        )
+    )
+    return 0
+
+
+def cmd_agent_run(args: argparse.Namespace) -> int:
+    import asyncio
+    import os
+    import time
+
+    from snapbot.agent.config import DeckConfig
+    from snapbot.agent.ladder import LadderSupervisor
+    from snapbot.agent.lock import InstanceLock, InstanceLockError
+    from snapbot.agent.runner import AgentsMatchRuntime, MatchRunner
+    from snapbot.catalog import CatalogStore
+    from snapbot.catalog.sync import CatalogSyncer
+    from snapbot.knowledge import AbilityIndex
+    from snapbot.live.input import InputConfig, MouseController
+    from snapbot.live.ladder import LiveLadderController
+    from snapbot.live.observation import LiveObservationSource
+
+    class DryRunRuntime:
+        async def run_match(self, _observation, max_decisions=120):
+            return f"dry_run: skipped model play ({max_decisions} decision budget)"
+
+    catalog_store = CatalogStore(Path(args.catalog_root))
+    try:
+        sync_result = CatalogSyncer(catalog_store).sync()
+        snapshot = sync_result.snapshot
+        if not snapshot.is_fresh(time.time(), max_age=86400.0):
+            print(
+                "catalogue is older than 24 hours; refusing to start a new match",
+                file=sys.stderr,
+            )
+            return 2
+
+        deck = DeckConfig.load(Path(args.config))
+        abilities = AbilityIndex.from_snapshot(snapshot)
+        missing = [
+            card for card in deck.card_def_ids if card not in abilities.records
+        ]
+        if missing:
+            print(
+                f"deck contains unknown cards: {', '.join(missing)}",
+                file=sys.stderr,
+            )
+            return 2
+    except Exception as exc:
+        print(f"agent preparation failed: {exc}", file=sys.stderr)
+        return 2
+
+    if args.live and not os.environ.get("OPENAI_API_KEY"):
+        print("OPENAI_API_KEY is required with --live", file=sys.stderr)
+        return 2
+
+    os.environ["SNAPBOT_CATALOG_DIR"] = str(Path(args.catalog_root))
+    os.environ["SNAPBOT_LIVE_INPUT"] = "1" if args.live else "0"
+    if args.root:
+        os.environ["SNAPBOT_CLIENT_STATE_DIR"] = str(Path(args.root))
+
+    source = LiveObservationSource(
+        Path(args.root) if args.root else None,
+        cost_lookup=lambda def_id: (
+            abilities.records[def_id].cost if def_id in abilities.records else None
+        ),
+    )
+    controller = LiveLadderController(
+        source=source,
+        mouse=MouseController(InputConfig(dry_run=not args.live)),
+        dry_run=not args.live,
+    )
+    runtime = (
+        AgentsMatchRuntime(model=args.model) if args.live else DryRunRuntime()
+    )
+    supervisor = LadderSupervisor(
+        controller,
+        MatchRunner(runtime),
+        deck,
+        stop_file=RUNS_DIR / "STOP",
+        cooldown=args.cooldown,
+    )
+    try:
+        with InstanceLock(RUNS_DIR / "AGENT_LOCK"):
+            result = asyncio.run(supervisor.run(max_matches=args.max_matches))
+    except InstanceLockError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    print(json.dumps(result.__dict__, ensure_ascii=False, indent=2))
+    return 0 if result.stopped_reason in {"max_matches", "stop_requested"} else 2
+
+
 def cmd_selfplay(args: argparse.Namespace) -> int:
     registry = default_registry()
     deck = default_deck(registry)
@@ -366,6 +477,24 @@ def build_parser() -> argparse.ArgumentParser:
     lc = sub.add_parser("live-calibrate", help="verify SNAP window + layout file")
     lc.add_argument("--layout", default=None)
     lc.set_defaults(func=cmd_live_calibrate)
+
+    catalog_sync = sub.add_parser(
+        "catalog-sync", help="sync the latest complete card catalogue"
+    )
+    catalog_sync.add_argument("--root", default=str(DATA_DIR / "catalog"))
+    catalog_sync.set_defaults(func=cmd_catalog_sync)
+
+    agent_run = sub.add_parser(
+        "agent-run", help="run the continuous fixed-deck ladder agent"
+    )
+    agent_run.add_argument("--config", required=True)
+    agent_run.add_argument("--root", default=None)
+    agent_run.add_argument("--catalog-root", default=str(DATA_DIR / "catalog"))
+    agent_run.add_argument("--model", default=None)
+    agent_run.add_argument("--max-matches", type=int, default=1)
+    agent_run.add_argument("--cooldown", type=float, default=20.0)
+    agent_run.add_argument("--live", action="store_true")
+    agent_run.set_defaults(func=cmd_agent_run)
 
     sp = sub.add_parser("selfplay", help="scripted baseline match-up")
     sp.add_argument("--matches", type=int, default=50)

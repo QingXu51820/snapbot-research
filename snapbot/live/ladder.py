@@ -46,6 +46,8 @@ class LiveLadderController:
         self._current = self.source.observe()
         if self._current is None:
             return False
+        if self._current.phase in (LivePhase.NO_CLIENT, LivePhase.UNKNOWN):
+            return False
         if self._current.phase == LivePhase.MENU:
             rect = self.window()
             self.mouse.click(self.layout.button_point(rect, "deck_button"), rect)
@@ -54,13 +56,20 @@ class LiveLadderController:
 
     async def start_match(self) -> None:
         self._current = self.source.observe()
+        if self._current is None:
+            raise RuntimeError("SNAP client is not available")
+        if self._current.phase == LivePhase.IN_MATCH:
+            return
         rect = self.window()
-        if self._current is not None and self._current.phase == LivePhase.MATCH_ENDED:
+        if self._current.phase == LivePhase.MATCH_ENDED:
             self.mouse.click(
                 self.layout.button_point(rect, "post_match_continue"), rect
             )
             self._current = await self._wait_for(LivePhase.MENU, 60.0)
-        self.mouse.click(self.layout.button_point(rect, "play_button"), rect)
+        if self._current.phase == LivePhase.MENU:
+            self.mouse.click(self.layout.button_point(rect, "play_button"), rect)
+            return
+        raise RuntimeError(f"cannot start a match from phase {self._current.phase.value}")
 
     async def wait_for_match(self, timeout: float) -> GameObservation:
         return await self._wait_for(LivePhase.IN_MATCH, timeout)

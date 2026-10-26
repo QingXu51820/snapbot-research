@@ -1,0 +1,17 @@
+{
+  "name": "Configured Deck",
+  "card_def_ids": [
+    "MistyKnight",
+    "Hawkeye",
+    "SquirrelGirl",
+    "AntMan",
+    "Angela",
+    "Armor",
+    "Bishop",
+    "CaptainAmerica",
+    "Punisher",
+    "Gamora",
+    "IronMan",
+    "Hulk"
+  ]
+}
