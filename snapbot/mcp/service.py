@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+import time
 
 from snapbot.knowledge.abilities import AbilityIndex
+from snapbot.knowledge.attribution import ComboAttributor, MatchTraceEntry
 from snapbot.knowledge.memory import ComboMemory
 from snapbot.knowledge.synergies import SynergyIndex
 from snapbot.live.execution import ActionExecutor
@@ -27,9 +29,28 @@ class SnapToolService:
         self.synergies = synergies
         self.combo = combo
         self.catalog_version = catalog_version
+        self._trace: list[MatchTraceEntry] = []
+        self._finalized_match: str | None = None
 
     def observe_game(self) -> dict | None:
         observation = self.source.observe()
+        if observation is None:
+            return None
+        if (
+            observation.phase.value == "match_ended"
+            and self.combo is not None
+            and self.synergies is not None
+            and self._finalized_match != observation.match_id
+        ):
+            for evidence in ComboAttributor().attribute(
+                self._trace,
+                self.synergies,
+                self.catalog_version,
+                time.time(),
+            ):
+                self.combo.record(evidence)
+            self._finalized_match = observation.match_id
+            self._trace.clear()
         return asdict(observation) if observation is not None else None
 
     def get_session_status(self) -> dict:
@@ -64,4 +85,19 @@ class SnapToolService:
     def execute_action(self, snapshot_id: str, action_id: str) -> dict:
         if self.executor is None:
             return {"accepted": False, "reason": "executor unavailable"}
-        return asdict(self.executor.execute(snapshot_id, action_id))
+        before = self.source.observe()
+        action = None
+        if before is not None and before.snapshot_id == snapshot_id:
+            action = next(
+                (
+                    candidate
+                    for candidate in before.legal_actions
+                    if candidate.action_id == action_id
+                ),
+                None,
+            )
+        result = asdict(self.executor.execute(snapshot_id, action_id))
+        after = self.source.observe()
+        if result["accepted"] and action is not None and after is not None:
+            self._trace.append(MatchTraceEntry(before, action, after))
+        return result
