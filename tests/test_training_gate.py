@@ -1,5 +1,7 @@
 from snapbot.catalog import CatalogSnapshot
-from snapbot.ml.gate import training_blockers
+import pytest
+
+from snapbot.ml.gate import TrainingBlocked, require_training_registry, training_blockers
 
 
 def test_training_gate_reports_catalog_and_deck_blockers():
@@ -10,7 +12,16 @@ def test_training_gate_reports_catalog_and_deck_blockers():
         last_modified={},
         resources={
             "ranked_entities": (
-                {"def_id": "Hulk", "kind": "character", "released": True, "ranked_legal": True},
+                {
+                    "def_id": "Hulk",
+                    "kind": "character",
+                    "name": "Hulk",
+                    "cost": 6,
+                    "power": 12,
+                    "text": "",
+                    "released": True,
+                    "ranked_legal": True,
+                },
             )
         },
         compiled_manifest={
@@ -40,7 +51,16 @@ def test_training_gate_accepts_complete_snapshot_and_deck():
         last_modified={},
         resources={
             "ranked_entities": (
-                {"def_id": "Hulk", "kind": "character", "released": True, "ranked_legal": True},
+                {
+                    "def_id": "Hulk",
+                    "kind": "character",
+                    "name": "Hulk",
+                    "cost": 6,
+                    "power": 12,
+                    "text": "",
+                    "released": True,
+                    "ranked_legal": True,
+                },
             )
         },
         compiled_manifest={
@@ -54,3 +74,24 @@ def test_training_gate_accepts_complete_snapshot_and_deck():
     )
 
     assert training_blockers(snapshot, deck=("Hulk",), now=101.0) == ()
+    registry = require_training_registry(snapshot, deck=("Hulk",), now=101.0)
+    assert registry.card("Hulk").power == 12
+
+
+def test_training_gate_raises_when_any_blocker_exists():
+    snapshot = CatalogSnapshot(
+        version="v1",
+        fetched_at=100.0,
+        etags={},
+        last_modified={},
+        resources={},
+        compiled_manifest={
+            "source": "snapcomplete",
+            "entities": [],
+            "unresolved": ["Hulk: unknown"],
+        },
+        verified_at=100.0,
+    )
+
+    with pytest.raises(TrainingBlocked, match="unknown"):
+        require_training_registry(snapshot, deck=(), now=101.0)

@@ -241,6 +241,8 @@ def cmd_train_ppo(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 2
+        assert snapshot is not None
+        registry = registry.from_snapshot(snapshot)
     opponent_decks = None
     if args.opponent_pool == "snapcomplete-meta":
         meta_decks = SnapCompleteMetaClient().fetch()

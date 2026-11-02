@@ -24,7 +24,7 @@
 |------|-------|----------|--------|--------|
 | GPU matrix operation | 2048x2048 on RTX 5060 | finite CUDA result | finite in 0.18s | pass |
 | Existing suite | `pytest -q` | no regression | 83 passed | pass |
-| Expanded suite | `pytest -q` | no regression | 113 passed | pass |
+| Expanded suite | `pytest -q` | no regression | 114 passed | pass |
 | SnapComplete live sync | released Ranked objects | complete snapshot | 831 entities | pass |
 | Ranked audit gate | exact compile/test coverage | block incomplete pool | 744 unresolved, exit 1 | expected |
 
