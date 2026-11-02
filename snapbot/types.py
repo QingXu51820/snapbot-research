@@ -18,6 +18,7 @@ class ActionType(str, Enum):
     SNAP = "snap"
     RETREAT = "retreat"
     CHOOSE = "choose"
+    MOVE = "move"
 
 
 @dataclass(frozen=True)
@@ -67,6 +68,10 @@ class Action:
     @staticmethod
     def choose(card_eid: int, location: int | None = None) -> "Action":
         return Action(ActionType.CHOOSE, card_eid=card_eid, location=location)
+
+    @staticmethod
+    def move(card_eid: int, location: int) -> "Action":
+        return Action(ActionType.MOVE, card_eid=card_eid, location=location)
 
 
 class Zone(str, Enum):

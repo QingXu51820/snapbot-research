@@ -190,8 +190,10 @@ def encode_observation(
             "legal_mask": legal,
         }
 
-    candidate_ids = np.zeros(CANDIDATE_COUNT, dtype=np.int64)
-    candidate_rows = np.zeros((CANDIDATE_COUNT, CANDIDATE_FEATURES), dtype=np.float32)
+    move_actions = list(observation.get("available_moves", ()))
+    candidate_total = CANDIDATE_COUNT + len(move_actions)
+    candidate_ids = np.zeros(candidate_total, dtype=np.int64)
+    candidate_rows = np.zeros((candidate_total, CANDIDATE_FEATURES), dtype=np.float32)
     for slot, card in enumerate(hand[:HAND_SLOTS]):
         spec = registry.try_card(str(card.get("def_id", "")))
         keywords = spec.keywords if spec else ()
@@ -216,6 +218,30 @@ def encode_observation(
     candidate_rows[-2] = [0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
     candidate_ids[-1] = 0
     candidate_rows[-1] = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+
+    board_by_eid = {
+        int(card.get("eid")): card
+        for owner in observation.get("board", ())
+        for lane in owner
+        for card in lane
+        if card.get("eid") is not None
+    }
+    for offset, move in enumerate(move_actions):
+        index = CANDIDATE_COUNT + offset
+        card = board_by_eid.get(int(move["eid"]), {})
+        candidate_ids[index] = vocab.get(str(card.get("def_id", "")))
+        candidate_rows[index] = [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            float(move["eid"]) % 97 / 97.0,
+            float(move["location"]) / 2.0,
+            0.0,
+            max(-10.0, min(float(card.get("power", 0)), 20.0)) / 20.0,
+            1.0,
+            0.0,
+        ]
 
     legal = np.asarray(legal_mask(observation, registry), dtype=np.bool_)
     return {

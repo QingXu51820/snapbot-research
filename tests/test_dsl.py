@@ -11,6 +11,8 @@ KNOWN_TRIGGERS = {
     "on_destroyed",
     "on_discarded",
     "end_of_turn",
+    "when_any_card_moved",
+    "when_card_played_here",
 }
 
 KNOWN_STATICS = {
@@ -28,6 +30,10 @@ KNOWN_STATICS = {
     "block_on_reveal_here",
     "lock_location_here",
     "self_cannot_be_destroyed",
+    "moveable",
+    "per_card_move",
+    "prevent_cost_increase",
+    "prevent_cost_reduction",
 }
 
 KNOWN_CONDITIONS = {

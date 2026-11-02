@@ -10,8 +10,8 @@ RTX 5060 Laptop 8 GB, Windows, Python 3.13.11, torch 2.11.0+cu128).
 | `pytest` | Full regression green |
 | GPU smoke | CUDA matrix multiplication succeeds on RTX 5060 |
 | SnapComplete Ranked entities | 831 |
-| Existing exact DSL objects | 102, including 27 locations |
-| Strictly unresolved effects | 729; training gate blocks PPO |
+| Existing exact DSL objects | 113, including 27 locations |
+| Strictly unresolved effects | 718; training gate blocks PPO |
 | Fixed deck | 408 games, 60.54% raw win rate, +0.59 cubes/match |
 | Self-play throughput | 206 games/s (4000 matches, 14 workers) |
 | Greedy vs random | 65% win rate, +0.73 cubes/match, 5.8 turns/match |
@@ -30,7 +30,8 @@ RTX 5060 Laptop 8 GB, Windows, Python 3.13.11, torch 2.11.0+cu128).
   and behavior-test references.
 - `runs/fixed-deck.json` pins the current weekly Ranked Infinite 250+ deck.
 - Dynamic pending-choice actions, deterministic event queues, raw-win-rate deck
-  selection, Meta train/test splitting and CUDA auto-selection are implemented.
+  selection, Meta train/test splitting, Moveable actions and CUDA auto-selection
+  are implemented.
 
 ## Phase checklist
 

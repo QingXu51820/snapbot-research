@@ -32,6 +32,14 @@ def action_index(observation: Mapping[str, Any], action: Action) -> int | None:
             return candidates.index(int(action.card_eid))
         except (TypeError, ValueError):
             return None
+    if action.type is ActionType.MOVE:
+        for index, move in enumerate(observation.get("available_moves", ())):
+            if (
+                move.get("eid") == action.card_eid
+                and move.get("location") == action.location
+            ):
+                return CANDIDATE_COUNT + index
+        return None
     if action.type is ActionType.END_TURN:
         return END_TURN_INDEX
     if action.type is ActionType.SNAP:
@@ -56,6 +64,13 @@ def index_to_action(observation: Mapping[str, Any], index: int) -> Action | None
         if 0 <= index < len(candidates):
             return Action.choose(candidates[index])
         return None
+    if index >= CANDIDATE_COUNT:
+        move_index = index - CANDIDATE_COUNT
+        moves = list(observation.get("available_moves", ()))
+        if move_index >= len(moves):
+            return None
+        move = moves[move_index]
+        return Action.move(int(move["eid"]), int(move["location"]))
     if index == END_TURN_INDEX:
         return Action.end_turn()
     if index == SNAP_INDEX:
@@ -103,6 +118,7 @@ def legal_mask(
         mask[SNAP_INDEX] = True
     if not observation.get("finished", False):
         mask[RETREAT_INDEX] = True
+    mask.extend([True] * len(observation.get("available_moves", ())))
     return mask
 
 

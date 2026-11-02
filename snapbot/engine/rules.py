@@ -192,6 +192,7 @@ def resolve_turn(state: MatchState, rules: RuleSpec | None = None) -> None:
         for lane in player.lanes:
             for eid in lane:
                 state.cards[eid].moved_this_turn = False
+                state.cards[eid].moves_this_turn = 0
 
     for turn_limit in state.flags.get("end_game_after_turn", []):
         if state.turn >= int(turn_limit):

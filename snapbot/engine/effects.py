@@ -21,6 +21,7 @@ class EffectContext:
     location: int | None
     player: int | None
     old_location: int | None = None
+    moved: int | None = None
     trigger_params: Mapping[str, Any] | None = None
 
     @property
@@ -78,6 +79,10 @@ def triggered_sources(
         candidates = [card] if card is not None else []
     elif event == "after_you_play":
         candidates = list(state.all_board_cards())
+    elif event == "when_any_card_moved":
+        candidates = list(state.all_board_cards())
+    elif event == "when_card_played_here":
+        candidates = list(state.all_board_cards())
     elif event == "end_of_turn":
         candidates = list(state.all_board_cards())
     else:
@@ -117,6 +122,7 @@ def run_effects(
     location: int | None = None,
     player: int | None = None,
     old_location: int | None = None,
+    moved: int | None = None,
 ) -> None:
     spec = state.registry.card(state.cards[source_eid].def_id)
     if event == "on_reveal":
@@ -139,6 +145,7 @@ def run_effects(
             location=location if location is not None else state.cards[source_eid].location,
             player=player,
             old_location=old_location,
+            moved=moved,
             trigger_params=trigger.get("params") or {},
         )
         if not _check_condition(state, ctx, trigger.get("condition")):
@@ -361,6 +368,144 @@ def _op_draw(state: MatchState, ctx: EffectContext, params: Mapping[str, Any]) -
         state.draw(owner, count)
 
 
+def _op_follow_moved_card(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    if ctx.moved is None or int(ctx.moved) == ctx.source_eid or ctx.location is None:
+        return
+    source = state.cards[ctx.source_eid]
+    if source.flags.get("followed_turn") == state.turn:
+        return
+    if state.move_card(ctx.source_eid, ctx.location):
+        source.flags["followed_turn"] = state.turn
+        source.power_delta += int(params.get("amount", 2))
+        state.invalidate_power()
+
+
+def _op_move_other_here_right(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    location = ctx.location if ctx.location is not None else state.cards[ctx.source_eid].location
+    if location is None:
+        return
+    owner = _owner(state, ctx)
+    moved = 0
+    for eid in list(state.players[owner].lanes[location]):
+        if eid == ctx.source_eid:
+            continue
+        if location + 1 < BOARD_LOCATIONS and state.move_card(eid, location + 1):
+            moved += 1
+    amount = int(params.get("amount_per_moved", 0)) * moved
+    if amount:
+        state.cards[ctx.source_eid].power_delta += amount
+        state.invalidate_power()
+
+
+def _op_move_enemy_played_here_away(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    location = ctx.location if ctx.location is not None else state.cards[ctx.source_eid].location
+    if location is None:
+        return
+    owner = _owner(state, ctx)
+    opponent = 1 - owner
+    for eid in list(state.players[opponent].plays_by_location[location]):
+        card = state.cards[eid]
+        destinations = [
+            target
+            for target in range(BOARD_LOCATIONS)
+            if target != location and not state.lane_capacity_reached(opponent, target)
+        ]
+        if not destinations:
+            continue
+        state.move_card(eid, state.rng.choice(destinations))
+
+
+def _op_grant_moveable(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    owner = _owner(state, ctx)
+    location = ctx.location if ctx.location is not None else state.cards[ctx.source_eid].location
+    if location is None:
+        return
+    state.players[owner].flags.setdefault("moveable_grants", []).append(
+        {
+            "destination": location,
+            "starts_turn": state.turn + 1,
+            "expires_turn": state.turn + int(params.get("turns", 1)),
+            "amount": int(params.get("amount", 1)),
+        }
+    )
+
+
+def _op_add_to_another_location(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    owner = _owner(state, ctx)
+    source_location = ctx.location if ctx.location is not None else state.cards[ctx.source_eid].location
+    candidates = [
+        location
+        for location in range(BOARD_LOCATIONS)
+        if location != source_location and not state.lane_capacity_reached(owner, location)
+    ]
+    if not candidates:
+        return
+    location = state.rng.choice(candidates)
+    eid = state.new_card(
+        str(params["card_def_id"]), owner, "board", location=location, created=True
+    )
+    created = state.cards[eid]
+    created.revealed = True
+    created.turn_resolved = state.turn
+    state.players[owner].lanes[location].append(eid)
+    state.invalidate_power()
+
+
+def _op_move_self_random(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    source = state.cards[ctx.source_eid]
+    if source.location is None:
+        return
+    destinations = [
+        location
+        for location in range(BOARD_LOCATIONS)
+        if location != source.location and not state.lane_capacity_reached(source.owner, location)
+    ]
+    if destinations:
+        state.move_card(ctx.source_eid, state.rng.choice(destinations))
+
+
+def _op_buff_random_other_here(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    source = state.cards[ctx.source_eid]
+    if source.location is None:
+        return
+    candidates = [
+        eid
+        for eid in state.players[source.owner].lanes[source.location]
+        if eid != ctx.source_eid
+    ]
+    if candidates:
+        state.cards[state.rng.choice(candidates)].power_delta += int(params.get("amount", 0))
+        state.invalidate_power()
+
+
+def _op_buff_owner_card_here(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    source = state.cards[ctx.source_eid]
+    if source.location is None:
+        return
+    wanted = str(params.get("card_def_id", ""))
+    for eid in state.players[source.owner].lanes[source.location]:
+        if state.cards[eid].def_id == wanted:
+            state.cards[eid].power_delta += int(params.get("amount", 0))
+            state.invalidate_power()
+            return
+
+
 def _op_copy_hand(state: MatchState, ctx: EffectContext, params: Mapping[str, Any]) -> None:
     owner = _owner(state, ctx)
     originals = list(state.players[owner].hand)
@@ -517,4 +662,12 @@ EFFECTS: dict[str, Callable[[MatchState, EffectContext, Mapping[str, Any]], None
     "add_copy_to_old_location": _op_add_copy_to_old_location,
     "opening_hand": _op_opening_hand,
     "draw_on_turn": _op_draw_on_turn,
+    "follow_moved_card": _op_follow_moved_card,
+    "move_other_here_right": _op_move_other_here_right,
+    "move_enemy_played_here_away": _op_move_enemy_played_here_away,
+    "grant_moveable": _op_grant_moveable,
+    "add_to_another_location": _op_add_to_another_location,
+    "move_self_random": _op_move_self_random,
+    "buff_random_other_here": _op_buff_random_other_here,
+    "buff_owner_card_here": _op_buff_owner_card_here,
 }

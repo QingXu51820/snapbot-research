@@ -93,6 +93,12 @@ class SnapEnv:
             actions.append(Action.snap())
         if self._retreat_available(player):
             actions.append(Action.retreat())
+        for eid in list(state.all_board_cards()):
+            card = state.cards[eid]
+            if card.owner != player or card.moves_this_turn >= state.movable_limit(eid):
+                continue
+            for destination in state.move_destinations(eid):
+                actions.append(Action.move(eid, destination))
         return actions
 
     def _snap_available(self, player: int) -> bool:
@@ -150,6 +156,10 @@ class SnapEnv:
             self._apply_pending_on_play(player, action.card_eid, action.location)
             state.play_card(player, action.card_eid, action.location)
             self.apply_deferred_moves()
+            state.flags["to_act"] = 1 - player
+        elif action.type is ActionType.MOVE:
+            assert action.card_eid is not None and action.location is not None
+            state.move_card(action.card_eid, action.location)
             state.flags["to_act"] = 1 - player
         else:  # pragma: no cover - exhaustive enum
             raise ValueError(f"unsupported action type: {action.type}")
@@ -245,6 +255,7 @@ class SnapEnv:
                 [
                     [
                         {
+                            "eid": eid,
                             "def_id": state.cards[eid].def_id,
                             "power": state.card_power(eid),
                             "revealed": state.cards[eid].revealed,
@@ -277,6 +288,11 @@ class SnapEnv:
                 "own_deck_order_known": False,
             },
         }
+        observation["available_moves"] = [
+            {"eid": action.card_eid, "location": action.location}
+            for action in self.legal_actions()
+            if action.type is ActionType.MOVE
+        ]
         if state.pending_choices:
             choice = state.pending_choices[0]
             observation["pending_choice"] = {

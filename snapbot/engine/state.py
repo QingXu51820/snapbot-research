@@ -33,6 +33,7 @@ class CardInstance:
     turn_resolved: int | None = None
     played_turn: int | None = None
     moved_this_turn: bool = False
+    moves_this_turn: int = 0
     played_this_turn: bool = False
     no_ability: bool = False
     created_turn: int | None = None
@@ -65,6 +66,7 @@ class PlayerState:
     retreated: bool = False
     done: bool = False
     priority: bool = False
+    move_count: int = 0
     cards_played_this_turn: int = 0
     plays_by_location: list[list[int]] = field(default_factory=lambda: [[] for _ in range(BOARD_LOCATIONS)])
     plays_in_order: list[int] = field(default_factory=list)
@@ -377,6 +379,12 @@ class MatchState:
                 if card.location is not None:
                     enemy = self.players[1 - card.owner]
                     power += int(static.get("amount", 0)) * len(enemy.lanes[card.location]) * self.ongoing_multiplier(eid)
+            elif op == "per_card_move":
+                power += (
+                    int(static.get("amount", 0))
+                    * self.players[card.owner].move_count
+                    * self.ongoing_multiplier(eid)
+                )
 
         self._power_cache[eid] = power
         return power
@@ -466,11 +474,65 @@ class MatchState:
         self.players[card.owner].lanes[location].append(eid)
         card.location = location
         card.moved_this_turn = True
+        card.moves_this_turn += 1
+        self.players[card.owner].move_count += 1
         self.invalidate_power()
         self.log.append({"event": "move", "eid": eid, "from": source, "to": location, "turn": self.turn})
         self.fire_trigger("when_card_moved_here", location=location, moved=eid)
         self.fire_trigger("on_self_moved", card=eid, old_location=source)
+        self.fire_trigger(
+            "when_any_card_moved",
+            card=eid,
+            location=location,
+            moved=eid,
+            old_location=source,
+        )
         return True
+
+    def movable_limit(self, eid: int) -> int:
+        card = self.cards[eid]
+        if card.zone != "board" or not card.revealed or not self.is_ability_active(eid):
+            return 0
+        limit = sum(
+            int(static.get("amount", 1))
+            for static in self._spec_of(eid).statics
+            if static.get("op") == "moveable"
+        )
+        for grant in self.players[card.owner].flags.get("moveable_grants", []):
+            if (
+                int(grant.get("starts_turn", -1)) <= self.turn
+                and int(grant.get("expires_turn", -1)) >= self.turn
+            ):
+                limit += int(grant.get("amount", 1))
+        return max(0, limit)
+
+    def move_destinations(self, eid: int) -> list[int]:
+        card = self.cards[eid]
+        if card.location is None:
+            return []
+        granted = [
+            grant
+            for grant in self.players[card.owner].flags.get("moveable_grants", [])
+            if (
+                int(grant.get("starts_turn", -1)) <= self.turn
+                and int(grant.get("expires_turn", -1)) >= self.turn
+            )
+        ]
+        allowed = {
+            int(grant["destination"])
+            for grant in granted
+            if grant.get("destination") is not None
+        }
+        destinations = []
+        for destination in range(BOARD_LOCATIONS):
+            if destination == card.location:
+                continue
+            if allowed and destination not in allowed:
+                continue
+            if self.lane_capacity_reached(card.owner, destination):
+                continue
+            destinations.append(destination)
+        return destinations
 
     def is_immovable(self, eid: int) -> bool:
         for static in self._spec_of(eid).statics:
@@ -542,6 +604,7 @@ class MatchState:
         player_state.energy -= cost
         # "After you play a card here" triggers immediately (Angela, Bishop).
         self.fire_trigger("after_you_play", card=eid, location=location, player=player)
+        self.fire_trigger("when_card_played_here", card=eid, location=location, player=player)
         self.invalidate_power()
         self.log.append(
             {"event": "play", "player": player, "eid": eid, "def_id": card.def_id, "location": location, "turn": self.turn}
@@ -553,6 +616,26 @@ class MatchState:
     def cost_of(self, eid: int) -> int:
         card = self.cards[eid]
         cost = self._spec_of(eid).cost + card.cost_delta
+        if any(
+            self.cards[other].owner == card.owner
+            and self.is_ability_active(other)
+            and any(
+                static.get("op") == "prevent_cost_increase"
+                for static in self._spec_of(other).statics
+            )
+            for other in self.all_board_cards()
+        ):
+            cost = min(cost, self._spec_of(eid).cost)
+        if any(
+            self.cards[other].owner != card.owner
+            and self.is_ability_active(other)
+            and any(
+                static.get("op") == "prevent_cost_reduction"
+                for static in self._spec_of(other).statics
+            )
+            for other in self.all_board_cards()
+        ):
+            cost = max(cost, self._spec_of(eid).cost)
         if card.zone == "board":
             cost += self.location_effect_amount(card.location, "location_cost_delta")
         return max(0, cost)
@@ -618,6 +701,7 @@ class MatchState:
                 location=location if location is not None else self.cards[source_eid].location,
                 player=player,
                 old_location=old_location,
+                moved=moved,
             )
 
     # ------------------------------------------------------------------
