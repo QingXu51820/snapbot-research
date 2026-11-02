@@ -217,3 +217,33 @@ def test_compiles_named_cost_copy_and_delayed_trigger_templates():
         "modify_cost",
     ]
     assert by_id["DoomBot2099"]["effects"][0]["statics"][0]["op"] == "aura_named_owner_cards"
+
+
+def test_compiles_name_resolved_generation_and_hand_order_templates():
+    manifest = _manifest(
+        _entity("Maker", "On Reveal: Add Mjolnir to your hand."),
+        _entity("Shuffler", "On Reveal: Shuffle Stormbreaker into your deck."),
+        _entity(
+            "LeftBuff",
+            "On Reveal: Give the leftmost card in your hand +3 Power. If it’s 5-Cost or more, -1 Cost too.",
+        ),
+        _entity("HandBuff", "On Reveal: Give all cards in your hand +2 Power."),
+        _entity("Mjolnir", "", kind="card_token"),
+        _entity("Stormbreaker", "", kind="card_token"),
+    )
+    by_id = {entity["def_id"]: entity for entity in manifest["entities"]}
+
+    assert by_id["Maker"]["effects"][0]["triggers"][0]["effects"][0] == {
+        "op": "add_to_hand",
+        "source": "card_def",
+        "card_def_id": "Mjolnir",
+        "count": 1,
+    }
+    assert by_id["Shuffler"]["effects"][0]["triggers"][0]["effects"][0] == {
+        "op": "add_to_deck",
+        "card_def_id": "Stormbreaker",
+        "count": 1,
+        "shuffle": True,
+    }
+    assert by_id["LeftBuff"]["effects"][0]["triggers"][0]["effects"][0]["op"] == "buff_leftmost_hand"
+    assert by_id["HandBuff"]["effects"][0]["triggers"][0]["effects"][0]["target"] == "your_hand"

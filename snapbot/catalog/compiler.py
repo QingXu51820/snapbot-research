@@ -64,6 +64,7 @@ def _known_effects(entity: CatalogEntity) -> dict[str, Any] | None:
 def _compile_entity(
     entity: CatalogEntity,
     overrides: Mapping[str, Mapping[str, Any]],
+    names: Mapping[str, str],
 ) -> dict[str, Any]:
     item: dict[str, Any] = {
         "def_id": entity.def_id,
@@ -103,7 +104,7 @@ def _compile_entity(
         item["executable"] = True
         return item
 
-    inferred = _infer_effects(entity)
+    inferred = _infer_effects(entity, names)
     if inferred is not None:
         item["effects"] = [inferred]
         item["test_refs"] = ["tests/test_catalog_compiler.py"]
@@ -307,8 +308,11 @@ def _split_effect_sentences(text: str) -> list[str]:
 _FLAVOR_RE = re.compile(r'^(?:"[^"]*"|“[^”]*”|GrARRgh!)$')
 
 
-def _infer_effects(entity: CatalogEntity) -> dict[str, Any] | None:
+def _infer_effects(
+    entity: CatalogEntity, names: Mapping[str, str] | None = None
+) -> dict[str, Any] | None:
     text = entity.text.strip()
+    names = names or {}
     if not text or text.casefold() == "no effect." or _FLAVOR_RE.fullmatch(text):
         return {"passive": True}
 
@@ -413,22 +417,23 @@ def _infer_effects(entity: CatalogEntity) -> dict[str, Any] | None:
         }
 
     if match := re.fullmatch(r"On Reveal: Give (.+?) \+(\d+) Power\.", text):
-        target = re.sub(r"[^A-Za-z0-9]+", "", match.group(1))
-        return {
-            "triggers": [
-                {
-                    "event": "on_reveal",
-                    "effects": [
-                        {
-                            "op": "modify_power",
-                            "target": "owner_named_card",
-                            "card_def_id": target,
-                            "amount": int(match.group(2)),
-                        }
-                    ],
-                }
-            ]
-        }
+        if match.group(1).casefold() != "all cards in your hand":
+            target = re.sub(r"[^A-Za-z0-9]+", "", match.group(1))
+            return {
+                "triggers": [
+                    {
+                        "event": "on_reveal",
+                        "effects": [
+                            {
+                                "op": "modify_power",
+                                "target": "owner_named_card",
+                                "card_def_id": target,
+                                "amount": int(match.group(2)),
+                            }
+                        ],
+                    }
+                ]
+            }
 
     if match := re.fullmatch(r"On Reveal: Double (.+?)'s Power\.", text):
         target = re.sub(r"[^A-Za-z0-9]+", "", match.group(1))
@@ -809,7 +814,84 @@ def _infer_effects(entity: CatalogEntity) -> dict[str, Any] | None:
             ]
         }
 
+    if match := re.fullmatch(r"On Reveal: Add (.+?) to your hand\.", text):
+        target = _resolve_name(match.group(1), names)
+        if target:
+            return {
+                "triggers": [
+                    {
+                        "event": "on_reveal",
+                        "effects": [
+                            {
+                                "op": "add_to_hand",
+                                "source": "card_def",
+                                "card_def_id": target,
+                                "count": 1,
+                            }
+                        ],
+                    }
+                ]
+            }
+
+    if match := re.fullmatch(
+        r"On Reveal: Shuffle (.+?) into your deck\.", text
+    ):
+        target = _resolve_name(match.group(1), names)
+        if target:
+            return {
+                "triggers": [
+                    {
+                        "event": "on_reveal",
+                        "effects": [
+                            {
+                                "op": "add_to_deck",
+                                "card_def_id": target,
+                                "count": 1,
+                                "shuffle": True,
+                            }
+                        ],
+                    }
+                ]
+            }
+
+    if re.fullmatch(
+        r"On Reveal: Give the leftmost card in your hand \+3 Power\. "
+        r"If it[’']s 5-Cost or more, -1 Cost too\.",
+        text,
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [{"op": "buff_leftmost_hand", "amount": 3}],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"On Reveal: Give all cards in your hand \+(\d+) Power\.", text
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {
+                            "op": "modify_power",
+                            "target": "your_hand",
+                            "amount": int(match.group(1)),
+                        }
+                    ],
+                }
+            ]
+        }
+
     return None
+
+
+def _resolve_name(value: str, names: Mapping[str, str]) -> str | None:
+    key = re.sub(r"[^a-z0-9]+", "", value.casefold())
+    return names.get(key)
 
 
 def compile_catalog(
@@ -818,7 +900,11 @@ def compile_catalog(
     overrides_path: Path | None = None,
 ) -> dict[str, Any]:
     overrides = _load_overrides(overrides_path)
-    entities = [_compile_entity(entity, overrides) for entity in catalog.entities]
+    names: dict[str, str] = {}
+    for entity in catalog.entities:
+        names[re.sub(r"[^a-z0-9]+", "", entity.def_id.casefold())] = entity.def_id
+        names[re.sub(r"[^a-z0-9]+", "", entity.name.casefold())] = entity.def_id
+    entities = [_compile_entity(entity, overrides, names) for entity in catalog.entities]
     unresolved = [
         reason
         for entity in entities

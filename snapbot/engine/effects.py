@@ -427,6 +427,33 @@ def _op_add_to_hand(state: MatchState, ctx: EffectContext, params: Mapping[str, 
             raise KeyError(f"unknown add_to_hand source: {source}")
 
 
+def _op_add_to_deck(state: MatchState, ctx: EffectContext, params: Mapping[str, Any]) -> None:
+    owner = _owner(state, ctx)
+    count = int(params.get("count", 1))
+    for _ in range(count):
+        eid = state.new_card(
+            str(params["card_def_id"]), owner, "deck", created=True
+        )
+        deck = state.players[owner].deck
+        if params.get("shuffle", True):
+            deck.insert(state.rng.randrange(len(deck) + 1), eid)
+        else:
+            deck.append(eid)
+
+
+def _op_buff_leftmost_hand(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    owner = _owner(state, ctx)
+    if not state.players[owner].hand:
+        return
+    eid = state.players[owner].hand[0]
+    state.cards[eid].power_delta += int(params.get("amount", 0))
+    if state.cost_of(eid) >= 5:
+        state.cards[eid].cost_delta -= 1
+    state.invalidate_power()
+
+
 def _op_return_to_hand(
     state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
 ) -> None:
@@ -922,6 +949,8 @@ EFFECTS: dict[str, Callable[[MatchState, EffectContext, Mapping[str, Any]], None
     "discard": _op_discard,
     "move": _op_move,
     "add_to_hand": _op_add_to_hand,
+    "add_to_deck": _op_add_to_deck,
+    "buff_leftmost_hand": _op_buff_leftmost_hand,
     "return_to_hand": _op_return_to_hand,
     "return_with_doubled_power": _op_return_with_doubled_power,
     "return_with_zero_cost": _op_return_with_zero_cost,
