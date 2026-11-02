@@ -348,3 +348,19 @@ def test_compiles_ongoing_count_based_power_templates():
     assert by_id["Dazzler"]["effects"][0]["statics"][0]["op"] == "per_full_location"
     assert by_id["Knull"]["effects"][0]["statics"][0]["op"] == "per_destroyed_power"
     assert by_id["Muse"]["effects"][0]["statics"][0]["op"] == "per_destroyed_location"
+
+
+def test_compiles_random_generation_templates():
+    manifest = _manifest(
+        _entity("Agent13", "On Reveal: Add a random card to your hand."),
+        _entity("Coulson", "On Reveal: Add a random 4-Cost and 5-Cost card to your hand."),
+        _entity("Sandstorm", "On Reveal: Add 2 Rocks to your hand."),
+        _entity("Asgard", "After turn 4, whoever is winning here draws 2 cards.", kind="location"),
+        _entity("Rock", "", kind="card_token"),
+    )
+    by_id = {entity["def_id"]: entity for entity in manifest["entities"]}
+
+    assert by_id["Agent13"]["effects"][0]["triggers"][0]["effects"][0]["source"] == "random_card"
+    assert by_id["Coulson"]["effects"][0]["triggers"][0]["effects"][0]["costs"] == [4, 5]
+    assert by_id["Sandstorm"]["effects"][0]["triggers"][0]["effects"][0]["card_def_id"] == "Rock"
+    assert by_id["Sandstorm"]["effects"][0]["triggers"][0]["effects"][0]["count"] == 2

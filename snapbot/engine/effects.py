@@ -470,6 +470,22 @@ def _op_add_to_hand(state: MatchState, ctx: EffectContext, params: Mapping[str, 
                 return
             new_eid = state.new_card(state.cards[state.rng.choice(deck)].def_id, owner, "hand", created=True)
             state.players[owner].hand.append(new_eid)
+        elif source == "random_card":
+            costs = [int(value) for value in params.get("costs", ())] or [None]
+            for cost in costs:
+                candidates = [
+                    spec
+                    for spec in state.registry.cards.values()
+                    if not spec.token and (cost is None or spec.cost == cost)
+                ]
+                if not candidates:
+                    continue
+                spec = state.rng.choice(candidates)
+                new_eid = state.new_card(
+                    spec.card_def_id, owner, "hand", created=True
+                )
+                state.players[owner].hand.append(new_eid)
+            return
         else:
             raise KeyError(f"unknown add_to_hand source: {source}")
 

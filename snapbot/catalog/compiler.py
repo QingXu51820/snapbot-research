@@ -1107,6 +1107,81 @@ def _infer_effects(
             ]
         }
 
+    if re.fullmatch(r"On Reveal: Add a random card to your hand\.", text):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {
+                            "op": "add_to_hand",
+                            "source": "random_card",
+                            "count": 1,
+                        }
+                    ],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"On Reveal: Add a random (\d+)-Cost and (\d+)-Cost card to your hand\.",
+        text,
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {
+                            "op": "add_to_hand",
+                            "source": "random_card",
+                            "costs": [int(match.group(1)), int(match.group(2))],
+                            "count": 1,
+                        }
+                    ],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"On Reveal: Add (\d+) (Rocks?) to your hand\.", text
+    ):
+        target = _resolve_name(match.group(2), names)
+        if target:
+            return {
+                "triggers": [
+                    {
+                        "event": "on_reveal",
+                        "effects": [
+                            {
+                                "op": "add_to_hand",
+                                "source": "card_def",
+                                "card_def_id": target,
+                                "count": int(match.group(1)),
+                            }
+                        ],
+                    }
+                ]
+            }
+
+    if match := re.fullmatch(
+        r"After turn (\d+), whoever is winning here draws (\d+) cards\.", text
+    ):
+        return {
+            "effects": [
+                {
+                    "op": "location_scheduled_effect",
+                    "turn": int(match.group(1)),
+                    "effects": [
+                        {
+                            "op": "draw_winning_here",
+                            "count": int(match.group(2)),
+                        }
+                    ],
+                }
+            ]
+        }
+
     if match := re.fullmatch(
         r"After you play a card here, ALL players get \+(\d+) Energy next turn\.",
         text,
@@ -1217,7 +1292,7 @@ def _infer_effects(
 
 def _resolve_name(value: str, names: Mapping[str, str]) -> str | None:
     key = re.sub(r"[^a-z0-9]+", "", value.casefold())
-    return names.get(key)
+    return names.get(key) or (names.get(key[:-1]) if key.endswith("s") else None)
 
 
 def compile_catalog(

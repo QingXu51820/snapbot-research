@@ -255,6 +255,10 @@ def _resolve_scheduled_location_effects(state: MatchState) -> None:
                 loser = 1 - winner
                 for eid in list(state.players[loser].lanes[location]):
                     state.destroy(eid, cause="location_schedule")
+            elif op == "draw_winning_here":
+                winner = state.lane_winner(location)
+                if winner is not None:
+                    state.draw(winner, amount)
 
 
 def reveal_order(state: MatchState) -> list[int]:
