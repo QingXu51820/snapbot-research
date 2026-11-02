@@ -453,3 +453,51 @@ def test_compiled_random_enemy_target_never_waits_for_player_choice():
 
     assert state.pending_choices == []
     assert sorted(state.card_power(eid) for eid in enemies) == [9, 12]
+
+
+def test_compiled_side_switch_and_next_turn_energy_execute():
+    registry = Registry.from_json(
+        [
+            {
+                "card_def_id": "Arrow",
+                "name": "Arrow",
+                "cost": 1,
+                "power": -2,
+                "series": "test",
+                "triggers": [
+                    {
+                        "event": "on_reveal",
+                        "effects": [{"op": "switch_sides", "target": "self"}],
+                    }
+                ],
+            },
+            {
+                "card_def_id": "Spell",
+                "name": "Spell",
+                "cost": 1,
+                "power": 0,
+                "series": "test",
+                "triggers": [
+                    {
+                        "event": "on_reveal",
+                        "effects": [{"op": "gain_energy_next_turn", "amount": 4}],
+                    }
+                ],
+            },
+        ],
+        [{"def_id": "Ruins", "name": "Ruins", "effects": []}],
+    )
+    state = MatchState(registry=registry)
+    state.locations = [LocationInPlay("Ruins", revealed=True) for _ in range(3)]
+    arrow = state.new_card("Arrow", 0, "board", location=0)
+    spell = state.new_card("Spell", 0, "board", location=1)
+    for eid in (arrow, spell):
+        state.cards[eid].revealed = True
+        state.players[0].lanes[state.cards[eid].location].append(eid)
+
+    run_effects(state, arrow, "on_reveal", location=0, player=0)
+    run_effects(state, spell, "on_reveal", location=1, player=0)
+
+    assert state.cards[arrow].owner == 1
+    assert arrow in state.players[1].lanes[0]
+    assert state.players[0].flags["energy_next_turn"] == 4

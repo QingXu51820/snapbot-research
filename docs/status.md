@@ -10,9 +10,9 @@ RTX 5060 Laptop 8 GB, Windows, Python 3.13.11, torch 2.11.0+cu128).
 | `pytest` | Full regression green |
 | GPU smoke | CUDA matrix multiplication succeeds on RTX 5060 |
 | SnapComplete Ranked entities | 831 |
-| Existing exact DSL objects | 137, including 27 locations |
+| Existing exact DSL objects | 145, including 27 locations |
 | Structurally parsed object texts | 831 / 831 |
-| Strictly unresolved effects | 694; training gate blocks PPO |
+| Strictly unresolved effects | 686; training gate blocks PPO |
 | Fixed deck | 408 games, 60.54% raw win rate, +0.59 cubes/match |
 | Self-play throughput | 206 games/s (4000 matches, 14 workers) |
 | Greedy vs random | 65% win rate, +0.73 cubes/match, 5.8 turns/match |

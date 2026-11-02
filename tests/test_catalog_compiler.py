@@ -172,3 +172,26 @@ def test_compiles_ordered_multi_target_destroy_and_afflict_templates():
     assert by_id["Killer"]["effects"][0]["triggers"][0]["effects"][0]["max_cost"] == 1
     assert by_id["Striker"]["effects"][0]["triggers"][0]["effects"][0]["max_power"] == 3
     assert by_id["Weakest"]["effects"][0]["triggers"][0]["effects"][0]["target"] == "enemy_lowest_power_here"
+
+
+def test_compiles_side_switch_aura_and_next_turn_energy_templates():
+    manifest = _manifest(
+        _entity("Arrow", "On Reveal: Switch sides."),
+        _entity("Wolf", "Ongoing: -2 Power for each other card you have here."),
+        _entity("Upgrade", "End of Turn: Give your other cards here +1 Power."),
+        _entity("Spell", "On Reveal: Next turn, you get +4 Energy."),
+        _entity("Reality", "On Reveal: Replace this location with a new one.", kind="card_token"),
+    )
+    by_id = {entity["def_id"]: entity for entity in manifest["entities"]}
+
+    assert by_id["Arrow"]["effects"][0]["triggers"][0]["effects"][0]["op"] == "switch_sides"
+    assert by_id["Wolf"]["effects"][0]["statics"][0] == {
+        "op": "per_other_card_here",
+        "amount": -2,
+    }
+    assert by_id["Upgrade"]["effects"][0]["triggers"][0]["event"] == "end_of_turn"
+    assert by_id["Spell"]["effects"][0]["triggers"][0]["effects"][0] == {
+        "op": "gain_energy_next_turn",
+        "amount": 4,
+    }
+    assert by_id["Reality"]["effects"][0]["triggers"][0]["effects"][0]["op"] == "replace_location"

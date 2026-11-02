@@ -528,6 +528,32 @@ def _op_gain_energy(
     state.players[owner].max_energy += amount
 
 
+def _op_gain_energy_next_turn(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    owner = _owner(state, ctx)
+    player = state.players[owner]
+    player.flags["energy_next_turn"] = (
+        int(player.flags.get("energy_next_turn", 0)) + int(params.get("amount", 1))
+    )
+
+
+def _op_switch_sides(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    card = state.cards[ctx.source_eid]
+    if card.zone != "board" or card.location is None:
+        return
+    old_owner = card.owner
+    new_owner = 1 - old_owner
+    if state.lane_capacity_reached(new_owner, card.location):
+        return
+    state.players[old_owner].lanes[card.location].remove(ctx.source_eid)
+    state.players[new_owner].lanes[card.location].append(ctx.source_eid)
+    card.owner = new_owner
+    state.invalidate_power()
+
+
 def _op_destroy_self_if_full_here(
     state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
 ) -> None:
@@ -844,6 +870,8 @@ EFFECTS: dict[str, Callable[[MatchState, EffectContext, Mapping[str, Any]], None
     "destroy_other_here_and_gain_power": _op_destroy_other_here_and_gain_power,
     "draw": _op_draw,
     "gain_energy": _op_gain_energy,
+    "gain_energy_next_turn": _op_gain_energy_next_turn,
+    "switch_sides": _op_switch_sides,
     "destroy_self_if_full_here": _op_destroy_self_if_full_here,
     "request_choice": _op_request_choice,
     "copy_hand": _op_copy_hand,

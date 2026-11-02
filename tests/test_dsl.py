@@ -20,6 +20,7 @@ KNOWN_STATICS = {
     "conditional_power",
     "per_hand_card",
     "per_enemy_card_here",
+    "per_other_card_here",
     "aura_other_cards",
     "aura_other_cards_here",
     "aura_ongoing_cards_here",

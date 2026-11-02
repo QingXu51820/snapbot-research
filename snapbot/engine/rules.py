@@ -89,6 +89,9 @@ def start_turn(state: MatchState, rules: RuleSpec | None = None) -> None:
         player.reset_turn()
         player.max_energy = min(rules.max_energy, state.turn)
         player.energy = player.max_energy
+        bonus = int(player.flags.pop("energy_next_turn", 0))
+        player.energy += bonus
+        player.max_energy += bonus
     location = state.turn - 1
     if 0 <= location < BOARD_LOCATIONS:
         state.locations[location].revealed = True

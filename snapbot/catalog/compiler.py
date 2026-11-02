@@ -643,6 +643,67 @@ def _infer_effects(entity: CatalogEntity) -> dict[str, Any] | None:
             ]
         }
 
+    if re.fullmatch(r"On Reveal: Switch sides\.", text):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [{"op": "switch_sides", "target": "self"}],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"Ongoing: -(\d+) Power for each other card you have here\.", text
+    ):
+        return {
+            "statics": [
+                {"op": "per_other_card_here", "amount": -int(match.group(1))}
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"End of Turn: Give your other cards here \+(\d+) Power\.", text
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "end_of_turn",
+                    "effects": [
+                        {
+                            "op": "modify_power",
+                            "target": "your_other_cards_here",
+                            "amount": int(match.group(1)),
+                        }
+                    ],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"On Reveal: Next turn, you get \+(\d+) Energy\.", text
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {"op": "gain_energy_next_turn", "amount": int(match.group(1))}
+                    ],
+                }
+            ]
+        }
+
+    if re.fullmatch(r"On Reveal: Replace this location with a new one\.", text):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [{"op": "replace_location", "mode": "random"}],
+                }
+            ]
+        }
+
     if match := re.fullmatch(r"It costs (\d+) (more|less) to play a card here\.", text):
         amount = int(match.group(1)) * (1 if match.group(2) == "more" else -1)
         return {"effects": [{"op": "location_cost_delta", "amount": amount}]}

@@ -382,6 +382,17 @@ class MatchState:
                 if card.location is not None:
                     enemy = self.players[1 - card.owner]
                     power += int(static.get("amount", 0)) * len(enemy.lanes[card.location]) * self.ongoing_multiplier(eid)
+            elif op == "per_other_card_here":
+                if card.location is not None:
+                    count = max(
+                        0,
+                        len(self.players[card.owner].lanes[card.location]) - 1,
+                    )
+                    power += (
+                        int(static.get("amount", 0))
+                        * count
+                        * self.ongoing_multiplier(eid)
+                    )
             elif op == "per_card_move":
                 power += (
                     int(static.get("amount", 0))
