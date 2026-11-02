@@ -34,6 +34,26 @@
 | Cube terminal reward | Maximize ladder progression |
 | Weekly fixed deck + full Meta opponent pool | Approved training distribution |
 
+## Native Client Reverse Engineering
+- Installed client is Unity IL2CPP v31 with `GameAssembly.dll` (108.9 MB)
+  and `global-metadata.dat` (29.2 MB).
+- Il2CppDumper v6.7.46 completed a read-only metadata/script dump.
+- Generated artifacts: `dump.cs` (59.2 MB), `script.json` (178.4 MB),
+  `il2cpp.h` (91.6 MB), and `stringliteral.json` (4.8 MB).
+- Recovered authoritative classes include `CardDef`, `LocationDef`,
+  `CardDefData`, `AbilityDef`, `TriggerAbilityDef`, `OngoingAbilityDef`,
+  `AbilitySystem`, and `TriggerAbility`.
+- Recovered concrete action classes include `AddCostOngoingAction`,
+  `AddPowerOngoingAction`, `DestroyAction`, `BounceToHandAction`,
+  `DiscardCardsAction`, and `MultiplyPowerTriggerAction`.
+- Recovered trigger classes cover EndOfTurn, StartOfTurn, StartOfGame,
+  CardResolved, CardDestroyed, CardDiscarded, CardMoved, CardResurrected,
+  LocationMorphed and related events.
+- The client contains 408 Addressables bundles, a 17.7 MB Addressables
+  `catalog.bin`, and current local `GameState.json` state files.
+- Client method bodies are native IL2CPP code; exact effect semantics should be
+  recovered through Ghidra/Il2CppDumper scripts rather than inferred from text.
+
 ## Active Resources
 - Detailed plan: `docs/superpowers/plans/2026-11-02-full-ranked-card-pool.md`
 - SnapComplete deck RPC: `https://ytdzngkbndthkutccrkn.supabase.co/rest/v1/rpc/get_deck_snapshot_v4`
