@@ -645,6 +645,18 @@ class MatchState:
         # "After you play a card here" triggers immediately (Angela, Bishop).
         self.fire_trigger("after_you_play", card=eid, location=location, player=player)
         self.fire_trigger("when_card_played_here", card=eid, location=location, player=player)
+        from snapbot.engine.effects import run_effects_list
+
+        for effect in self.registry.location(self.locations[location].def_id).effects:
+            if effect.get("op") == "location_when_card_played_here":
+                run_effects_list(
+                    self,
+                    eid,
+                    effect.get("effects", ()),
+                    event="location_when_card_played_here",
+                    location=location,
+                    player=player,
+                )
         self.invalidate_power()
         self.log.append(
             {"event": "play", "player": player, "eid": eid, "def_id": card.def_id, "location": location, "turn": self.turn}

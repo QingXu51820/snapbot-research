@@ -104,3 +104,47 @@ def test_scheduled_location_effect_sets_power_at_configured_turn():
     resolve_turn(state)
 
     assert state.card_power(hulk) >= 5
+
+
+def test_location_play_trigger_can_copy_and_return_card():
+    registry = Registry.from_json(
+        [{"card_def_id": "Hulk", "name": "Hulk", "cost": 1, "power": 2, "series": "test"}],
+        [
+            {
+                "def_id": "CloningVats",
+                "name": "Cloning Vats",
+                "effects": [
+                    {
+                        "op": "location_when_card_played_here",
+                        "effects": [{"op": "copy_source_to_hand"}],
+                    }
+                ],
+            },
+            {
+                "def_id": "Returning",
+                "name": "Returning",
+                "effects": [
+                    {
+                        "op": "location_when_card_played_here",
+                        "effects": [{"op": "return_to_hand", "target": "self"}],
+                    }
+                ],
+            },
+        ],
+    )
+    state = MatchState(registry=registry)
+    state.locations = [
+        LocationInPlay("CloningVats", revealed=True),
+        LocationInPlay("Returning", revealed=True),
+        LocationInPlay("Returning", revealed=True),
+    ]
+    state.turn = 3
+    state.players[0].energy = 10
+    cloned = state.new_card("Hulk", 0, "hand")
+    returned = state.new_card("Hulk", 0, "hand")
+    state.players[0].hand.extend([cloned, returned])
+
+    assert state.play_card(0, cloned, 0)
+    assert len([eid for eid in state.players[0].hand if state.cards[eid].def_id == "Hulk"]) == 2
+    assert state.play_card(0, returned, 1)
+    assert state.cards[returned].zone == "hand"

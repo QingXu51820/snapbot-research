@@ -80,6 +80,7 @@ KNOWN_LOCATION_EFFECTS = {
     "location_block_on_reveal",
     "location_disable_discard",
     "location_scheduled_effect",
+    "location_when_card_played_here",
 }
 
 

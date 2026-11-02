@@ -286,3 +286,27 @@ def test_compiles_scheduled_location_effects():
     assert by_id["Camelot"]["effects"][0]["effects"][0]["effects"][0]["op"] == "set_power_here"
     assert by_id["Bifrost"]["effects"][0]["effects"][0]["effects"][0]["op"] == "move_all_right"
     assert by_id["Hala"]["effects"][0]["effects"][0]["effects"][0]["op"] == "destroy_losing_side"
+
+
+def test_compiles_location_play_triggers_to_reusable_effects():
+    manifest = _manifest(
+        _entity("PleasantHill", "After you play a card here, draw a card.", kind="location"),
+        _entity("OrchisForge", "After you play a card here, add a Sentinel to your hand.", kind="location"),
+        _entity("VibraniumMines", "After you play here, shuffle 3 Vibranium into your deck.", kind="location"),
+        _entity("CloningVats", "After you play a card here, add a copy to your hand.", kind="location"),
+        _entity("CounterEarth", "After you play a card here, create a copy at this location.", kind="location"),
+        _entity("LukesBar", "After you play a card here, return it to your hand.", kind="location"),
+        _entity("BarSinister", "After you play a card here, fill this location with copies of it.", kind="location"),
+        _entity("Sentinel", "", kind="card_token"),
+        _entity("Vibranium", "", kind="card_token"),
+    )
+    by_id = {entity["def_id"]: entity for entity in manifest["entities"]}
+
+    assert by_id["PleasantHill"]["effects"][0]["effects"][0]["op"] == "location_when_card_played_here"
+    assert by_id["PleasantHill"]["effects"][0]["effects"][0]["effects"][0]["op"] == "draw"
+    assert by_id["OrchisForge"]["effects"][0]["effects"][0]["effects"][0]["card_def_id"] == "Sentinel"
+    assert by_id["VibraniumMines"]["effects"][0]["effects"][0]["effects"][0]["count"] == 3
+    assert by_id["CloningVats"]["effects"][0]["effects"][0]["effects"][0]["op"] == "copy_source_to_hand"
+    assert by_id["CounterEarth"]["effects"][0]["effects"][0]["effects"][0]["op"] == "copy_source_here"
+    assert by_id["LukesBar"]["effects"][0]["effects"][0]["effects"][0]["op"] == "return_to_hand"
+    assert by_id["BarSinister"]["effects"][0]["effects"][0]["effects"][0]["op"] == "fill_here_with_copies"

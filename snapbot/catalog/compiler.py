@@ -913,6 +913,100 @@ def _infer_effects(
             ]
         }
 
+    if re.fullmatch(r"After you play a card here, draw a card\.", text):
+        return {
+            "effects": [
+                {
+                    "op": "location_when_card_played_here",
+                    "effects": [{"op": "draw", "count": 1}],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"After you play a card here, add (?:a |an )?(.+?) to your hand\.", text
+    ):
+        target = _resolve_name(match.group(1), names)
+        if target:
+            return {
+                "effects": [
+                    {
+                        "op": "location_when_card_played_here",
+                        "effects": [
+                            {
+                                "op": "add_to_hand",
+                                "source": "card_def",
+                                "card_def_id": target,
+                                "count": 1,
+                            }
+                        ],
+                    }
+                ]
+            }
+
+    if match := re.fullmatch(
+        r"After you play here, shuffle (\d+) (.+?) into your deck\.", text
+    ):
+        target = _resolve_name(match.group(2), names)
+        if target:
+            return {
+                "effects": [
+                    {
+                        "op": "location_when_card_played_here",
+                        "effects": [
+                            {
+                                "op": "add_to_deck",
+                                "card_def_id": target,
+                                "count": int(match.group(1)),
+                                "shuffle": True,
+                            }
+                        ],
+                    }
+                ]
+            }
+
+    if re.fullmatch(r"After you play a card here, add a copy to your hand\.", text):
+        return {
+            "effects": [
+                {
+                    "op": "location_when_card_played_here",
+                    "effects": [{"op": "copy_source_to_hand"}],
+                }
+            ]
+        }
+
+    if re.fullmatch(r"After you play a card here, create a copy at this location\.", text):
+        return {
+            "effects": [
+                {
+                    "op": "location_when_card_played_here",
+                    "effects": [{"op": "copy_source_here"}],
+                }
+            ]
+        }
+
+    if re.fullmatch(r"After you play a card here, return it to your hand\.", text):
+        return {
+            "effects": [
+                {
+                    "op": "location_when_card_played_here",
+                    "effects": [{"op": "return_to_hand", "target": "self"}],
+                }
+            ]
+        }
+
+    if re.fullmatch(
+        r"After you play a card here, fill this location with copies of it\.", text
+    ):
+        return {
+            "effects": [
+                {
+                    "op": "location_when_card_played_here",
+                    "effects": [{"op": "fill_here_with_copies"}],
+                }
+            ]
+        }
+
     if match := re.fullmatch(r"It costs (\d+) (more|less) to play a card here\.", text):
         amount = int(match.group(1)) * (1 if match.group(2) == "more" else -1)
         return {"effects": [{"op": "location_cost_delta", "amount": amount}]}

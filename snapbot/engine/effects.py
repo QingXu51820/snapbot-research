@@ -160,6 +160,31 @@ def run_effects(
             handler(state, ctx, effect)
 
 
+def run_effects_list(
+    state: MatchState,
+    source_eid: int,
+    effects: Iterable[Mapping[str, Any]],
+    *,
+    event: str = "location_play",
+    location: int | None = None,
+    player: int | None = None,
+    moved: int | None = None,
+) -> None:
+    ctx = EffectContext(
+        source_eid=source_eid,
+        event=event,
+        location=location if location is not None else state.cards[source_eid].location,
+        player=player,
+        moved=moved,
+        trigger_params={},
+    )
+    for effect in effects:
+        handler = EFFECTS.get(str(effect.get("op")))
+        if handler is None:
+            raise KeyError(f"unknown effect op: {effect.get('op')!r}")
+        handler(state, ctx, effect)
+
+
 def _check_condition(state: MatchState, ctx: EffectContext, condition: Mapping[str, Any] | None) -> bool:
     if not condition:
         return True
@@ -775,6 +800,44 @@ def _op_copy_lowest_cost_other_here(
     state.players[source.owner].hand.append(copied)
 
 
+def _op_copy_source_to_hand(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    source = state.cards[ctx.source_eid]
+    copied = state.new_card(source.def_id, source.owner, "hand", created=True)
+    state.players[source.owner].hand.append(copied)
+
+
+def _op_copy_source_here(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    source = state.cards[ctx.source_eid]
+    if source.location is None or state.lane_capacity_reached(source.owner, source.location):
+        return
+    copied = state.new_card(
+        source.def_id,
+        source.owner,
+        "board",
+        location=source.location,
+        created=True,
+    )
+    created = state.cards[copied]
+    created.revealed = True
+    created.turn_resolved = state.turn
+    state.players[source.owner].lanes[source.location].append(copied)
+    state.invalidate_power()
+
+
+def _op_fill_here_with_copies(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    source = state.cards[ctx.source_eid]
+    if source.location is None:
+        return
+    while not state.lane_capacity_reached(source.owner, source.location):
+        _op_copy_source_here(state, ctx, params)
+
+
 def _op_modify_hand_cost(
     state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
 ) -> None:
@@ -988,6 +1051,9 @@ EFFECTS: dict[str, Callable[[MatchState, EffectContext, Mapping[str, Any]], None
     "buff_owner_card_here": _op_buff_owner_card_here,
     "modify_and_move_highest_here": _op_modify_and_move_highest_here,
     "copy_lowest_cost_other_here": _op_copy_lowest_cost_other_here,
+    "copy_source_to_hand": _op_copy_source_to_hand,
+    "copy_source_here": _op_copy_source_here,
+    "fill_here_with_copies": _op_fill_here_with_copies,
     "modify_hand_cost": _op_modify_hand_cost,
     "modify_cost": _op_modify_cost,
 }
