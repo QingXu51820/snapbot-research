@@ -477,6 +477,172 @@ def _infer_effects(entity: CatalogEntity) -> dict[str, Any] | None:
             ]
         }
 
+    if re.fullmatch(r"On Reveal: Discard a card from your hand\.", text):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {"op": "discard", "target": "hand_random", "count": 1}
+                    ],
+                }
+            ]
+        }
+
+    if re.fullmatch(r"On Reveal: Destroy your other cards here\.", text):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {"op": "destroy", "target": "your_other_cards_here"}
+                    ],
+                }
+            ]
+        }
+
+    if re.fullmatch(r"When Destroyed: Return this to your hand\.", text):
+        return {
+            "triggers": [
+                {
+                    "event": "on_destroyed",
+                    "effects": [{"op": "return_to_hand", "target": "self"}],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"On Reveal: Give one of your other cards here \+(\d+) Power\.", text
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {
+                            "op": "modify_power",
+                            "target": "your_other_card_here_random",
+                            "amount": int(match.group(1)),
+                        }
+                    ],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"On Reveal: Give (?:your )?highest-Power card here \+(\d+) Power\.", text
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {
+                            "op": "modify_power",
+                            "target": "your_highest_power_here",
+                            "amount": int(match.group(1)),
+                        }
+                    ],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"On Reveal: Afflict an enemy card here with -(\d+) Power\.", text
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {
+                            "op": "modify_power",
+                            "target": "enemy_card_here_random",
+                            "amount": -int(match.group(1)),
+                        }
+                    ],
+                }
+            ]
+        }
+
+    if re.fullmatch(r"On Reveal: Return your other cards here to your hand\.", text):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {"op": "return_to_hand", "target": "your_other_cards_here"}
+                    ],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"On Reveal: Afflict the (\d+) highest-Power enemy cards here with -(\d+) Power\.",
+        text,
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {
+                            "op": "modify_power",
+                            "target": "enemy_cards_highest_power_here",
+                            "count": int(match.group(1)),
+                            "amount": -int(match.group(2)),
+                        }
+                    ],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(r"On Reveal: Destroy ALL (\d+)-Cost cards\.", text):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {
+                            "op": "destroy",
+                            "target": "all_cards",
+                            "max_cost": int(match.group(1)),
+                        }
+                    ],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"On Reveal: Destroy each card here with (\d+) or less Power\.", text
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {
+                            "op": "destroy",
+                            "target": "all_cards_here",
+                            "max_power": int(match.group(1)),
+                        }
+                    ],
+                }
+            ]
+        }
+
+    if re.fullmatch(r"Destroy the weakest enemy card here\.", text):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {"op": "destroy", "target": "enemy_lowest_power_here"}
+                    ],
+                }
+            ]
+        }
+
     if match := re.fullmatch(r"It costs (\d+) (more|less) to play a card here\.", text):
         amount = int(match.group(1)) * (1 if match.group(2) == "more" else -1)
         return {"effects": [{"op": "location_cost_delta", "amount": amount}]}

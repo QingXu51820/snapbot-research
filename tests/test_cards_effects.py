@@ -407,3 +407,49 @@ def test_compiled_named_target_and_start_turn_energy_execute():
 
     assert state.card_power(thor) == 11
     assert state.players[0].energy == 1
+
+
+def test_compiled_random_enemy_target_never_waits_for_player_choice():
+    registry = Registry.from_json(
+        [
+            {
+                "card_def_id": "Afflicter",
+                "name": "Afflicter",
+                "cost": 1,
+                "power": 1,
+                "series": "test",
+                "triggers": [
+                    {
+                        "event": "on_reveal",
+                        "effects": [
+                            {
+                                "op": "modify_power",
+                                "target": "enemy_card_here_random",
+                                "amount": -3,
+                            }
+                        ],
+                    }
+                ],
+            },
+            {
+                "card_def_id": "Hulk",
+                "name": "Hulk",
+                "cost": 6,
+                "power": 12,
+                "series": "test",
+            },
+        ],
+        [{"def_id": "Ruins", "name": "Ruins", "effects": []}],
+    )
+    state = MatchState(seed=4, registry=registry)
+    state.locations = [LocationInPlay("Ruins", revealed=True) for _ in range(3)]
+    source = state.new_card("Afflicter", 0, "board", location=0)
+    enemies = [state.new_card("Hulk", 1, "board", location=0) for _ in range(2)]
+    for eid in [source, *enemies]:
+        state.cards[eid].revealed = True
+        state.players[state.cards[eid].owner].lanes[0].append(eid)
+
+    run_effects(state, source, "on_reveal", location=0, player=0)
+
+    assert state.pending_choices == []
+    assert sorted(state.card_power(eid) for eid in enemies) == [9, 12]

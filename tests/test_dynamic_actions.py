@@ -102,3 +102,25 @@ def test_numpy_dataset_stacking_pads_dynamic_candidates():
 
     assert arrays["candidate_ids"].shape == (2, 39)
     assert arrays["legal_mask"].shape == (2, 39)
+
+
+def test_choice_effect_can_buff_selected_card():
+    state = MatchState(seed=1)
+    state.locations = [LocationInPlay("Ruins", revealed=True) for _ in range(3)]
+    state.turn = 3
+    target = state.new_card("Hulk", 0, "board", location=0)
+    source = state.new_card("Hulk", 0, "board", location=0)
+    for eid in (target, source):
+        state.cards[eid].revealed = True
+        state.players[0].lanes[0].append(eid)
+    state.request_choice(
+        player=0,
+        op="buff",
+        candidates=[target],
+        prompt="Choose a card",
+        params={"amount": 2},
+    )
+
+    state.resolve_choice(player=0, target_eid=target)
+
+    assert state.card_power(target) == 14

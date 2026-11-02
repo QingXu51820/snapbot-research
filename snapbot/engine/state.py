@@ -221,6 +221,9 @@ class MatchState:
             if choice.location is None:
                 raise ValueError("move choice requires a destination")
             self.move_card(target_eid, choice.location)
+        elif choice.op == "buff":
+            self.cards[target_eid].power_delta += int(choice.params.get("amount", 0))
+            self.invalidate_power()
         else:
             raise ValueError(f"unsupported choice operation: {choice.op}")
         return choice.op
@@ -563,14 +566,20 @@ class MatchState:
                 continue
             if any(static.get("op") == "protect_destroy_here" for static in self._spec_of(other).statics) and self.is_ability_active(other):
                 return False
-        if card.location is not None:
-            self.players[card.owner].lanes[card.location].remove(eid)
+        old_location = card.location
+        if old_location is not None:
+            self.players[card.owner].lanes[old_location].remove(eid)
         card.zone = "destroyed"
         card.location = None
         self.players[card.owner].destroyed.append(eid)
         self.invalidate_power()
         self.log.append({"event": "destroy", "eid": eid, "cause": cause, "turn": self.turn})
-        self.fire_trigger("on_destroyed", card=eid)
+        self.fire_trigger(
+            "on_destroyed",
+            card=eid,
+            location=old_location,
+            old_location=old_location,
+        )
         return True
 
     def discard(self, eid: int, *, cause: str = "effect") -> bool:

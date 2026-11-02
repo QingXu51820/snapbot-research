@@ -198,18 +198,62 @@ def _select(state: MatchState, ctx: EffectContext, target: str, params: Mapping[
         return [ctx.source_eid]
     if target == "your_cards":
         return [eid for eid in state.all_board_cards() if state.cards[eid].owner == owner]
+    if target == "all_cards":
+        return list(state.all_board_cards())
     if target == "your_other_cards":
         return [eid for eid in state.all_board_cards() if state.cards[eid].owner == owner and eid != ctx.source_eid]
+    if target == "your_hand":
+        return list(state.players[owner].hand)
+    if target == "hand_random":
+        hand = state.players[owner].hand
+        return [state.rng.choice(hand)] if hand else []
     if target == "your_cards_here":
         return [eid for eid in state.players[owner].lanes[location]] if location is not None else []
     if target == "your_other_cards_here":
         if location is None:
             return []
         return [eid for eid in state.players[owner].lanes[location] if eid != ctx.source_eid]
+    if target == "your_highest_power_here":
+        if location is None:
+            return []
+        candidates = list(state.players[owner].lanes[location])
+        if not candidates:
+            return []
+        best = max(state.card_power(eid) for eid in candidates)
+        return [eid for eid in candidates if state.card_power(eid) == best]
+    if target == "your_other_card_here_random":
+        if location is None:
+            return []
+        candidates = [
+            eid for eid in state.players[owner].lanes[location] if eid != ctx.source_eid
+        ]
+        return [state.rng.choice(candidates)] if candidates else []
     if target == "enemy_cards_here":
         if location is None:
             return []
         return list(state.players[opponent].lanes[location])
+    if target == "enemy_card_here_random":
+        if location is None:
+            return []
+        candidates = state.players[opponent].lanes[location]
+        return [state.rng.choice(candidates)] if candidates else []
+    if target == "enemy_lowest_power_here":
+        if location is None:
+            return []
+        candidates = list(state.players[opponent].lanes[location])
+        if not candidates:
+            return []
+        lowest = min(state.card_power(eid) for eid in candidates)
+        return [eid for eid in candidates if state.card_power(eid) == lowest][:1]
+    if target == "enemy_cards_highest_power_here":
+        if location is None:
+            return []
+        candidates = sorted(
+            state.players[opponent].lanes[location],
+            key=state.card_power,
+            reverse=True,
+        )
+        return candidates[: int(params.get("count", len(candidates)))]
     if target == "all_cards_here":
         if location is None:
             return []
@@ -301,6 +345,11 @@ def _op_destroy(state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
     max_cost = params.get("max_cost")
     if max_cost is not None:
         targets = [eid for eid in targets if state.cost_of(eid) <= int(max_cost)]
+    max_power = params.get("max_power")
+    if max_power is not None:
+        targets = [
+            eid for eid in targets if state.card_power(eid) <= int(max_power)
+        ]
     count = int(params.get("count", len(targets)) or 0)
     for eid in targets[:count] if count else []:
         state.destroy(eid, cause=ctx.event)
@@ -385,6 +434,8 @@ def _op_return_to_hand(
         card = state.cards[eid]
         if card.zone == "board" and card.location is not None:
             state.players[card.owner].lanes[card.location].remove(eid)
+        elif card.zone == "destroyed" and eid in state.players[card.owner].destroyed:
+            state.players[card.owner].destroyed.remove(eid)
         elif card.zone == "hand" and eid in state.players[card.owner].hand:
             state.players[card.owner].hand.remove(eid)
         else:
@@ -393,6 +444,69 @@ def _op_return_to_hand(
         card.location = None
         state.players[card.owner].hand.append(eid)
         state.invalidate_power()
+
+
+def _op_return_with_doubled_power(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    eid = ctx.source_eid
+    card = state.cards[eid]
+    base = state.registry.card(card.def_id).power
+    current = base + card.power_delta
+    card.power_delta = current * 2 - base
+    _op_return_to_hand(state, ctx, {"target": "self"})
+
+
+def _op_return_with_zero_cost(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    eid = ctx.source_eid
+    card = state.cards[eid]
+    base = state.registry.card(card.def_id).cost
+    card.cost_delta = -base
+    _op_return_to_hand(state, ctx, {"target": "self"})
+
+
+def _op_add_copy_to_other_locations(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    source = state.cards[ctx.source_eid]
+    owner = source.owner
+    origin = ctx.location
+    for location in range(BOARD_LOCATIONS):
+        if location == origin or state.lane_capacity_reached(owner, location):
+            continue
+        eid = state.new_card(source.def_id, owner, "board", location=location, created=True)
+        created = state.cards[eid]
+        created.revealed = True
+        created.turn_resolved = state.turn
+        state.players[owner].lanes[location].append(eid)
+    state.invalidate_power()
+
+
+def _op_destroy_other_locations(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    source = state.cards[ctx.source_eid]
+    for eid in list(state.players[source.owner].lanes[0] + state.players[source.owner].lanes[1] + state.players[source.owner].lanes[2]):
+        if state.cards[eid].location != source.location:
+            state.destroy(eid, cause="other_locations")
+
+
+def _op_destroy_other_here_and_gain_power(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    source = state.cards[ctx.source_eid]
+    if source.location is None:
+        return
+    gained = 0
+    for eid in list(state.players[source.owner].lanes[source.location]):
+        if eid == ctx.source_eid:
+            continue
+        gained += state.card_power(eid)
+        state.destroy(eid, cause="consume")
+    source.power_delta += gained
+    state.invalidate_power()
 
 
 def _op_draw(state: MatchState, ctx: EffectContext, params: Mapping[str, Any]) -> None:
@@ -420,6 +534,25 @@ def _op_destroy_self_if_full_here(
     card = state.cards[ctx.source_eid]
     if card.location is not None and state.lane_capacity_reached(card.owner, card.location):
         state.destroy(ctx.source_eid, cause="full_here")
+
+
+def _op_request_choice(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    owner = _owner(state, ctx)
+    candidates = _select(state, ctx, str(params.get("target", "your_hand")), params)
+    operation = str(params.get("operation") or "")
+    if not candidates or operation not in {"discard", "destroy", "move", "buff"}:
+        return
+    state.request_choice(
+        player=owner,
+        op=operation,
+        candidates=candidates,
+        prompt=str(params.get("prompt") or "Choose a card"),
+        allow_skip=bool(params.get("allow_skip", False)),
+        location=ctx.location,
+        params=params,
+    )
 
 
 def _op_follow_moved_card(
@@ -704,9 +837,15 @@ EFFECTS: dict[str, Callable[[MatchState, EffectContext, Mapping[str, Any]], None
     "move": _op_move,
     "add_to_hand": _op_add_to_hand,
     "return_to_hand": _op_return_to_hand,
+    "return_with_doubled_power": _op_return_with_doubled_power,
+    "return_with_zero_cost": _op_return_with_zero_cost,
+    "add_copy_to_other_locations": _op_add_copy_to_other_locations,
+    "destroy_other_locations": _op_destroy_other_locations,
+    "destroy_other_here_and_gain_power": _op_destroy_other_here_and_gain_power,
     "draw": _op_draw,
     "gain_energy": _op_gain_energy,
     "destroy_self_if_full_here": _op_destroy_self_if_full_here,
+    "request_choice": _op_request_choice,
     "copy_hand": _op_copy_hand,
     "add_to_other_locations": _op_add_to_other_locations,
     "replace_location": _op_replace_location,

@@ -123,3 +123,52 @@ def test_compiles_targeted_power_and_start_of_turn_templates():
         "gain_energy",
         "destroy_self_if_full_here",
     ]
+
+
+def test_compiles_choice_effects_without_random_fallback():
+    manifest = _manifest(
+        _entity("Chooser", "On Reveal: Discard a card from your hand."),
+        _entity("Smasher", "On Reveal: Destroy your other cards here."),
+        _entity("Returned", "When Destroyed: Return this to your hand."),
+        _entity("Afflicter", "On Reveal: Afflict an enemy card here with -3 Power."),
+    )
+    by_id = {entity["def_id"]: entity for entity in manifest["entities"]}
+
+    assert by_id["Chooser"]["effects"][0]["triggers"][0]["effects"][0] == {
+        "op": "discard",
+        "target": "hand_random",
+        "count": 1,
+    }
+    assert by_id["Smasher"]["effects"][0]["triggers"][0]["effects"][0] == {
+        "op": "destroy",
+        "target": "your_other_cards_here",
+    }
+    assert by_id["Returned"]["effects"][0]["triggers"][0]["event"] == "on_destroyed"
+    assert by_id["Afflicter"]["effects"][0]["triggers"][0]["effects"][0] == {
+        "op": "modify_power",
+        "target": "enemy_card_here_random",
+        "amount": -3,
+    }
+
+
+def test_compiles_ordered_multi_target_destroy_and_afflict_templates():
+    manifest = _manifest(
+        _entity(
+            "Mines",
+            "On Reveal: Afflict the 2 highest-Power enemy cards here with -2 Power.",
+        ),
+        _entity("Killer", "On Reveal: Destroy ALL 1-Cost cards."),
+        _entity(
+            "Striker",
+            "On Reveal: Destroy each card here with 3 or less Power.",
+        ),
+        _entity("Weakest", "Destroy the weakest enemy card here."),
+    )
+    by_id = {entity["def_id"]: entity for entity in manifest["entities"]}
+
+    assert by_id["Mines"]["effects"][0]["triggers"][0]["effects"][0]["target"] == "enemy_cards_highest_power_here"
+    assert by_id["Mines"]["effects"][0]["triggers"][0]["effects"][0]["count"] == 2
+    assert by_id["Killer"]["effects"][0]["triggers"][0]["effects"][0]["target"] == "all_cards"
+    assert by_id["Killer"]["effects"][0]["triggers"][0]["effects"][0]["max_cost"] == 1
+    assert by_id["Striker"]["effects"][0]["triggers"][0]["effects"][0]["max_power"] == 3
+    assert by_id["Weakest"]["effects"][0]["triggers"][0]["effects"][0]["target"] == "enemy_lowest_power_here"
