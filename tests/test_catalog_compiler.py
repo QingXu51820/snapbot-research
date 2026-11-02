@@ -331,3 +331,20 @@ def test_compiles_more_location_play_trigger_operations():
     assert effects("SinisterLondon")["op"] == "copy_source_other_location"
     assert effects("Feast")["op"] == "gain_energy_next_turn"
     assert effects("Feast")["both_players"] is True
+
+
+def test_compiles_ongoing_count_based_power_templates():
+    manifest = _manifest(
+        _entity("Ajax", "Ongoing: +1 Power for each card in play afflicted with negative Power."),
+        _entity("Darkhawk", "Ongoing: +2 Power for each card in your opponent's deck."),
+        _entity("Dazzler", "Ongoing: +2 Power for each location that's full on your side."),
+        _entity("Knull", "Ongoing: Has the combined Power of all cards destroyed this game."),
+        _entity("Muse", "Ongoing: +3 Power for each location where one of your cards has been destroyed."),
+    )
+    by_id = {entity["def_id"]: entity for entity in manifest["entities"]}
+
+    assert by_id["Ajax"]["effects"][0]["statics"][0]["op"] == "per_negative_power_card"
+    assert by_id["Darkhawk"]["effects"][0]["statics"][0]["op"] == "per_opponent_deck_card"
+    assert by_id["Dazzler"]["effects"][0]["statics"][0]["op"] == "per_full_location"
+    assert by_id["Knull"]["effects"][0]["statics"][0]["op"] == "per_destroyed_power"
+    assert by_id["Muse"]["effects"][0]["statics"][0]["op"] == "per_destroyed_location"

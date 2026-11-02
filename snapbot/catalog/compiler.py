@@ -1066,6 +1066,48 @@ def _infer_effects(
         }
 
     if match := re.fullmatch(
+        r"Ongoing: \+(\d+) Power for each card in play afflicted with negative Power\.",
+        text,
+    ):
+        return {
+            "statics": [
+                {"op": "per_negative_power_card", "amount": int(match.group(1))}
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"Ongoing: \+(\d+) Power for each card in your opponent's deck\.", text
+    ):
+        return {
+            "statics": [
+                {"op": "per_opponent_deck_card", "amount": int(match.group(1))}
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"Ongoing: \+(\d+) Power for each location that's full on your side\.",
+        text,
+    ):
+        return {
+            "statics": [{"op": "per_full_location", "amount": int(match.group(1))}]
+        }
+
+    if re.fullmatch(
+        r"Ongoing: Has the combined Power of all cards destroyed this game\.", text
+    ):
+        return {"statics": [{"op": "per_destroyed_power", "amount": 1}]}
+
+    if match := re.fullmatch(
+        r"Ongoing: \+(\d+) Power for each location where one of your cards has been destroyed\.",
+        text,
+    ):
+        return {
+            "statics": [
+                {"op": "per_destroyed_location", "amount": int(match.group(1))}
+            ]
+        }
+
+    if match := re.fullmatch(
         r"After you play a card here, ALL players get \+(\d+) Energy next turn\.",
         text,
     ):

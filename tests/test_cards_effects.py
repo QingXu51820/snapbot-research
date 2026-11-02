@@ -501,3 +501,47 @@ def test_compiled_side_switch_and_next_turn_energy_execute():
     assert state.cards[arrow].owner == 1
     assert arrow in state.players[1].lanes[0]
     assert state.players[0].flags["energy_next_turn"] == 4
+
+
+def test_compiled_destroyed_power_and_destroyed_location_statistics():
+    registry = Registry.from_json(
+        [
+            {
+                "card_def_id": "Knull",
+                "name": "Knull",
+                "cost": 6,
+                "power": 0,
+                "series": "test",
+                "statics": [{"op": "per_destroyed_power", "amount": 1}],
+            },
+            {
+                "card_def_id": "Muse",
+                "name": "Muse",
+                "cost": 3,
+                "power": 0,
+                "series": "test",
+                "statics": [{"op": "per_destroyed_location", "amount": 3}],
+            },
+            {
+                "card_def_id": "Hulk",
+                "name": "Hulk",
+                "cost": 6,
+                "power": 12,
+                "series": "test",
+            },
+        ],
+        [{"def_id": "Ruins", "name": "Ruins", "effects": []}],
+    )
+    state = MatchState(registry=registry)
+    state.locations = [LocationInPlay("Ruins", revealed=True) for _ in range(3)]
+    knull = state.new_card("Knull", 0, "board", location=0)
+    muse = state.new_card("Muse", 0, "board", location=1)
+    hulk = state.new_card("Hulk", 0, "board", location=0)
+    for eid in (knull, muse, hulk):
+        state.cards[eid].revealed = True
+        state.players[0].lanes[state.cards[eid].location].append(eid)
+
+    state.destroy(hulk)
+
+    assert state.card_power(knull) == 12
+    assert state.card_power(muse) == 3

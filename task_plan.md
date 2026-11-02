@@ -26,7 +26,7 @@ Phase 3: Implementation
 - [x] SnapComplete catalogue and release manifest
 - [x] Unified IR scaffold and dynamic pending choices
 - [x] Structural parsing for all 831 Ranked object texts
-- [ ] Full-pool effect compiler; 649 effects remain unresolved
+- [ ] Full-pool effect compiler; 644 effects remain unresolved
 - [x] Fixed-deck Meta opponent pool
 - [x] Dynamic candidate padding, CUDA auto-selection and cube-reward path
 - **Status:** in_progress

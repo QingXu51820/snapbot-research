@@ -414,6 +414,53 @@ class MatchState:
                     * self.players[card.owner].move_count
                     * self.ongoing_multiplier(eid)
                 )
+            elif op == "per_negative_power_card":
+                count = sum(
+                    1
+                    for other in self.all_board_cards()
+                    if self._spec_of(other).power + self.cards[other].power_delta < 0
+                )
+                power += (
+                    int(static.get("amount", 0))
+                    * count
+                    * self.ongoing_multiplier(eid)
+                )
+            elif op == "per_opponent_deck_card":
+                power += (
+                    int(static.get("amount", 0))
+                    * len(self.players[1 - card.owner].deck)
+                    * self.ongoing_multiplier(eid)
+                )
+            elif op == "per_full_location":
+                count = sum(
+                    1
+                    for location in range(BOARD_LOCATIONS)
+                    if self.lane_capacity_reached(card.owner, location)
+                )
+                power += (
+                    int(static.get("amount", 0))
+                    * count
+                    * self.ongoing_multiplier(eid)
+                )
+            elif op == "per_destroyed_power":
+                total = sum(
+                    self._spec_of(other).power + self.cards[other].power_delta
+                    for other in self.players[card.owner].destroyed
+                )
+                power += int(static.get("amount", 0)) * total * self.ongoing_multiplier(eid)
+            elif op == "per_destroyed_location":
+                locations = {
+                    entry.get("location")
+                    for entry in self.log
+                    if entry.get("event") == "destroy"
+                    and entry.get("owner") == card.owner
+                    and entry.get("location") is not None
+                }
+                power += (
+                    int(static.get("amount", 0))
+                    * len(locations)
+                    * self.ongoing_multiplier(eid)
+                )
 
         self._power_cache[eid] = power
         return power
@@ -599,7 +646,16 @@ class MatchState:
         card.location = None
         self.players[card.owner].destroyed.append(eid)
         self.invalidate_power()
-        self.log.append({"event": "destroy", "eid": eid, "cause": cause, "turn": self.turn})
+        self.log.append(
+            {
+                "event": "destroy",
+                "eid": eid,
+                "owner": card.owner,
+                "location": old_location,
+                "cause": cause,
+                "turn": self.turn,
+            }
+        )
         self.fire_trigger(
             "on_destroyed",
             card=eid,
