@@ -18,6 +18,7 @@
 - Added fixed-deck selection, `runs/fixed-deck.json`, and Meta 80/20 splitting.
 - Added dynamic candidate padding, CUDA auto-selection and fixed-deck PPO inputs.
 - Live audit: 831 Ranked entities, 113 exact implementations, 718 unresolved.
+- Fixed deck now has 12/12 executable cards; 50 random-action smoke matches completed.
 
 ## Test Results
 | Test | Input | Expected | Actual | Status |
@@ -27,6 +28,7 @@
 | Expanded suite | `pytest -q` | no regression | 130 passed | pass |
 | SnapComplete live sync | released Ranked objects | complete snapshot | 831 entities | pass |
 | Ranked audit gate | exact compile/test coverage | block incomplete pool | 718 unresolved, exit 1 | expected |
+| Fixed-deck simulation | 50 random-action matches | all matches terminate | 50/50 completed | pass |
 
 ---
 

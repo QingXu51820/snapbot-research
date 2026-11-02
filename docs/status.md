@@ -29,6 +29,8 @@ RTX 5060 Laptop 8 GB, Windows, Python 3.13.11, torch 2.11.0+cu128).
 - Catalogue activation is fail-closed until all 831 entities have exact effects
   and behavior-test references.
 - `runs/fixed-deck.json` pins the current weekly Ranked Infinite 250+ deck.
+- All 12 fixed-deck cards are executable; 50 random-action smoke matches terminate
+  successfully with the full fixed deck.
 - Dynamic pending-choice actions, deterministic event queues, raw-win-rate deck
   selection, Meta train/test splitting, Moveable actions and CUDA auto-selection
   are implemented.
