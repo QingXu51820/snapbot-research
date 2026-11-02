@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 from snapbot.catalog.compiler import compile_catalog
 from snapbot.catalog.snapcomplete import build_ranked_catalog
 from snapbot.cli import build_parser
@@ -37,6 +39,9 @@ def test_compiler_keeps_known_cards_and_blocks_unknown_effects():
     assert manifest["source"] == "snapcomplete"
     assert manifest["entities"][0]["def_id"] == "Hulk"
     assert manifest["entities"][0]["test_refs"]
+    assert all(entity["parsed_effect"]["event"] for entity in manifest["entities"])
+    assert all(entity["parsed_effect"]["clauses"] for entity in manifest["entities"])
+    json.dumps(manifest)
     assert any("Mystery" in item for item in manifest["unresolved"])
 
 

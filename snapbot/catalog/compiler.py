@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -12,6 +13,26 @@ from snapbot.catalog.snapcomplete import CatalogEntity, SnapCompleteCatalog
 
 
 OVERRIDES_PATH = Path(__file__).resolve().parents[1] / "cards" / "data" / "rule_overrides.json"
+
+
+@dataclass(frozen=True)
+class ParsedClause:
+    kind: str
+    verb: str
+    text: str
+    targets: tuple[str, ...] = ()
+    amounts: dict[str, int] = field(default_factory=dict)
+    counts: dict[str, int] = field(default_factory=dict)
+    conditions: tuple[str, ...] = ()
+    requires_choice: bool = False
+
+
+@dataclass(frozen=True)
+class EffectParse:
+    event: str
+    clauses: tuple[ParsedClause, ...]
+    raw_text: str
+    trigger: str = ""
 
 
 def _load_overrides(path: Path | None = None) -> dict[str, dict[str, Any]]:
@@ -53,6 +74,8 @@ def _compile_entity(
         "source_hash": entity.source_hash,
         "effects": [],
         "test_refs": [],
+        "parsed_effect": asdict(parse_effect_text(entity.text)),
+        "executable": False,
         "unresolved": [],
     }
     override = overrides.get(entity.def_id)
@@ -64,6 +87,7 @@ def _compile_entity(
             return item
         item["effects"] = list(override.get("effects") or [])
         item["test_refs"] = list(override.get("test_refs") or [])
+        item["executable"] = bool(item["effects"] and item["test_refs"])
         if not item["test_refs"]:
             item["unresolved"].append(f"{entity.def_id}: override has no behavior test")
         return item
@@ -76,23 +100,208 @@ def _compile_entity(
             if entity.kind != "location"
             else "tests/test_dsl.py::test_every_location_effect_is_implemented"
         ]
+        item["executable"] = True
         return item
 
     inferred = _infer_effects(entity)
     if inferred is not None:
         item["effects"] = [inferred]
         item["test_refs"] = ["tests/test_catalog_compiler.py"]
+        item["executable"] = True
         return item
 
     if not entity.text:
         item["effects"] = [{"passive": True}]
         item["test_refs"] = ["tests/test_catalog_bodies.py::test_passive_body"]
+        item["executable"] = True
         return item
 
     item["unresolved"].append(
         f"{entity.def_id}: no exact compiler template for {entity.text!r}"
     )
     return item
+
+
+_EVENT_PREFIXES = {
+    "on reveal": "on_reveal",
+    "ongoing": "ongoing",
+    "activate": "activate",
+    "end of turn": "end_of_turn",
+    "start of turn": "start_of_turn",
+    "game start": "game_start",
+    "when destroyed": "on_destroyed",
+    "when discarded": "on_discarded",
+    "objective": "objective",
+}
+
+_VERBS = {
+    "destroy": "destroy",
+    "discard": "discard",
+    "draw": "draw",
+    "add": "add",
+    "create": "create",
+    "move": "move",
+    "copy": "copy",
+    "return": "return",
+    "set": "set",
+    "give": "modify_power",
+    "shuffle": "shuffle",
+    "replace": "replace",
+    "transform": "transform",
+    "merge": "merge",
+    "switch": "switch_sides",
+    "steal": "steal",
+    "afflict": "modify_power",
+    "double": "double",
+    "revive": "resurrect",
+    "resurrect": "resurrect",
+    "fill": "fill",
+    "banish": "banish",
+    "repeat": "repeat",
+    "remove": "remove_ability",
+    "play": "play",
+    "wins": "win_condition",
+}
+
+_TARGET_PHRASES = (
+    "your other cards here",
+    "your other cards",
+    "your cards here",
+    "enemy cards here",
+    "enemy card here",
+    "all cards here",
+    "your hand",
+    "opponent's hand",
+    "your deck",
+    "opponent's deck",
+    "this location",
+    "another location",
+)
+
+_COUNT_WORDS = {
+    "a": 1,
+    "an": 1,
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+}
+
+
+def parse_effect_text(text: str) -> EffectParse:
+    raw = " ".join(str(text or "").split())
+    if not raw or _FLAVOR_RE.fullmatch(raw):
+        return EffectParse(
+            "passive",
+            (ParsedClause("passive", "passive", ""),),
+            raw,
+        )
+    event = "triggered"
+    trigger = ""
+    body = raw
+    lowered = raw.lower()
+    for prefix, name in _EVENT_PREFIXES.items():
+        if lowered.startswith(prefix + ":"):
+            event = name
+            body = raw[len(prefix) + 1 :].strip()
+            break
+    if not trigger:
+        trigger_match = re.match(
+            r"^((?:after|when|on turn|at the end of the game|if)\b[^:,.]+)",
+            raw,
+            re.IGNORECASE,
+        )
+        if trigger_match:
+            trigger = trigger_match.group(1)
+    sentences = [
+        sentence.strip()
+        for sentence in _split_effect_sentences(body)
+        if sentence.strip()
+    ]
+    clauses: list[ParsedClause] = []
+    for sentence in sentences:
+        lowered_sentence = sentence.lower()
+        verb = next(
+            (mapped for word, mapped in _VERBS.items() if re.search(rf"\b{word}\b", lowered_sentence)),
+            (
+                "modify_power"
+                if re.search(r"[+-]\d+\s*Power", sentence, re.IGNORECASE)
+                else "modify_cost"
+                if re.search(r"(?:cost|Costs?)\b", sentence, re.IGNORECASE)
+                and re.search(r"\b(?:reduce|increase|set|costs?|more|less)\b", sentence, re.IGNORECASE)
+                else "complex"
+            ),
+        )
+        amounts: dict[str, int] = {}
+        for quantity, unit in re.findall(
+            r"([+-]?\d+)\s*(Power|Cost|Energy|cards?)", sentence, re.IGNORECASE
+        ):
+            key = unit.lower().rstrip("s")
+            amounts[key] = int(quantity)
+        counts: dict[str, int] = {}
+        count_match = re.search(
+            r"\b(a|an|one|two|three|four|five|six|\d+)\s+(?:[a-z-]+\s+){0,4}cards?\b",
+            lowered_sentence,
+        )
+        if count_match:
+            token = count_match.group(1)
+            counts["cards"] = int(token) if token.isdigit() else _COUNT_WORDS[token]
+        targets = tuple(
+            phrase
+            for phrase in _TARGET_PHRASES
+            if phrase in lowered_sentence
+        )
+        condition_matches = re.findall(
+            r"\b(if .+?|for each .+?|unless .+?|while .+?)(?:[.;]|$)",
+            lowered_sentence,
+        )
+        clauses.append(
+            ParsedClause(
+                kind=verb,
+                verb=verb,
+                text=sentence,
+                targets=targets,
+                amounts=amounts,
+                counts=counts,
+                conditions=tuple(match.strip() for match in condition_matches),
+                requires_choice=any(
+                    phrase in lowered_sentence
+                    for phrase in ("choose", "your choice", "one of")
+                ),
+            )
+        )
+    return EffectParse(event, tuple(clauses), raw, trigger)
+
+
+def _split_effect_sentences(text: str) -> list[str]:
+    clauses: list[str] = []
+    current: list[str] = []
+    quote: str | None = None
+    parentheses = 0
+    index = 0
+    while index < len(text):
+        char = text[index]
+        if char in "\"“”":
+            quote = None if quote else char
+        elif char == "(":
+            parentheses += 1
+        elif char == ")":
+            parentheses = max(0, parentheses - 1)
+        boundary = char in ".!?;" and not quote and parentheses == 0
+        if boundary:
+            clause = "".join(current).strip()
+            if clause:
+                clauses.append(clause)
+            current = []
+        else:
+            current.append(char)
+        index += 1
+    remainder = "".join(current).strip()
+    if remainder:
+        clauses.append(remainder)
+    return clauses
 
 
 _FLAVOR_RE = re.compile(r'^(?:"[^"]*"|“[^”]*”|GrARRgh!)$')

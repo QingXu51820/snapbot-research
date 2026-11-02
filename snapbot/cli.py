@@ -70,6 +70,7 @@ def cmd_coverage(args: argparse.Namespace) -> int:
                 for kind in sorted({str(entity.get("kind")) for entity in entities})
             },
             "compiled": sum(1 for entity in entities if entity.get("effects")),
+            "parsed": sum(1 for entity in entities if entity.get("parsed_effect")),
             "tested": sum(1 for entity in entities if entity.get("test_refs")),
             "unresolved": len(manifest.get("unresolved") or []),
             "training_blockers": len(blockers),
@@ -100,6 +101,7 @@ def cmd_catalog_audit(args: argparse.Namespace) -> int:
         "source": manifest.get("source"),
         "entities": len(entities),
         "compiled": sum(1 for entity in entities if entity.get("effects")),
+        "parsed": sum(1 for entity in entities if entity.get("parsed_effect")),
         "tested": sum(1 for entity in entities if entity.get("test_refs")),
         "unresolved_total": len(unresolved),
         "unresolved": unresolved[: args.unresolved_limit],
