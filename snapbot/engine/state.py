@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 import random
+import re
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Iterator, Mapping, Sequence
 
@@ -358,6 +359,16 @@ class MatchState:
                     op == "aura_other_cards_here"
                     and source.owner == card.owner
                     and source.location == card.location
+                ):
+                    power += int(static.get("amount", 0)) * multiplier
+                elif (
+                    op == "aura_named_owner_cards"
+                    and source.owner == card.owner
+                    and any(
+                        re.sub(r"[^a-z0-9]+", "", source_spec.card_def_id.casefold())
+                        == re.sub(r"[^a-z0-9]+", "", str(wanted).casefold())
+                        for wanted in static.get("card_def_ids", ())
+                    )
                 ):
                     power += int(static.get("amount", 0)) * multiplier
                 elif (

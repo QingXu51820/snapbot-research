@@ -705,6 +705,66 @@ def _op_buff_random_other_here(
         state.invalidate_power()
 
 
+def _op_modify_and_move_highest_here(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    source = state.cards[ctx.source_eid]
+    if source.location is None:
+        return
+    candidates = list(state.players[source.owner].lanes[source.location])
+    if not candidates:
+        return
+    highest = max(state.card_power(eid) for eid in candidates)
+    target = next(eid for eid in candidates if state.card_power(eid) == highest)
+    state.cards[target].power_delta += int(params.get("amount", 0))
+    state.invalidate_power()
+    if source.location + 1 < BOARD_LOCATIONS:
+        state.move_card(target, source.location + 1)
+
+
+def _op_copy_lowest_cost_other_here(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    source = state.cards[ctx.source_eid]
+    if source.location is None:
+        return
+    candidates = [
+        eid
+        for eid in state.players[source.owner].lanes[source.location]
+        if eid != ctx.source_eid
+    ]
+    if not candidates:
+        return
+    lowest = min(state.cost_of(eid) for eid in candidates)
+    target = next(eid for eid in candidates if state.cost_of(eid) == lowest)
+    copied = state.new_card(
+        state.cards[target].def_id,
+        source.owner,
+        "hand",
+        created=True,
+    )
+    state.players[source.owner].hand.append(copied)
+
+
+def _op_modify_hand_cost(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    owner = _owner(state, ctx)
+    amount = int(params.get("amount", 0))
+    for eid in state.players[owner].hand:
+        state.cards[eid].cost_delta += amount
+    state.invalidate_power()
+
+
+def _op_modify_cost(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    amount = int(params.get("amount", 0))
+    for eid in _select(state, ctx, str(params.get("target", "self")), params):
+        state.cards[eid].cost_delta += amount
+    state.invalidate_power()
+
+
 def _op_buff_owner_card_here(
     state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
 ) -> None:
@@ -895,4 +955,8 @@ EFFECTS: dict[str, Callable[[MatchState, EffectContext, Mapping[str, Any]], None
     "move_self_random": _op_move_self_random,
     "buff_random_other_here": _op_buff_random_other_here,
     "buff_owner_card_here": _op_buff_owner_card_here,
+    "modify_and_move_highest_here": _op_modify_and_move_highest_here,
+    "copy_lowest_cost_other_here": _op_copy_lowest_cost_other_here,
+    "modify_hand_cost": _op_modify_hand_cost,
+    "modify_cost": _op_modify_cost,
 }

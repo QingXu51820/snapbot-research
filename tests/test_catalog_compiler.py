@@ -195,3 +195,25 @@ def test_compiles_side_switch_aura_and_next_turn_energy_templates():
         "amount": 4,
     }
     assert by_id["Reality"]["effects"][0]["triggers"][0]["effects"][0]["op"] == "replace_location"
+
+
+def test_compiles_named_cost_copy_and_delayed_trigger_templates():
+    manifest = _manifest(
+        _entity("Harness", "On Reveal: Give your highest-Power card here +1 Power and move it to the right."),
+        _entity("Arrow", "On Reveal: If you play a card at this location next turn, +4 Power."),
+        _entity("CopyShot", "Make a copy of your other lowest Cost card here."),
+        _entity("TimeShot", "Reduce the cost of your cards in hand by 1."),
+        _entity("Stone", "On Reveal: Draw a card. Give Thanos -1 Cost."),
+        _entity("DoomBot2099", "Ongoing: Your other DoomBots and Doom have +1 Power."),
+    )
+    by_id = {entity["def_id"]: entity for entity in manifest["entities"]}
+
+    assert by_id["Harness"]["effects"][0]["triggers"][0]["effects"][0]["op"] == "modify_and_move_highest_here"
+    assert by_id["Arrow"]["effects"][0]["triggers"][0]["effects"][0]["op"] == "arm_watch_here"
+    assert by_id["CopyShot"]["effects"][0]["triggers"][0]["effects"][0]["op"] == "copy_lowest_cost_other_here"
+    assert by_id["TimeShot"]["effects"][0]["triggers"][0]["effects"][0]["op"] == "modify_hand_cost"
+    assert [effect["op"] for effect in by_id["Stone"]["effects"][0]["triggers"][0]["effects"]] == [
+        "draw",
+        "modify_cost",
+    ]
+    assert by_id["DoomBot2099"]["effects"][0]["statics"][0]["op"] == "aura_named_owner_cards"

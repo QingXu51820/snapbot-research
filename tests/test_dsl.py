@@ -23,6 +23,7 @@ KNOWN_STATICS = {
     "per_other_card_here",
     "aura_other_cards",
     "aura_other_cards_here",
+    "aura_named_owner_cards",
     "aura_ongoing_cards_here",
     "aura_location_right",
     "double_location_power",

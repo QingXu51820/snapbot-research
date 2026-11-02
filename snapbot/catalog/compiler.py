@@ -704,6 +704,97 @@ def _infer_effects(entity: CatalogEntity) -> dict[str, Any] | None:
             ]
         }
 
+    if match := re.fullmatch(
+        r"On Reveal: Give your highest-Power card here \+(\d+) Power and move it to the right\.",
+        text,
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {
+                            "op": "modify_and_move_highest_here",
+                            "amount": int(match.group(1)),
+                        }
+                    ],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"On Reveal: If you play a card at this location next turn, \+(\d+) Power\.",
+        text,
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [{"op": "arm_watch_here", "amount": int(match.group(1))}],
+                }
+            ]
+        }
+
+    if re.fullmatch(r"Make a copy of your other lowest Cost card here\.", text):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [{"op": "copy_lowest_cost_other_here"}],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(r"Reduce the cost of your cards in hand by (\d+)\.", text):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {"op": "modify_hand_cost", "amount": -int(match.group(1))}
+                    ],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"On Reveal: Draw a card\. Give (.+?) -(\d+) Cost\.", text
+    ):
+        target = re.sub(r"[^A-Za-z0-9]+", "", match.group(1))
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {"op": "draw", "count": 1},
+                        {
+                            "op": "modify_cost",
+                            "target": "owner_named_card",
+                            "card_def_id": target,
+                            "amount": -int(match.group(2)),
+                        },
+                    ],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"Ongoing: Your other (.+?) and (.+?) have \+(\d+) Power\.", text
+    ):
+        targets = [
+            re.sub(r"[^A-Za-z0-9]+", "", match.group(1)),
+            re.sub(r"[^A-Za-z0-9]+", "", match.group(2)),
+        ]
+        return {
+            "statics": [
+                {
+                    "op": "aura_named_owner_cards",
+                    "card_def_ids": targets,
+                    "amount": int(match.group(3)),
+                }
+            ]
+        }
+
     if match := re.fullmatch(r"It costs (\d+) (more|less) to play a card here\.", text):
         amount = int(match.group(1)) * (1 if match.group(2) == "more" else -1)
         return {"effects": [{"op": "location_cost_delta", "amount": amount}]}
