@@ -295,3 +295,53 @@ def test_compiled_local_aura_and_self_protection_execute():
 
     assert state.card_power(neighbor) == 4
     assert not state.destroy(neighbor)
+
+
+def test_compiled_double_and_return_to_hand_execute():
+    registry = Registry.from_json(
+        [
+            {
+                "card_def_id": "Doubler",
+                "name": "Doubler",
+                "cost": 2,
+                "power": 3,
+                "series": "test",
+                "triggers": [
+                    {
+                        "event": "on_reveal",
+                        "effects": [
+                            {"op": "multiply_power", "target": "self", "factor": 2}
+                        ],
+                    }
+                ],
+            },
+            {
+                "card_def_id": "Returner",
+                "name": "Returner",
+                "cost": 2,
+                "power": 2,
+                "series": "test",
+                "triggers": [
+                    {
+                        "event": "on_reveal",
+                        "effects": [{"op": "return_to_hand", "target": "self"}],
+                    }
+                ],
+            },
+        ],
+        [{"def_id": "Ruins", "name": "Ruins", "effects": []}],
+    )
+    state = MatchState(registry=registry)
+    state.locations = [LocationInPlay("Ruins", revealed=True) for _ in range(3)]
+    doubler = state.new_card("Doubler", 0, "board", location=0)
+    returner = state.new_card("Returner", 0, "board", location=0)
+    for eid in (doubler, returner):
+        state.cards[eid].revealed = True
+        state.players[0].lanes[0].append(eid)
+
+    run_effects(state, doubler, "on_reveal", location=0, player=0)
+    run_effects(state, returner, "on_reveal", location=0, player=0)
+
+    assert state.card_power(doubler) == 6
+    assert state.cards[returner].zone == "hand"
+    assert returner in state.players[0].hand

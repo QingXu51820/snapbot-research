@@ -276,6 +276,16 @@ def _op_modify_power(state: MatchState, ctx: EffectContext, params: Mapping[str,
     state.invalidate_power()
 
 
+def _op_multiply_power(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    factor = int(params.get("factor", 2))
+    for eid in _select(state, ctx, str(params.get("target", "self")), params):
+        current = state.card_power(eid)
+        state.cards[eid].power_delta += current * (factor - 1)
+    state.invalidate_power()
+
+
 def _op_destroy(state: MatchState, ctx: EffectContext, params: Mapping[str, Any]) -> None:
     targets = _select(state, ctx, str(params.get("target", "self")), params)
     max_cost = params.get("max_cost")
@@ -356,6 +366,23 @@ def _op_add_to_hand(state: MatchState, ctx: EffectContext, params: Mapping[str, 
             state.players[owner].hand.append(new_eid)
         else:
             raise KeyError(f"unknown add_to_hand source: {source}")
+
+
+def _op_return_to_hand(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    for eid in _select(state, ctx, str(params.get("target", "self")), params):
+        card = state.cards[eid]
+        if card.zone == "board" and card.location is not None:
+            state.players[card.owner].lanes[card.location].remove(eid)
+        elif card.zone == "hand" and eid in state.players[card.owner].hand:
+            state.players[card.owner].hand.remove(eid)
+        else:
+            continue
+        card.zone = "hand"
+        card.location = None
+        state.players[card.owner].hand.append(eid)
+        state.invalidate_power()
 
 
 def _op_draw(state: MatchState, ctx: EffectContext, params: Mapping[str, Any]) -> None:
@@ -643,11 +670,13 @@ def _op_draw_on_turn(state: MatchState, ctx: EffectContext, params: Mapping[str,
 
 EFFECTS: dict[str, Callable[[MatchState, EffectContext, Mapping[str, Any]], None]] = {
     "modify_power": _op_modify_power,
+    "multiply_power": _op_multiply_power,
     "destroy": _op_destroy,
     "destroy_other_here": _op_destroy_other_here,
     "discard": _op_discard,
     "move": _op_move,
     "add_to_hand": _op_add_to_hand,
+    "return_to_hand": _op_return_to_hand,
     "draw": _op_draw,
     "copy_hand": _op_copy_hand,
     "add_to_other_locations": _op_add_to_other_locations,

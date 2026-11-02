@@ -362,6 +362,56 @@ def _infer_effects(entity: CatalogEntity) -> dict[str, Any] | None:
     if match := re.fullmatch(r"Ongoing: Can't be destroyed\.", text):
         return {"statics": [{"op": "self_cannot_be_destroyed"}]}
 
+    if re.fullmatch(r"On Reveal: Double this card's Power\.", text):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {"op": "multiply_power", "target": "self", "factor": 2}
+                    ],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(r"When this card moves, \+(\d+) Power\.", text):
+        return {
+            "triggers": [
+                {
+                    "event": "on_self_moved",
+                    "effects": [
+                        {"op": "modify_power", "target": "self", "amount": int(match.group(1))}
+                    ],
+                }
+            ]
+        }
+
+    if re.fullmatch(r"On Reveal: Return this to your hand\.", text):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [{"op": "return_to_hand", "target": "self"}],
+                }
+            ]
+        }
+
+    if re.fullmatch(r"On Reveal: Add a Rock to each other location\.", text):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {
+                            "op": "add_to_other_locations",
+                            "card_def_id": "Rock",
+                            "count": 1,
+                        }
+                    ],
+                }
+            ]
+        }
+
     if match := re.fullmatch(r"It costs (\d+) (more|less) to play a card here\.", text):
         amount = int(match.group(1)) * (1 if match.group(2) == "more" else -1)
         return {"effects": [{"op": "location_cost_delta", "amount": amount}]}
