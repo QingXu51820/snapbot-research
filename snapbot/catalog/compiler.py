@@ -800,6 +800,52 @@ def _infer_effects(
             ]
         }
 
+    if match := re.fullmatch(
+        r"Cards that cost (\d+) or less can't be played here\.", text
+    ):
+        return {
+            "effects": [
+                {"op": "location_block_cost_le", "amount": int(match.group(1))}
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"Cards that cost (\d+) or more can't be played here\.", text
+    ):
+        return {
+            "effects": [
+                {"op": "location_block_cost_ge", "amount": int(match.group(1))}
+            ]
+        }
+
+    if match := re.fullmatch(r"Cards that cost (\d+) can't be played here\.", text):
+        return {
+            "effects": [
+                {"op": "location_block_cost_eq", "amount": int(match.group(1))}
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"Only cards that cost (\d+) can be played here\.", text
+    ):
+        return {
+            "effects": [
+                {"op": "location_only_cost_eq", "amount": int(match.group(1))}
+            ]
+        }
+
+    if re.fullmatch(r"Only one card can be here for each player\.", text):
+        return {"effects": [{"op": "location_capacity", "amount": 1}]}
+
+    if re.fullmatch(r"You can't play cards here if you're winning\.", text):
+        return {"effects": [{"op": "location_block_if_winning"}]}
+
+    if re.fullmatch(r"On Reveal effects do not happen at this location\.", text):
+        return {"effects": [{"op": "location_block_on_reveal"}]}
+
+    if re.fullmatch(r"Cards can't be discarded\.", text):
+        return {"effects": [{"op": "location_disable_discard"}]}
+
     if match := re.fullmatch(r"It costs (\d+) (more|less) to play a card here\.", text):
         amount = int(match.group(1)) * (1 if match.group(2) == "more" else -1)
         return {"effects": [{"op": "location_cost_delta", "amount": amount}]}

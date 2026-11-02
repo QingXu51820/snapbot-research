@@ -247,3 +247,24 @@ def test_compiles_name_resolved_generation_and_hand_order_templates():
     }
     assert by_id["LeftBuff"]["effects"][0]["triggers"][0]["effects"][0]["op"] == "buff_leftmost_hand"
     assert by_id["HandBuff"]["effects"][0]["triggers"][0]["effects"][0]["target"] == "your_hand"
+
+
+def test_compiles_location_cost_capacity_and_condition_restrictions():
+    manifest = _manifest(
+        _entity("LowCost", "Cards that cost 3 or less can't be played here.", kind="location"),
+        _entity("HighCost", "Cards that cost 4 or more can't be played here.", kind="location"),
+        _entity("OneCost", "Cards that cost 1 can't be played here.", kind="location"),
+        _entity("OnlySix", "Only cards that cost 6 can be played here.", kind="location"),
+        _entity("Throne", "Only one card can be here for each player.", kind="location"),
+        _entity("Winning", "You can't play cards here if you're winning.", kind="location"),
+        _entity("NoReveal", "On Reveal effects do not happen at this location.", kind="location"),
+    )
+    by_id = {entity["def_id"]: entity for entity in manifest["entities"]}
+
+    assert by_id["LowCost"]["effects"][0]["effects"][0]["op"] == "location_block_cost_le"
+    assert by_id["HighCost"]["effects"][0]["effects"][0]["op"] == "location_block_cost_ge"
+    assert by_id["OneCost"]["effects"][0]["effects"][0]["op"] == "location_block_cost_eq"
+    assert by_id["OnlySix"]["effects"][0]["effects"][0]["op"] == "location_only_cost_eq"
+    assert by_id["Throne"]["effects"][0]["effects"][0]["amount"] == 1
+    assert by_id["Winning"]["effects"][0]["effects"][0]["op"] == "location_block_if_winning"
+    assert by_id["NoReveal"]["effects"][0]["effects"][0]["op"] == "location_block_on_reveal"

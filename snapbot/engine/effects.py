@@ -99,6 +99,8 @@ def triggered_sources(
         if trigger is None:
             continue
         if event == "on_reveal":
+            if state.location_effect(card_state.location, "location_block_on_reveal"):
+                continue
             # Cosmo blocks On Reveal abilities at his location.
             if any(
                 any(st.get("op") == "block_on_reveal_here" for st in state.registry.card(state.cards[o].def_id).statics)

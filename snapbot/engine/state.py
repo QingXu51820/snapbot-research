@@ -230,7 +230,11 @@ class MatchState:
         return choice.op
 
     def lane_capacity_reached(self, player: int, location: int) -> bool:
-        return len(self.lane(player, location)) >= LANE_CAPACITY
+        capacity = LANE_CAPACITY
+        effect = self.location_effect(location, "location_capacity")
+        if effect:
+            capacity = min(capacity, int(effect.get("amount", capacity)))
+        return len(self.lane(player, location)) >= capacity
 
     def find_in_zone(self, owner: int, zone: str) -> list[int]:
         player = self.players[owner]
@@ -608,6 +612,11 @@ class MatchState:
         card = self.cards[eid]
         if card.zone != "hand":
             return False
+        if any(
+            self.location_effect(location, "location_disable_discard")
+            for location in range(BOARD_LOCATIONS)
+        ):
+            return False
         self.players[card.owner].hand.remove(eid)
         card.zone = "discard"
         card.location = None
@@ -705,9 +714,35 @@ class MatchState:
             return False
         if self.location_play_blocked(location) or self.location_locked(location):
             return False
+        cost = self.cost_of(eid)
+        if (
+            (effect := self.location_effect(location, "location_block_cost_le"))
+            and cost <= int(effect.get("amount", 0))
+        ):
+            return False
+        if (
+            (effect := self.location_effect(location, "location_block_cost_ge"))
+            and cost >= int(effect.get("amount", 0))
+        ):
+            return False
+        if (
+            (effect := self.location_effect(location, "location_block_cost_eq"))
+            and cost == int(effect.get("amount", 0))
+        ):
+            return False
+        if (
+            (effect := self.location_effect(location, "location_only_cost_eq"))
+            and cost != int(effect.get("amount", 0))
+        ):
+            return False
+        if (
+            self.location_effect(location, "location_block_if_winning")
+            and self.lane_winner(location) == player
+        ):
+            return False
         if self.lane_capacity_reached(player, location):
             return False
-        return self.players[player].energy >= self.cost_of(eid)
+        return self.players[player].energy >= cost
 
     # ------------------------------------------------------------------
     # Triggers

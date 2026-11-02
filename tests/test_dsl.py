@@ -71,6 +71,14 @@ KNOWN_LOCATION_EFFECTS = {
     "location_draw_one_cost",
     "location_transform_turn",
     "location_ongoing_disabled",
+    "location_capacity",
+    "location_block_cost_le",
+    "location_block_cost_ge",
+    "location_block_cost_eq",
+    "location_only_cost_eq",
+    "location_block_if_winning",
+    "location_block_on_reveal",
+    "location_disable_discard",
 }
 
 
