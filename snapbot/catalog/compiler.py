@@ -1424,6 +1424,69 @@ def _infer_effects(
             "statics": [{"op": "cost_reduction_per_unspent_energy", "amount": 1}]
         }
 
+    if match := re.fullmatch(
+        r"On Reveal: Destroy an enemy card here that has (\d+) or more Power\.",
+        text,
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {
+                            "op": "destroy",
+                            "target": "enemy_card_here_min_power",
+                            "min_power": int(match.group(1)),
+                        }
+                    ],
+                }
+            ]
+        }
+
+    if re.fullmatch(
+        r"End of Turn: Destroy one of your cards here with less Power\.", text
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "end_of_turn",
+                    "effects": [
+                        {
+                            "op": "destroy",
+                            "target": "your_card_here_less_power_random",
+                        }
+                    ],
+                }
+            ]
+        }
+
+    if re.fullmatch(
+        r"On Reveal: Discard a card from your hand to destroy a random enemy card\.",
+        text,
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [{"op": "discard_to_destroy_random_enemy"}],
+                }
+            ]
+        }
+
+    if re.fullmatch(
+        r"On Reveal: Move the highest-Power enemy card here away\. "
+        r"If you can't, destroy it with a Rock\.",
+        text,
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [{"op": "move_highest_enemy_here_or_destroy"}],
+                }
+            ]
+        }
+
     return None
 
 

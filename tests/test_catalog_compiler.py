@@ -422,3 +422,30 @@ def test_compiles_dynamic_cost_statics():
     assert by_id["Stature"]["effects"][0]["statics"][0]["op"] == "cost_set_if_opponent_discarded"
     assert by_id["Sasquatch"]["effects"][0]["statics"][0]["op"] == "cost_reduction_per_played_last_turn"
     assert by_id["SheHulk"]["effects"][0]["statics"][0]["op"] == "cost_reduction_per_unspent_energy"
+
+
+def test_compiles_conditional_destroy_and_move_templates():
+    manifest = _manifest(
+        _entity(
+            "ShangChi",
+            "On Reveal: Destroy an enemy card here that has 10 or more Power.",
+        ),
+        _entity(
+            "Attuma",
+            "End of Turn: Destroy one of your cards here with less Power.",
+        ),
+        _entity(
+            "Gambit",
+            "On Reveal: Discard a card from your hand to destroy a random enemy card.",
+        ),
+        _entity(
+            "Cannonball",
+            "On Reveal: Move the highest-Power enemy card here away. If you can't, destroy it with a Rock.",
+        ),
+    )
+    by_id = {entity["def_id"]: entity for entity in manifest["entities"]}
+
+    assert by_id["ShangChi"]["effects"][0]["triggers"][0]["effects"][0]["target"] == "enemy_card_here_min_power"
+    assert by_id["Attuma"]["effects"][0]["triggers"][0]["effects"][0]["target"] == "your_card_here_less_power_random"
+    assert by_id["Gambit"]["effects"][0]["triggers"][0]["effects"][0]["op"] == "discard_to_destroy_random_enemy"
+    assert by_id["Cannonball"]["effects"][0]["triggers"][0]["effects"][0]["op"] == "move_highest_enemy_here_or_destroy"

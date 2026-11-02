@@ -272,6 +272,31 @@ def _select(state: MatchState, ctx: EffectContext, target: str, params: Mapping[
             return []
         lowest = min(state.card_power(eid) for eid in candidates)
         return [eid for eid in candidates if state.card_power(eid) == lowest][:1]
+    if target == "enemy_card_here_min_power":
+        if location is None:
+            return []
+        candidates = [
+            eid
+            for eid in state.players[opponent].lanes[location]
+            if state.card_power(eid) >= int(params.get("min_power", 10))
+        ]
+        return [state.rng.choice(candidates)] if candidates else []
+    if target == "your_card_here_less_power_random":
+        if location is None:
+            return []
+        source_power = state.card_power(ctx.source_eid)
+        candidates = [
+            eid
+            for eid in state.players[owner].lanes[location]
+            if state.card_power(eid) < source_power
+        ]
+        return [state.rng.choice(candidates)] if candidates else []
+    if target == "all_enemy_cards":
+        return [
+            eid
+            for eid in state.all_board_cards()
+            if state.cards[eid].owner == opponent
+        ]
     if target == "enemy_cards_highest_power_here":
         if location is None:
             return []
@@ -400,6 +425,52 @@ def _op_destroy(state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
     count = int(params.get("count", len(targets)) or 0)
     for eid in targets[:count] if count else []:
         state.destroy(eid, cause=ctx.event)
+
+
+def _op_discard_to_destroy_random_enemy(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    owner = _owner(state, ctx)
+    if not state.players[owner].hand:
+        return
+    victim = state.rng.choice(state.players[owner].hand)
+    state.discard(victim, cause="gambit")
+    enemies = [
+        eid
+        for eid in state.all_board_cards()
+        if state.cards[eid].owner != owner
+    ]
+    if enemies:
+        state.destroy(state.rng.choice(enemies), cause="gambit")
+
+
+def _op_move_highest_enemy_here_or_destroy(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    source = state.cards[ctx.source_eid]
+    location = ctx.location if ctx.location is not None else source.location
+    if location is None:
+        return
+    opponent = 1 - source.owner
+    enemies = list(state.players[opponent].lanes[location])
+    if not enemies:
+        return
+    highest = max(state.card_power(eid) for eid in enemies)
+    target = next(eid for eid in enemies if state.card_power(eid) == highest)
+    destinations = [
+        destination
+        for destination in range(BOARD_LOCATIONS)
+        if destination != location
+        and not state.lane_capacity_reached(opponent, destination)
+    ]
+    if destinations:
+        state.move_card(target, state.rng.choice(destinations))
+        return
+    if state.destroy(target, cause="cannonball"):
+        rock = state.new_card("Rock", opponent, "board", location=location, created=True)
+        state.cards[rock].revealed = True
+        state.cards[rock].turn_resolved = state.turn
+        state.players[opponent].lanes[location].append(rock)
 
 
 def _op_destroy_other_here(state: MatchState, ctx: EffectContext, params: Mapping[str, Any]) -> None:
@@ -1128,6 +1199,8 @@ EFFECTS: dict[str, Callable[[MatchState, EffectContext, Mapping[str, Any]], None
     "multiply_power": _op_multiply_power,
     "set_power": _op_set_power,
     "destroy": _op_destroy,
+    "discard_to_destroy_random_enemy": _op_discard_to_destroy_random_enemy,
+    "move_highest_enemy_here_or_destroy": _op_move_highest_enemy_here_or_destroy,
     "destroy_other_here": _op_destroy_other_here,
     "discard": _op_discard,
     "move": _op_move,
