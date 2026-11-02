@@ -79,6 +79,11 @@ def _compile_entity(
         "executable": False,
         "unresolved": [],
     }
+    if entity.description_language != "en":
+        item["unresolved"].append(
+            f"{entity.def_id}: effect parsing requires English SnapComplete text"
+        )
+        return item
     override = overrides.get(entity.def_id)
     if override is not None:
         if override.get("source_hash") not in (None, entity.source_hash):
@@ -1182,6 +1187,78 @@ def _infer_effects(
             ]
         }
 
+    if re.fullmatch(
+        r"End of Turn: Draw a card if you're winning here\. Otherwise, \+1 Power\.",
+        text,
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "end_of_turn",
+                    "effects": [
+                        {
+                            "op": "draw_or_buff_if_losing_here",
+                            "count": 1,
+                            "amount": 1,
+                        }
+                    ],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"When Discarded: Put this back with \+(\d+) Power\.", text
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "on_discarded",
+                    "effects": [
+                        {
+                            "op": "return_with_bonus_power",
+                            "amount": int(match.group(1)),
+                        }
+                    ],
+                }
+            ]
+        }
+
+    if re.fullmatch(
+        r"When Discarded: Add two copies of this that cost 0 to your hand\.", text
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "on_discarded",
+                    "effects": [{"op": "add_zero_cost_copies", "count": 2}],
+                }
+            ]
+        }
+
+    if re.fullmatch(
+        r"When Discarded or Destroyed: Regenerate this at a random location "
+        r"and you get \+1 Energy next turn\.",
+        text,
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "on_discarded",
+                    "effects": [
+                        {"op": "regenerate", "amount": 0},
+                        {"op": "gain_energy_next_turn", "amount": 1},
+                    ],
+                },
+                {
+                    "event": "on_destroyed",
+                    "effects": [
+                        {"op": "regenerate", "amount": 0},
+                        {"op": "gain_energy_next_turn", "amount": 1},
+                    ],
+                },
+            ]
+        }
+
     if match := re.fullmatch(
         r"After you play a card here, ALL players get \+(\d+) Energy next turn\.",
         text,
@@ -1313,6 +1390,7 @@ def compile_catalog(
     ]
     return {
         "source": "snapcomplete",
+        "description_language": "en",
         "catalog_version": catalog.version,
         "fetched_at": catalog.fetched_at,
         "asset_urls": list(catalog.asset_urls),

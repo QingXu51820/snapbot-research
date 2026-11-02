@@ -37,6 +37,7 @@ def test_compiler_keeps_known_cards_and_blocks_unknown_effects():
     manifest = compile_catalog(catalog)
 
     assert manifest["source"] == "snapcomplete"
+    assert manifest["description_language"] == "en"
     assert manifest["entities"][0]["def_id"] == "Hulk"
     assert manifest["entities"][0]["test_refs"]
     assert all(entity["parsed_effect"]["event"] for entity in manifest["entities"])

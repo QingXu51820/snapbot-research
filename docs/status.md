@@ -10,9 +10,9 @@ RTX 5060 Laptop 8 GB, Windows, Python 3.13.11, torch 2.11.0+cu128).
 | `pytest` | Full regression green |
 | GPU smoke | CUDA matrix multiplication succeeds on RTX 5060 |
 | SnapComplete Ranked entities | 831 |
-| Existing exact DSL objects | 190, including 53 locations |
+| Existing exact DSL objects | 194, including 53 locations |
 | Structurally parsed object texts | 831 / 831 |
-| Strictly unresolved effects | 641; training gate blocks PPO |
+| Strictly unresolved effects | 637; training gate blocks PPO |
 | Fixed deck | 408 games, 60.54% raw win rate, +0.59 cubes/match |
 | Self-play throughput | 206 games/s (4000 matches, 14 workers) |
 | Greedy vs random | 65% win rate, +0.73 cubes/match, 5.8 turns/match |
@@ -23,6 +23,8 @@ RTX 5060 Laptop 8 GB, Windows, Python 3.13.11, torch 2.11.0+cu128).
 ## SnapComplete full Ranked pool
 
 - SnapComplete is the only catalogue and meta-deck source.
+- Card and location effects are parsed exclusively from English descriptions;
+  Chinese translations do not participate in rule inference.
 - Unreleased cards, unreleased generated objects, Conquest and limited-time
   modes are excluded.
 - Released tokens, skills and special objects reachable from Ranked-legal

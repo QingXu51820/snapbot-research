@@ -526,6 +526,8 @@ def _op_return_to_hand(
             state.players[card.owner].lanes[card.location].remove(eid)
         elif card.zone == "destroyed" and eid in state.players[card.owner].destroyed:
             state.players[card.owner].destroyed.remove(eid)
+        elif card.zone == "discard" and eid in state.players[card.owner].discard:
+            state.players[card.owner].discard.remove(eid)
         elif card.zone == "hand" and eid in state.players[card.owner].hand:
             state.players[card.owner].hand.remove(eid)
         else:
@@ -555,6 +557,35 @@ def _op_return_with_zero_cost(
     base = state.registry.card(card.def_id).cost
     card.cost_delta = -base
     _op_return_to_hand(state, ctx, {"target": "self"})
+
+
+def _op_return_with_bonus_power(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    state.cards[ctx.source_eid].power_delta += int(params.get("amount", 0))
+    _op_return_to_hand(state, ctx, {"target": "self"})
+
+
+def _op_add_zero_cost_copies(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    source = state.cards[ctx.source_eid]
+    count = int(params.get("count", 1))
+    for _ in range(count):
+        eid = state.new_card(source.def_id, source.owner, "hand", created=True)
+        state.cards[eid].cost_delta = -state.registry.card(source.def_id).cost
+        state.players[source.owner].hand.append(eid)
+
+
+def _op_draw_or_buff_if_losing_here(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    source = state.cards[ctx.source_eid]
+    if source.location is not None and state.lane_winner(source.location) == source.owner:
+        state.draw(source.owner, int(params.get("count", 1)))
+    else:
+        source.power_delta += int(params.get("amount", 0))
+        state.invalidate_power()
 
 
 def _op_add_copy_to_other_locations(
@@ -1095,6 +1126,9 @@ EFFECTS: dict[str, Callable[[MatchState, EffectContext, Mapping[str, Any]], None
     "return_to_hand": _op_return_to_hand,
     "return_with_doubled_power": _op_return_with_doubled_power,
     "return_with_zero_cost": _op_return_with_zero_cost,
+    "return_with_bonus_power": _op_return_with_bonus_power,
+    "add_zero_cost_copies": _op_add_zero_cost_copies,
+    "draw_or_buff_if_losing_here": _op_draw_or_buff_if_losing_here,
     "add_copy_to_other_locations": _op_add_copy_to_other_locations,
     "destroy_other_locations": _op_destroy_other_locations,
     "destroy_other_here_and_gain_power": _op_destroy_other_here_and_gain_power,

@@ -83,7 +83,6 @@ IL samples  ──►  behaviour cloning  ──►  policy ──►  PPO self-
 | `benchmark` | Multiprocess self-play throughput. |
 | `live-calibrate` | Verify the SNAP window and write the input layout file. |
 | `live` | Run the live agent (`shadow`/`assist`/`semi`/`auto`). |
-| `catalog-sync` | Download and validate the latest complete bilingual card/location catalogue. |
 | `agent-run` | Run the fixed-deck continuous ladder supervisor and per-match MCP Agent loop. |
 
 ## Continuous MCP Agent
@@ -92,6 +91,10 @@ The continuous runner uses a local stdio MCP server for visibility-filtered
 observations, semantic actions, card effects, synergy edges, and persistent
 Combo Memory. It uses one Agents SDK run per match and an outer supervisor for
 settlement detection, cooldown, and the next match.
+
+Effect parsing and rule generation use SnapComplete English descriptions only.
+Chinese names or translations may be used for display, but never as a source of
+game logic.
 
 Copy [examples/deck.example.json](examples/deck.example.json) to
 `runs/deck.json` and replace the card list with the fixed deck configured in

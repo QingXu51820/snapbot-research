@@ -364,3 +364,27 @@ def test_compiles_random_generation_templates():
     assert by_id["Coulson"]["effects"][0]["triggers"][0]["effects"][0]["costs"] == [4, 5]
     assert by_id["Sandstorm"]["effects"][0]["triggers"][0]["effects"][0]["card_def_id"] == "Rock"
     assert by_id["Sandstorm"]["effects"][0]["triggers"][0]["effects"][0]["count"] == 2
+
+
+def test_compiles_discard_destroy_and_conditional_end_turn_templates():
+    manifest = _manifest(
+        _entity(
+            "AdamWarlock",
+            "End of Turn: Draw a card if you're winning here. Otherwise, +1 Power.",
+        ),
+        _entity("Apocalypse", "When Discarded: Put this back with +4 Power."),
+        _entity("Swarm", "When Discarded: Add two copies of this that cost 0 to your hand."),
+        _entity(
+            "X23",
+            "When Discarded or Destroyed: Regenerate this at a random location and you get +1 Energy next turn.",
+        ),
+    )
+    by_id = {entity["def_id"]: entity for entity in manifest["entities"]}
+
+    assert by_id["AdamWarlock"]["effects"][0]["triggers"][0]["effects"][0]["op"] == "draw_or_buff_if_losing_here"
+    assert by_id["Apocalypse"]["effects"][0]["triggers"][0]["effects"][0]["op"] == "return_with_bonus_power"
+    assert by_id["Swarm"]["effects"][0]["triggers"][0]["effects"][0]["op"] == "add_zero_cost_copies"
+    assert [trigger["event"] for trigger in by_id["X23"]["effects"][0]["triggers"]] == [
+        "on_discarded",
+        "on_destroyed",
+    ]

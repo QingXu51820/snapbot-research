@@ -26,7 +26,7 @@ Phase 3: Implementation
 - [x] SnapComplete catalogue and release manifest
 - [x] Unified IR scaffold and dynamic pending choices
 - [x] Structural parsing for all 831 Ranked object texts
-- [ ] Full-pool effect compiler; 641 effects remain unresolved
+- [ ] Full-pool effect compiler; 637 effects remain unresolved
 - [x] Fixed-deck Meta opponent pool
 - [x] Dynamic candidate padding, CUDA auto-selection and cube-reward path
 - **Status:** in_progress
@@ -45,6 +45,7 @@ Phase 3: Implementation
 | Decision | Rationale |
 |----------|-----------|
 | SnapComplete only | User requirement |
+| English effect text only | Chinese translations are not authoritative |
 | Ranked only | Latest scope clarification |
 | Released cards plus reachable generated objects and locations | Faithful Ranked simulation |
 | No approximate effects | Invalid rules would corrupt training |

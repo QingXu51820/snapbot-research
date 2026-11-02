@@ -167,6 +167,29 @@ def test_ranked_catalog_excludes_unreleased_and_event_only_objects():
     )
 
 
+def test_ranked_catalog_uses_english_description_only():
+    catalog = build_ranked_catalog(
+        [
+            {
+                "defId": "Hulk",
+                "name": "Hulk",
+                "cost": 6,
+                "power": 12,
+                "description": "English rules text.",
+                "description_zh": "错误的中文规则文本。",
+                "cardType": "character",
+                "released": True,
+            }
+        ],
+        [],
+        [],
+        now=2_000_000_000.0,
+    )
+
+    assert catalog.entities[0].text == "English rules text."
+    assert catalog.entities[0].description_language == "en"
+
+
 def test_client_discovers_assets_and_builds_ranked_catalog():
     home = """
     <link rel="modulepreload" href="https://assets.test/cards.json-test.js">

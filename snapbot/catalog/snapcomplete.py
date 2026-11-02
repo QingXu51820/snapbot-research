@@ -27,6 +27,7 @@ class CatalogEntity:
     power: int
     text: str
     source_hash: str
+    description_language: str = "en"
 
     def as_record(self) -> dict[str, Any]:
         return {
@@ -40,6 +41,7 @@ class CatalogEntity:
             "power": self.power,
             "text": self.text,
             "source_hash": self.source_hash,
+            "description_language": self.description_language,
         }
 
 
@@ -68,9 +70,7 @@ class SnapCompleteCatalog:
             resources={
                 "ranked_entities": records,
                 "en_cards": cards,
-                "zh_cards": cards,
                 "en_locations": locations,
-                "zh_locations": locations,
             },
             verified_at=self.fetched_at,
             compiled_manifest=dict(compiled_manifest),
@@ -218,6 +218,7 @@ def _entity(record: Mapping[str, Any], kind: str) -> CatalogEntity:
         power=int(record.get("power") or 0),
         text=_clean_text(record.get("description") or record.get("text") or ""),
         source_hash=_source_hash(record),
+        description_language="en",
     )
 
 

@@ -545,3 +545,51 @@ def test_compiled_destroyed_power_and_destroyed_location_statistics():
 
     assert state.card_power(knull) == 12
     assert state.card_power(muse) == 3
+
+
+def test_compiled_apocalypse_and_swarm_discard_effects():
+    registry = Registry.from_json(
+        [
+            {
+                "card_def_id": "Apocalypse",
+                "name": "Apocalypse",
+                "cost": 6,
+                "power": 8,
+                "series": "test",
+                "triggers": [
+                    {
+                        "event": "on_discarded",
+                        "effects": [{"op": "return_with_bonus_power", "amount": 4}],
+                    }
+                ],
+            },
+            {
+                "card_def_id": "Swarm",
+                "name": "Swarm",
+                "cost": 2,
+                "power": 3,
+                "series": "test",
+                "triggers": [
+                    {
+                        "event": "on_discarded",
+                        "effects": [{"op": "add_zero_cost_copies", "count": 2}],
+                    }
+                ],
+            },
+        ],
+        [{"def_id": "Ruins", "name": "Ruins", "effects": []}],
+    )
+    state = MatchState(registry=registry)
+    state.locations = [LocationInPlay("Ruins", revealed=True) for _ in range(3)]
+    apocalypse = state.new_card("Apocalypse", 0, "hand")
+    swarm = state.new_card("Swarm", 0, "hand")
+    state.players[0].hand.extend([apocalypse, swarm])
+
+    state.discard(apocalypse)
+    state.discard(swarm)
+
+    assert state.cards[apocalypse].zone == "hand"
+    assert state.registry.card("Apocalypse").power + state.cards[apocalypse].power_delta == 12
+    swarm_cards = [eid for eid in state.players[0].hand if state.cards[eid].def_id == "Swarm"]
+    assert len(swarm_cards) == 2
+    assert all(state.cost_of(eid) == 0 for eid in swarm_cards)
