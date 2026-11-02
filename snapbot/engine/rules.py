@@ -98,6 +98,7 @@ def start_turn(state: MatchState, rules: RuleSpec | None = None) -> None:
         if state.turn == 2 and any(state.cards[eid].def_id == "Domino" for eid in state.players[index].deck):
             forced = "Domino"
         state.draw(index, rules.draw_per_turn, forced_def_id=forced)
+    state.fire_trigger("start_of_turn")
     state.invalidate_power()
     if state.turn == 1:
         winner = state.rng.randrange(2)

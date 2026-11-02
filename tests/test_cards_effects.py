@@ -345,3 +345,65 @@ def test_compiled_double_and_return_to_hand_execute():
     assert state.card_power(doubler) == 6
     assert state.cards[returner].zone == "hand"
     assert returner in state.players[0].hand
+
+
+def test_compiled_named_target_and_start_turn_energy_execute():
+    registry = Registry.from_json(
+        [
+            {
+                "card_def_id": "Hammer",
+                "name": "Hammer",
+                "cost": 0,
+                "power": 0,
+                "series": "test",
+                "triggers": [
+                    {
+                        "event": "on_reveal",
+                        "effects": [
+                            {
+                                "op": "modify_power",
+                                "target": "owner_named_card",
+                                "card_def_id": "Thor",
+                                "amount": 7,
+                            }
+                        ],
+                    }
+                ],
+            },
+            {
+                "card_def_id": "Thor",
+                "name": "Thor",
+                "cost": 3,
+                "power": 4,
+                "series": "test",
+            },
+            {
+                "card_def_id": "Battery",
+                "name": "Battery",
+                "cost": 1,
+                "power": 1,
+                "series": "test",
+                "triggers": [
+                    {
+                        "event": "start_of_turn",
+                        "effects": [{"op": "gain_energy", "amount": 1}],
+                    }
+                ],
+            },
+        ],
+        [{"def_id": "Ruins", "name": "Ruins", "effects": []}],
+    )
+    state = MatchState(registry=registry)
+    state.locations = [LocationInPlay("Ruins", revealed=True) for _ in range(3)]
+    thor = state.new_card("Thor", 0, "board", location=1)
+    hammer = state.new_card("Hammer", 0, "board", location=0)
+    battery = state.new_card("Battery", 0, "board", location=2)
+    for eid in (thor, hammer, battery):
+        state.cards[eid].revealed = True
+        state.players[0].lanes[state.cards[eid].location].append(eid)
+
+    run_effects(state, hammer, "on_reveal", location=0, player=0)
+    run_effects(state, battery, "start_of_turn")
+
+    assert state.card_power(thor) == 11
+    assert state.players[0].energy == 1

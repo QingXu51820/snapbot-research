@@ -8,6 +8,7 @@ mechanic.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Mapping
 
@@ -261,6 +262,15 @@ def _select(state: MatchState, ctx: EffectContext, target: str, params: Mapping[
             return []
         best = max(state.card_power(eid) for eid in candidates)
         return [eid for eid in candidates if state.card_power(eid) == best]
+    if target == "owner_named_card":
+        wanted = re.sub(r"[^a-z0-9]+", "", str(params.get("card_def_id", "")).casefold())
+        return [
+            eid
+            for eid, card in state.cards.items()
+            if card.owner == owner
+            and card.zone in ("board", "hand", "deck")
+            and re.sub(r"[^a-z0-9]+", "", card.def_id.casefold()) == wanted
+        ]
     raise KeyError(f"unknown target selector: {target}")
 
 
@@ -393,6 +403,23 @@ def _op_draw(state: MatchState, ctx: EffectContext, params: Mapping[str, Any]) -
         state.draw(1, count)
     else:
         state.draw(owner, count)
+
+
+def _op_gain_energy(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    owner = _owner(state, ctx)
+    amount = int(params.get("amount", 1))
+    state.players[owner].energy += amount
+    state.players[owner].max_energy += amount
+
+
+def _op_destroy_self_if_full_here(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    card = state.cards[ctx.source_eid]
+    if card.location is not None and state.lane_capacity_reached(card.owner, card.location):
+        state.destroy(ctx.source_eid, cause="full_here")
 
 
 def _op_follow_moved_card(
@@ -678,6 +705,8 @@ EFFECTS: dict[str, Callable[[MatchState, EffectContext, Mapping[str, Any]], None
     "add_to_hand": _op_add_to_hand,
     "return_to_hand": _op_return_to_hand,
     "draw": _op_draw,
+    "gain_energy": _op_gain_energy,
+    "destroy_self_if_full_here": _op_destroy_self_if_full_here,
     "copy_hand": _op_copy_hand,
     "add_to_other_locations": _op_add_to_other_locations,
     "replace_location": _op_replace_location,

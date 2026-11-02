@@ -85,3 +85,41 @@ def test_compiles_safe_destroy_move_and_return_templates():
         "card_def_id": "Rock",
         "count": 1,
     }
+
+
+def test_compiles_targeted_power_and_start_of_turn_templates():
+    manifest = _manifest(
+        _entity("Hammer", "On Reveal: Give Thor +7 Power."),
+        _entity("Storm", "On Reveal: Double Beta Ray Bill's Power."),
+        _entity(
+            "Cells",
+            "Ongoing: If your side of this location is full, +3 Power.",
+        ),
+        _entity(
+            "Battery",
+            "Start of Turn: +1 Energy. Then destroy this if your side is full here.",
+        ),
+    )
+    by_id = {entity["def_id"]: entity for entity in manifest["entities"]}
+
+    assert by_id["Hammer"]["effects"][0]["triggers"][0]["effects"][0] == {
+        "op": "modify_power",
+        "target": "owner_named_card",
+        "card_def_id": "Thor",
+        "amount": 7,
+    }
+    assert by_id["Storm"]["effects"][0]["triggers"][0]["effects"][0] == {
+        "op": "multiply_power",
+        "target": "owner_named_card",
+        "card_def_id": "BetaRayBill",
+        "factor": 2,
+    }
+    assert by_id["Cells"]["effects"][0]["statics"][0] == {
+        "op": "conditional_power",
+        "amount": 3,
+        "condition": {"op": "side_full_here"},
+    }
+    assert [effect["op"] for effect in by_id["Battery"]["effects"][0]["triggers"][0]["effects"]] == [
+        "gain_energy",
+        "destroy_self_if_full_here",
+    ]

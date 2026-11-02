@@ -13,6 +13,7 @@ KNOWN_TRIGGERS = {
     "end_of_turn",
     "when_any_card_moved",
     "when_card_played_here",
+    "start_of_turn",
 }
 
 KNOWN_STATICS = {

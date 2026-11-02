@@ -412,6 +412,71 @@ def _infer_effects(entity: CatalogEntity) -> dict[str, Any] | None:
             ]
         }
 
+    if match := re.fullmatch(r"On Reveal: Give (.+?) \+(\d+) Power\.", text):
+        target = re.sub(r"[^A-Za-z0-9]+", "", match.group(1))
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {
+                            "op": "modify_power",
+                            "target": "owner_named_card",
+                            "card_def_id": target,
+                            "amount": int(match.group(2)),
+                        }
+                    ],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(r"On Reveal: Double (.+?)'s Power\.", text):
+        target = re.sub(r"[^A-Za-z0-9]+", "", match.group(1))
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {
+                            "op": "multiply_power",
+                            "target": "owner_named_card",
+                            "card_def_id": target,
+                            "factor": 2,
+                        }
+                    ],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"Ongoing: If your side of this location is full, \+(\d+) Power\.", text
+    ):
+        return {
+            "statics": [
+                {
+                    "op": "conditional_power",
+                    "amount": int(match.group(1)),
+                    "condition": {"op": "side_full_here"},
+                }
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"Start of Turn: \+(\d+) Energy\. Then destroy this if your side is full here\.",
+        text,
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "start_of_turn",
+                    "effects": [
+                        {"op": "gain_energy", "amount": int(match.group(1))},
+                        {"op": "destroy_self_if_full_here"},
+                    ],
+                }
+            ]
+        }
+
     if match := re.fullmatch(r"It costs (\d+) (more|less) to play a card here\.", text):
         amount = int(match.group(1)) * (1 if match.group(2) == "more" else -1)
         return {"effects": [{"op": "location_cost_delta", "amount": amount}]}
