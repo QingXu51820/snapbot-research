@@ -1,5 +1,49 @@
 # Findings & Decisions
 
+## Active Requirements: Full Released Ranked Pool
+- Only Ranked mode is in scope.
+- Include released base cards and all released objects reachable in Ranked.
+- Include released Ranked locations.
+- Exclude unreleased, Conquest, LTGM, Golden Gauntlet, tournament and event-only objects.
+- Use SnapComplete as the sole catalogue and meta-deck source.
+- Select the fixed deck from Ranked Infinite, this week, 250+ matches by raw win rate.
+- Train only after full compile/test coverage.
+- Use cube EV as the primary PPO reward.
+
+## Active Research Findings
+- Current engine: 57 released cards, 3 tokens and 27 locations.
+- Current action space is fixed at 39 actions and cannot model pending target choices.
+- Current PPO uses the same default deck for both players.
+- Weekly Ranked Infinite 250+ query returned 53 decks on 2026-11-02.
+- Best current deck: `Batroc, Cosmo, FriendlyNeighborhoodCarnage, Hellion,
+  HydraStomper, Juggernaut, Kraven, MobiusMMobius, SamWilson, Silk,
+  SpiderManBrandNewDay, Vulture`.
+- Metrics: 408 matches, 247 wins, 60.54% raw win rate, 34 players, +0.59 cubes/match.
+- GPU PyTorch `2.11.0+cu128` is installed and CUDA matrix multiplication works.
+- Existing full test suite passes: 83 tests.
+
+## Active Technical Decisions
+| Decision | Rationale |
+|----------|-----------|
+| Immutable raw + compiled SnapComplete snapshots | Reproducible training |
+| Safe literal parser, no remote JS execution | Deterministic and safe sync |
+| Release gate before compilation | Exclude future and event-only objects |
+| Unified IR for cards/tokens/locations | One execution semantics |
+| Dynamic pending-choice actions | Correct target selection |
+| Strict unresolved blocker | Prevent approximate rules |
+| Cube terminal reward | Maximize ladder progression |
+| Weekly fixed deck + full Meta opponent pool | Approved training distribution |
+
+## Active Resources
+- Detailed plan: `docs/superpowers/plans/2026-11-02-full-ranked-card-pool.md`
+- SnapComplete deck RPC: `https://ytdzngkbndthkutccrkn.supabase.co/rest/v1/rpc/get_deck_snapshot_v4`
+- SnapComplete dictionary RPC: `https://ytdzngkbndthkutccrkn.supabase.co/rest/v1/rpc/get_card_dictionary`
+- SnapComplete site: `https://snapcomplete.com/play/decks`
+
+---
+
+# Historical Findings: Continuous Ladder MCP Agent
+
 ## Requirements
 - Continuous ladder must automatically finish one match, record the result, start the next match, and repeat until a stop condition.
 - The MVP uses one fixed preconfigured deck.

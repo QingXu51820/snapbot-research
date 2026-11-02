@@ -10,12 +10,12 @@ dataset, and the client is server-authoritative. What we do have is the local
 state the client writes to disk, and that is enough to bootstrap both an
 imitation-learning corpus and a rules-engine conformance suite.
 
-> **Status: foundation complete, not yet trained to strength.** The recorder,
-> rules engine, conformance harness, RL stack and live-execution scaffolding are
-> implemented and tested (57 tests). 57 of 356 released cards and 27 locations are executable.
-> The game is not installed on this machine, so no real match data has been
-> collected yet and the live agent has only run in dry-run mode. See
-> [docs/status.md](docs/status.md) for the exact state of every phase.
+> **Status: full-pool foundation, training gated.** The project imports a
+> SnapComplete-only Ranked snapshot of 831 released cards, generated objects and
+> locations. The existing deterministic rules exactly execute 87 of them; 744
+> effects still require compilation and tests, so PPO training with the selected
+> fixed deck is intentionally blocked. PyTorch 2.11.0+cu128 is installed and CUDA
+> compute is verified on the RTX 5060.
 
 ## Quickstart
 
@@ -38,6 +38,10 @@ The CLI is `snapbot`:
 .\.venv\Scripts\python.exe -m snapbot.cli dataset --out runs\demo\il.npz --expert-episodes 64
 .\.venv\Scripts\python.exe -m snapbot.cli train-il --dataset runs\demo\il.npz --out runs\il --epochs 5
 .\.venv\Scripts\python.exe -m snapbot.cli train-ppo --out runs\ppo --updates 200 --matches 32
+.\.venv\Scripts\python.exe -m snapbot.cli catalog-sync --source snapcomplete
+.\.venv\Scripts\python.exe -m snapbot.cli catalog-audit
+.\.venv\Scripts\python.exe -m snapbot.cli deck-select --out runs\fixed-deck.json
+.\.venv\Scripts\python.exe -m snapbot.cli coverage --ranked-only --require-tested
 .\.venv\Scripts\python.exe -m snapbot.cli benchmark --matches 4000 --workers 14
 .\.venv\Scripts\python.exe -m snapbot.cli live --mode assist      # dry run, prints suggestions
 ```
@@ -72,6 +76,9 @@ IL samples  ──►  behaviour cloning  ──►  policy ──►  PPO self-
 | `dataset` | Build an IL dataset from expert rollouts and/or recorded episodes. |
 | `train-il` | Behaviour cloning with top-1/top-3 metrics. |
 | `train-ppo` | Self-play PPO against a league of checkpoints + scripted bots. |
+| `catalog-sync` | Validate and store a release-gated SnapComplete Ranked snapshot. |
+| `catalog-audit` | Show exact compile/test coverage and training blockers. |
+| `deck-select` | Select the weekly Ranked Infinite 250+ fixed deck. |
 | `eval` | Win rate and cube EV against greedy/random. |
 | `benchmark` | Multiprocess self-play throughput. |
 | `live-calibrate` | Verify the SNAP window and write the input layout file. |

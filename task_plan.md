@@ -1,4 +1,64 @@
-# Task Plan: Continuous Ladder MCP Agent
+# Active Task Plan: Full Released Ranked Card Pool
+
+## Goal
+Replace the partial catalogue with a SnapComplete-backed release-gated Ranked
+pool, compile and execute every released Ranked object, then train the fixed
+weekly Infinite 250+ deck with cube-reward PPO.
+
+## Current Phase
+Phase 3: Implementation
+
+## Active Phases
+
+### Phase 1: Requirements & Discovery
+- [x] Ranked-only released-object scope
+- [x] SnapComplete-only data source
+- [x] Weekly Infinite 250+ fixed deck and full Meta opponent pool
+- [x] Cube-EV training objective
+- **Status:** complete
+
+### Phase 2: Planning & Structure
+- [x] Detailed implementation plan
+- [x] TDD task decomposition
+- **Status:** complete
+
+### Phase 3: Implementation
+- [x] SnapComplete catalogue and release manifest
+- [x] Unified IR scaffold and dynamic pending choices
+- [ ] Full-pool effect compiler; 744 effects remain unresolved
+- [x] Fixed-deck Meta opponent pool
+- [x] Dynamic candidate padding, CUDA auto-selection and cube-reward path
+- **Status:** in_progress
+
+### Phase 4: Testing & Verification
+- [ ] 100% released Ranked compile/test coverage
+- [ ] Replay and GPU training smoke gates
+- [ ] Full regression suite
+- **Status:** pending
+
+### Phase 5: Delivery
+- [ ] Report verified coverage and any remaining data blockers
+- **Status:** pending
+
+## Active Decisions
+| Decision | Rationale |
+|----------|-----------|
+| SnapComplete only | User requirement |
+| Ranked only | Latest scope clarification |
+| Released cards plus reachable generated objects and locations | Faithful Ranked simulation |
+| No approximate effects | Invalid rules would corrupt training |
+| Full pool before training | Approved quality gate |
+| Cube EV primary reward | Optimizes ladder progression |
+
+## Errors Encountered
+| Error | Attempt | Resolution |
+|-------|---------|------------|
+| Official PyTorch source slow | 1 | Used matching NJU CUDA 12.8 mirror |
+| Existing SnapComplete asset parser incompatible with current bundle | 1 | Implement a dedicated safe literal parser |
+
+---
+
+# Historical Task Plan: Continuous Ladder MCP Agent
 
 ## Goal
 Implement the approved local MCP + Agents SDK continuous-ladder system with live card synchronization, structured synergy knowledge, fixed-deck play, and Combo Memory.

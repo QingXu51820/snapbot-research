@@ -47,10 +47,67 @@ def _load_episodes(path: Path) -> list[Episode]:
     return episodes
 
 
-def cmd_coverage(_args: argparse.Namespace) -> int:
+def cmd_coverage(args: argparse.Namespace) -> int:
+    if args.ranked_only:
+        from snapbot.catalog import CatalogStore
+
+        store = CatalogStore(Path(args.catalog_root))
+        snapshot = store.load_current()
+        if snapshot is None or snapshot.compiled_manifest is None:
+            snapshot = store.load_candidate() or snapshot
+        if snapshot is None or snapshot.compiled_manifest is None:
+            print("no SnapComplete catalogue snapshot", file=sys.stderr)
+            return 2
+        manifest = snapshot.compiled_manifest or {}
+        entities = manifest.get("entities") or []
+        blockers = list(snapshot.training_blockers(now=time.time()))
+        report = {
+            "version": snapshot.version,
+            "source": manifest.get("source"),
+            "entities": len(entities),
+            "by_kind": {
+                kind: sum(1 for entity in entities if entity.get("kind") == kind)
+                for kind in sorted({str(entity.get("kind")) for entity in entities})
+            },
+            "compiled": sum(1 for entity in entities if entity.get("effects")),
+            "tested": sum(1 for entity in entities if entity.get("test_refs")),
+            "unresolved": len(manifest.get("unresolved") or []),
+            "training_blockers": len(blockers),
+        }
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return 1 if args.require_tested and blockers else 0
     report = coverage_report()
     print(json.dumps(report, indent=2, ensure_ascii=False))
     return 0
+
+
+def cmd_catalog_audit(args: argparse.Namespace) -> int:
+    from snapbot.catalog import CatalogStore
+
+    store = CatalogStore(Path(args.root))
+    snapshot = store.load_current()
+    if snapshot is None or snapshot.compiled_manifest is None:
+        snapshot = store.load_candidate() or snapshot
+    if snapshot is None:
+        print("no activated catalogue snapshot", file=sys.stderr)
+        return 2
+    manifest = snapshot.compiled_manifest or {}
+    entities = manifest.get("entities") or []
+    unresolved = manifest.get("unresolved") or []
+    blockers = list(snapshot.training_blockers(now=time.time()))
+    report = {
+        "version": snapshot.version,
+        "source": manifest.get("source"),
+        "entities": len(entities),
+        "compiled": sum(1 for entity in entities if entity.get("effects")),
+        "tested": sum(1 for entity in entities if entity.get("test_refs")),
+        "unresolved_total": len(unresolved),
+        "unresolved": unresolved[: args.unresolved_limit],
+        "training_blocker_total": len(blockers),
+        "training_blockers": blockers[: args.unresolved_limit],
+    }
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+    return 0 if not blockers else 1
 
 
 def cmd_demo_data(args: argparse.Namespace) -> int:
@@ -161,8 +218,52 @@ def cmd_train_il(args: argparse.Namespace) -> int:
 
 
 def cmd_train_ppo(args: argparse.Namespace) -> int:
+    from snapbot.agent.config import DeckConfig
+    from snapbot.catalog import CatalogStore
+    from snapbot.meta.snapcomplete import SnapCompleteMetaClient, train_test_split
+    from snapbot.ml.gate import training_blockers
     from snapbot.ml.ppo import PPOConfig, train_ppo
 
+    registry = default_registry()
+    fixed_deck = None
+    if args.deck:
+        deck_config = DeckConfig.load(Path(args.deck))
+        fixed_deck = list(deck_config.card_def_ids)
+        catalog_store = CatalogStore(Path(args.catalog_root))
+        snapshot = catalog_store.load_current()
+        if snapshot is None or snapshot.compiled_manifest is None:
+            snapshot = catalog_store.load_candidate() or snapshot
+        blockers = training_blockers(snapshot, deck=fixed_deck)
+        if blockers:
+            print(
+                "training is blocked by the SnapComplete Rule gate:\n- "
+                + "\n- ".join(blockers[:20]),
+                file=sys.stderr,
+            )
+            return 2
+    opponent_decks = None
+    if args.opponent_pool == "snapcomplete-meta":
+        meta_decks = SnapCompleteMetaClient().fetch()
+        train_decks, _heldout = train_test_split(meta_decks, seed=0)
+        opponent_decks = [list(deck.def_ids) for deck in train_decks]
+
+    requested_decks = [
+        ("fixed deck", fixed_deck),
+        *(
+            [("opponent pool", opponent_deck) for opponent_deck in opponent_decks]
+            if opponent_decks
+            else []
+        ),
+    ]
+    for label, cards in requested_decks:
+        missing = [card for card in cards or () if registry.try_card(card) is None]
+        if missing:
+            print(
+                f"{label} contains cards not executable by the current rules engine: "
+                + ", ".join(missing),
+                file=sys.stderr,
+            )
+            return 2
     config = PPOConfig(
         updates=args.updates,
         matches_per_update=args.matches,
@@ -175,6 +276,9 @@ def cmd_train_ppo(args: argparse.Namespace) -> int:
         config=config,
         output_dir=Path(args.out),
         resume=Path(args.resume) if args.resume else None,
+        registry=registry,
+        deck=fixed_deck,
+        opponent_decks=opponent_decks,
     )
     print(json.dumps({k: v for k, v in result.items() if k != "history"}, indent=2))
     return 0
@@ -192,6 +296,47 @@ def cmd_eval(args: argparse.Namespace) -> int:
     opponent = GreedyAgent() if args.opponent == "greedy" else RandomAgent(seed=1)
     result = evaluate(agent, opponent, matches=args.matches, seed=args.seed, registry=registry, verbose=True)
     print(json.dumps(result, indent=2))
+    return 0
+
+
+def cmd_deck_select(args: argparse.Namespace) -> int:
+    from snapbot.agent.config import DeckConfig
+    from snapbot.catalog.snapcomplete import SnapCompleteCatalogClient
+    from snapbot.meta.snapcomplete import SnapCompleteMetaClient, select_fixed_deck
+
+    catalog = SnapCompleteCatalogClient().fetch()
+    decks = SnapCompleteMetaClient().fetch(
+        mode=args.mode,
+        period=args.period,
+        min_games=args.min_games,
+    )
+    selected = select_fixed_deck(decks, min_games=args.min_games)
+    missing = [
+        def_id
+        for def_id in selected.def_ids
+        if catalog.by_id(def_id) is None
+    ]
+    if missing:
+        print(
+            "selected deck contains cards outside the released Ranked catalogue: "
+            + ", ".join(missing),
+            file=sys.stderr,
+        )
+        return 2
+    config = DeckConfig(
+        name=f"SnapComplete {args.mode} {args.period}",
+        card_def_ids=selected.def_ids,
+        source="snapcomplete",
+        snapshot_version=catalog.version,
+        mode=args.mode,
+        period=args.period,
+        min_games=args.min_games,
+        matches=selected.matches,
+        win_rate=selected.win_rate * 100,
+        cube_rate=selected.cube_rate,
+    )
+    path = config.save(Path(args.out))
+    print(json.dumps({**config.to_json(), "path": str(path)}, indent=2, ensure_ascii=False))
     return 0
 
 
@@ -243,27 +388,49 @@ def cmd_live(args: argparse.Namespace) -> int:
 
 def cmd_catalog_sync(args: argparse.Namespace) -> int:
     from snapbot.catalog import CatalogStore
-    from snapbot.catalog.sync import CatalogSyncer
+    from snapbot.catalog.compiler import compile_catalog
+    from snapbot.catalog.snapcomplete import SnapCompleteCatalogClient
 
     store = CatalogStore(Path(args.root))
     try:
-        result = CatalogSyncer(store).sync()
+        if args.source != "snapcomplete":
+            from snapbot.catalog.sync import CatalogSyncer
+
+            result = CatalogSyncer(store).sync()
+            print(
+                json.dumps(
+                    {
+                        "changed": result.changed,
+                        "version": result.snapshot.version,
+                        "cards": len(result.snapshot.cards("en")),
+                        "locations": len(result.snapshot.locations("en")),
+                        "message": result.message,
+                    },
+                    indent=2,
+                )
+            )
+            return 0
+        catalog = SnapCompleteCatalogClient().fetch()
+        manifest = compile_catalog(catalog)
+        snapshot = catalog.to_snapshot(manifest)
+        store.save(snapshot, activate=not snapshot.candidate)
     except Exception as exc:
         print(f"catalogue sync failed: {exc}", file=sys.stderr)
         return 2
     print(
         json.dumps(
             {
-                "changed": result.changed,
-                "version": result.snapshot.version,
-                "cards": len(result.snapshot.cards("en")),
-                "locations": len(result.snapshot.locations("en")),
-                "message": result.message,
+                "version": snapshot.version,
+                "entities": len(snapshot.resources.get("ranked_entities", ())),
+                "candidate": snapshot.candidate,
+                "unresolved": len(manifest.get("unresolved") or []),
+                "training_blockers": list(snapshot.training_blockers(now=time.time())),
             },
             indent=2,
+            ensure_ascii=False,
         )
     )
-    return 0
+    return 0 if not snapshot.candidate else 1
 
 
 def cmd_agent_run(args: argparse.Namespace) -> int:
@@ -401,7 +568,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="snapbot", description="Marvel Snap research stack")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("coverage", help="card/location coverage report").set_defaults(func=cmd_coverage)
+    coverage = sub.add_parser("coverage", help="card/location coverage report")
+    coverage.add_argument("--ranked-only", action="store_true")
+    coverage.add_argument("--require-released", action="store_true")
+    coverage.add_argument("--require-tested", action="store_true")
+    coverage.add_argument("--catalog-root", default=str(DATA_DIR / "catalog"))
+    coverage.set_defaults(func=cmd_coverage)
 
     demo = sub.add_parser("demo-data", help="write a synthetic client state + episode")
     demo.add_argument("--out", default=str(RUNS_DIR / "demo"))
@@ -451,7 +623,10 @@ def build_parser() -> argparse.ArgumentParser:
     ppo.add_argument("--updates", type=int, default=100)
     ppo.add_argument("--matches", type=int, default=32)
     ppo.add_argument("--epochs", type=int, default=4)
-    ppo.add_argument("--device", default="cpu")
+    ppo.add_argument("--device", default="auto")
+    ppo.add_argument("--deck", default=None)
+    ppo.add_argument("--opponent-pool", default="same-deck")
+    ppo.add_argument("--catalog-root", default=str(DATA_DIR / "catalog"))
     ppo.add_argument("--eval-every", type=int, default=20)
     ppo.add_argument("--eval-matches", type=int, default=40)
     ppo.set_defaults(func=cmd_train_ppo)
@@ -482,7 +657,26 @@ def build_parser() -> argparse.ArgumentParser:
         "catalog-sync", help="sync the latest complete card catalogue"
     )
     catalog_sync.add_argument("--root", default=str(DATA_DIR / "catalog"))
+    catalog_sync.add_argument(
+        "--source", choices=["snapcomplete", "untapped"], default="snapcomplete"
+    )
     catalog_sync.set_defaults(func=cmd_catalog_sync)
+
+    catalog_audit = sub.add_parser(
+        "catalog-audit", help="report compiled Ranked catalogue coverage"
+    )
+    catalog_audit.add_argument("--root", default=str(DATA_DIR / "catalog"))
+    catalog_audit.add_argument("--unresolved-limit", type=int, default=20)
+    catalog_audit.set_defaults(func=cmd_catalog_audit)
+
+    deck_select = sub.add_parser(
+        "deck-select", help="select the fixed SnapComplete Ranked deck"
+    )
+    deck_select.add_argument("--out", default=str(RUNS_DIR / "fixed-deck.json"))
+    deck_select.add_argument("--mode", default="ranked-infinite")
+    deck_select.add_argument("--period", default="week")
+    deck_select.add_argument("--min-games", type=int, default=250)
+    deck_select.set_defaults(func=cmd_deck_select)
 
     agent_run = sub.add_parser(
         "agent-run", help="run the continuous fixed-deck ladder agent"

@@ -150,9 +150,48 @@ def encode_observation(
     ]
     global_row = (global_row + [0.0] * GLOBAL_FEATURES)[:GLOBAL_FEATURES]
 
+    pending = observation.get("pending_choice")
+    hand = list(observation.get("hand", []))
+    if pending:
+        candidate_eids = [int(eid) for eid in pending.get("candidates", ())]
+        if pending.get("allow_skip"):
+            candidate_eids.append(-1)
+        candidate_ids = np.zeros(len(candidate_eids), dtype=np.int64)
+        candidate_rows = np.zeros(
+            (len(candidate_eids), CANDIDATE_FEATURES), dtype=np.float32
+        )
+        hand_by_eid = {int(card["eid"]): card for card in hand if "eid" in card}
+        for index, eid in enumerate(candidate_eids):
+            card = hand_by_eid.get(eid)
+            if card is None:
+                candidate_rows[index, 1 if eid == -1 else 2] = 1.0
+                continue
+            candidate_ids[index] = vocab.get(str(card.get("def_id")))
+            candidate_rows[index] = [
+                1.0,
+                0.0,
+                0.0,
+                0.0,
+                index / max(1, len(candidate_eids)),
+                0.0,
+                min(float(card.get("cost", 0)), 6) / 6.0,
+                max(-10.0, min(float(card.get("power", 0)), 20.0)) / 20.0,
+                0.0,
+                0.0,
+            ]
+        legal = np.asarray(legal_mask(observation, registry), dtype=np.bool_)
+        return {
+            "token_ids": np.asarray(token_ids, dtype=np.int64),
+            "token_features": np.asarray(token_rows, dtype=np.float32),
+            "token_mask": np.asarray(token_mask, dtype=np.bool_),
+            "global_features": np.asarray(global_row, dtype=np.float32),
+            "candidate_ids": candidate_ids,
+            "candidate_features": candidate_rows,
+            "legal_mask": legal,
+        }
+
     candidate_ids = np.zeros(CANDIDATE_COUNT, dtype=np.int64)
     candidate_rows = np.zeros((CANDIDATE_COUNT, CANDIDATE_FEATURES), dtype=np.float32)
-    hand = list(observation.get("hand", []))
     for slot, card in enumerate(hand[:HAND_SLOTS]):
         spec = registry.try_card(str(card.get("def_id", "")))
         keywords = spec.keywords if spec else ()

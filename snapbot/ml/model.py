@@ -29,6 +29,12 @@ from snapbot.ml.actions import CANDIDATE_COUNT
 from snapbot.ml.tensorizer import CANDIDATE_FEATURES, GLOBAL_FEATURES, MAX_TOKENS, TOKEN_FEATURES
 
 
+def resolve_device(requested: str = "auto") -> str:
+    if requested != "auto":
+        return requested
+    return "cuda" if TORCH_AVAILABLE and torch.cuda.is_available() else "cpu"
+
+
 @dataclass
 class ModelConfig:
     vocab_size: int
@@ -137,7 +143,27 @@ def batch_from_samples(samples: list[dict[str, np.ndarray]], device: str = "cpu"
         "candidate_features",
         "legal_mask",
     ]
-    return {key: torch.as_tensor(np.stack([s[key] for s in samples]), device=device) for key in keys}
+    max_candidates = max(len(sample["candidate_ids"]) for sample in samples)
+    output: dict[str, Any] = {}
+    for key in keys:
+        if key == "candidate_ids":
+            values = np.zeros((len(samples), max_candidates), dtype=np.int64)
+        elif key == "candidate_features":
+            values = np.zeros(
+                (len(samples), max_candidates, CANDIDATE_FEATURES), dtype=np.float32
+            )
+        elif key == "legal_mask":
+            values = np.zeros((len(samples), max_candidates), dtype=np.bool_)
+        else:
+            values = np.stack([sample[key] for sample in samples])
+        for index, sample in enumerate(samples):
+            source = np.asarray(sample[key])
+            if key in ("candidate_ids", "candidate_features", "legal_mask"):
+                values[index, : len(source)] = source
+            else:
+                values[index] = source
+        output[key] = torch.as_tensor(values, device=device)
+    return output
 
 
 def empty_batch(**overrides: Any) -> dict[str, Any]:

@@ -15,10 +15,16 @@ from snapbot.agents import GreedyAgent
 from snapbot.cards import Registry, default_registry
 from snapbot.engine.env import MatchConfig, SnapEnv, default_deck
 from snapbot.ml.actions import index_to_action
-from snapbot.ml.dataset import KEYS
+from snapbot.ml.dataset import KEYS, stack_sample_arrays
 from snapbot.ml.evaluate import evaluate
 from snapbot.ml.league import League, LeagueConfig
-from snapbot.ml.model import ModelConfig, SnapPolicy, TORCH_AVAILABLE, batch_from_samples
+from snapbot.ml.model import (
+    ModelConfig,
+    SnapPolicy,
+    TORCH_AVAILABLE,
+    batch_from_samples,
+    resolve_device,
+)
 from snapbot.ml.policy_agent import PolicyAgent
 from snapbot.ml.tensorizer import CardVocab, encode_observation
 from snapbot.types import ActionType
@@ -66,6 +72,7 @@ def collect_update(
     rng: random.Random,
     config: PPOConfig,
     deck: list[str],
+    opponent_decks: list[list[str]] | None = None,
 ) -> dict[str, Any]:
     """Run matches and return PPO training arrays from player 0's perspective."""
 
@@ -79,7 +86,15 @@ def collect_update(
 
     for match_index in range(config.matches_per_update):
         seed = rng.randrange(1 << 30)
-        env = SnapEnv(MatchConfig(deck0=tuple(deck), deck1=tuple(deck), seed=seed, registry=registry))
+        opponent_deck = rng.choice(opponent_decks) if opponent_decks else deck
+        env = SnapEnv(
+            MatchConfig(
+                deck0=tuple(deck),
+                deck1=tuple(opponent_deck),
+                seed=seed,
+                registry=registry,
+            )
+        )
         observation = env.reset()
         opponent = league.sample_opponent(rng)
         if hasattr(opponent, "reset"):
@@ -153,7 +168,7 @@ def collect_update(
         returns[index] = last_gae + values[index]
         next_value = values[index]
 
-    arrays = {key: np.stack([sample[key] for sample in samples]) for key in KEYS}
+    arrays = stack_sample_arrays(samples)
     arrays["actions"] = np.asarray(actions, dtype=np.int64)
     arrays["log_probs"] = np.asarray(log_probs, dtype=np.float32)
     arrays["values"] = np.asarray(values, dtype=np.float32)
@@ -216,10 +231,13 @@ def train_ppo(
     output_dir: Path,
     resume: Path | None = None,
     registry: Registry | None = None,
+    deck: list[str] | None = None,
+    opponent_decks: list[list[str]] | None = None,
 ) -> dict[str, Any]:
     if not TORCH_AVAILABLE:  # pragma: no cover
         raise RuntimeError("torch is not installed; install torch to train")
     config = config or PPOConfig()
+    config.device = resolve_device(config.device)
     registry = registry or default_registry()
     vocab = CardVocab(registry)
     rng = random.Random(config.seed)
@@ -231,7 +249,16 @@ def train_ppo(
         model.load_state_dict(payload["state_dict"])
     optimiser = torch.optim.AdamW(model.parameters(), lr=config.lr, weight_decay=1e-4)
     league = League(model=model, registry=registry, device=config.device, config=config.league)
-    deck = default_deck(registry)
+    deck = list(deck or default_deck(registry))
+    if len(deck) != 12 or len(set(deck)) != 12:
+        raise ValueError("training deck must contain 12 unique card def ids")
+    if opponent_decks is not None:
+        opponent_decks = [list(candidate) for candidate in opponent_decks]
+        if not opponent_decks:
+            raise ValueError("opponent deck pool cannot be empty")
+        for candidate in opponent_decks:
+            if len(candidate) != 12 or len(set(candidate)) != 12:
+                raise ValueError("every opponent deck must contain 12 unique card def ids")
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -246,6 +273,7 @@ def train_ppo(
             rng=rng,
             config=config,
             deck=deck,
+            opponent_decks=opponent_decks,
         )
         if rollout["samples"] == 0:
             break

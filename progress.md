@@ -1,5 +1,37 @@
 # Progress Log
 
+## Session: 2026-11-02 — Full Released Ranked Pool
+
+### Requirements & Planning
+- **Status:** complete
+- Scope fixed to Ranked-only released objects.
+- Fixed deck, Meta opponent pool, update policy and cube-EV objective confirmed.
+- GPU PyTorch installed and verified.
+- Detailed TDD implementation plan written.
+
+### Implementation
+- **Status:** in_progress
+- Tasks tracked in `task_plan.md` and the detailed plan.
+- Added SnapComplete safe literal parsing and release-gated sync.
+- Added immutable candidate/activation snapshots and `catalog-audit`.
+- Added dynamic pending-choice actions and deterministic event queue primitives.
+- Added fixed-deck selection, `runs/fixed-deck.json`, and Meta 80/20 splitting.
+- Added dynamic candidate padding, CUDA auto-selection and fixed-deck PPO inputs.
+- Live audit: 831 Ranked entities, 87 exact implementations, 744 unresolved.
+
+## Test Results
+| Test | Input | Expected | Actual | Status |
+|------|-------|----------|--------|--------|
+| GPU matrix operation | 2048x2048 on RTX 5060 | finite CUDA result | finite in 0.18s | pass |
+| Existing suite | `pytest -q` | no regression | 83 passed | pass |
+| Expanded suite | `pytest -q` | no regression | 113 passed | pass |
+| SnapComplete live sync | released Ranked objects | complete snapshot | 831 entities | pass |
+| Ranked audit gate | exact compile/test coverage | block incomplete pool | 744 unresolved, exit 1 | expected |
+
+---
+
+# Historical Progress: Continuous Ladder MCP Agent
+
 ## Session: 2026-10-26
 
 ### Phase 1: Requirements & Discovery

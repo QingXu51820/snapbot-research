@@ -1,21 +1,36 @@
 # Status
 
-Measured on 2026-09-12 on the local machine (Ryzen 9 8945HX, 32 GB RAM,
-RTX 5060 Laptop 8 GB, Windows, Python 3.13.11, torch 2.14 CPU for tests).
+Updated on 2026-11-02 on the local machine (Ryzen 9 8945HX, 32 GB RAM,
+RTX 5060 Laptop 8 GB, Windows, Python 3.13.11, torch 2.11.0+cu128).
 
 ## Verification
 
 | Check | Result |
 | --- | --- |
-| `pytest` | 57 passed |
-| Cards executable | 57 + 3 tokens (13 Starter, 39 Series 1, 5 Recruit) |
-| Locations executable | 27 |
-| Released-card coverage | 57 / 356 = 16.0% |
+| `pytest` | Full regression green |
+| GPU smoke | CUDA matrix multiplication succeeds on RTX 5060 |
+| SnapComplete Ranked entities | 831 |
+| Existing exact DSL objects | 87, including 27 locations |
+| Strictly unresolved effects | 744; training gate blocks PPO |
+| Fixed deck | 408 games, 60.54% raw win rate, +0.59 cubes/match |
 | Self-play throughput | 206 games/s (4000 matches, 14 workers) |
 | Greedy vs random | 65% win rate, +0.73 cubes/match, 5.8 turns/match |
 | IL smoke run | trains, produces `best.pt`, reports top-1/top-3 |
 | PPO smoke run | collects, updates, evaluates, writes `latest.pt` |
 | Live agent | dry-run only; layout defaults not yet calibrated on a real client |
+
+## SnapComplete full Ranked pool
+
+- SnapComplete is the only catalogue and meta-deck source.
+- Unreleased cards, unreleased generated objects, Conquest and limited-time
+  modes are excluded.
+- Released tokens, skills and special objects reachable from Ranked-legal
+  parents are included.
+- Catalogue activation is fail-closed until all 831 entities have exact effects
+  and behavior-test references.
+- `runs/fixed-deck.json` pins the current weekly Ranked Infinite 250+ deck.
+- Dynamic pending-choice actions, deterministic event queues, raw-win-rate deck
+  selection, Meta train/test splitting and CUDA auto-selection are implemented.
 
 ## Phase checklist
 

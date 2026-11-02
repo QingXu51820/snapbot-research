@@ -23,6 +23,15 @@ CANDIDATE_COUNT = RETREAT_INDEX + 1
 def action_index(observation: Mapping[str, Any], action: Action) -> int | None:
     """Map an :class:`Action` to its canonical index, using hand order."""
 
+    pending = observation.get("pending_choice")
+    if pending:
+        candidates = [int(eid) for eid in pending.get("candidates", ())]
+        if pending.get("allow_skip"):
+            candidates.append(-1)
+        try:
+            return candidates.index(int(action.card_eid))
+        except (TypeError, ValueError):
+            return None
     if action.type is ActionType.END_TURN:
         return END_TURN_INDEX
     if action.type is ActionType.SNAP:
@@ -39,6 +48,14 @@ def action_index(observation: Mapping[str, Any], action: Action) -> int | None:
 
 
 def index_to_action(observation: Mapping[str, Any], index: int) -> Action | None:
+    pending = observation.get("pending_choice")
+    if pending:
+        candidates = [int(eid) for eid in pending.get("candidates", ())]
+        if pending.get("allow_skip"):
+            candidates.append(-1)
+        if 0 <= index < len(candidates):
+            return Action.choose(candidates[index])
+        return None
     if index == END_TURN_INDEX:
         return Action.end_turn()
     if index == SNAP_INDEX:
@@ -60,6 +77,12 @@ def legal_mask(
     registry: Registry | None = None,
 ) -> list[bool]:
     registry = registry or default_registry()
+    pending = observation.get("pending_choice")
+    if pending:
+        count = len(pending.get("candidates", ()))
+        if pending.get("allow_skip"):
+            count += 1
+        return [True] * count
     mask = [False] * CANDIDATE_COUNT
     hand = list(observation.get("hand", []))
     energy = int(observation.get("energy", 0))

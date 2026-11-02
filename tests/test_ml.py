@@ -9,7 +9,7 @@ from snapbot.cards import default_registry  # noqa: E402
 from snapbot.ml.dataset import expert_rollout_samples, zip_samples  # noqa: E402
 from snapbot.ml.evaluate import evaluate  # noqa: E402
 from snapbot.ml.il import ILConfig, train_il  # noqa: E402
-from snapbot.ml.model import ModelConfig, SnapPolicy, empty_batch  # noqa: E402
+from snapbot.ml.model import ModelConfig, SnapPolicy, empty_batch, resolve_device  # noqa: E402
 from snapbot.ml.policy_agent import PolicyAgent  # noqa: E402
 from snapbot.ml.tensorizer import CardVocab  # noqa: E402
 
@@ -44,3 +44,22 @@ def test_policy_agent_acts_legally():
     model = SnapPolicy(ModelConfig(vocab_size=len(CardVocab(registry)), d_model=32, layers=1, heads=2))
     agent = PolicyAgent(model, registry=registry)
     assert evaluate(agent, GreedyAgent(), matches=2, seed=1, registry=registry)["matches"] == 2
+
+
+def test_auto_device_uses_cuda_when_available():
+    expected = "cuda" if torch.cuda.is_available() else "cpu"
+
+    assert resolve_device("auto") == expected
+    assert resolve_device("cpu") == "cpu"
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA GPU is not available")
+def test_cuda_matrix_multiplication_smoke():
+    left = torch.randn(256, 256, device="cuda")
+    right = torch.randn(256, 256, device="cuda")
+
+    result = left @ right
+    torch.cuda.synchronize()
+
+    assert result.device.type == "cuda"
+    assert torch.isfinite(result).all()

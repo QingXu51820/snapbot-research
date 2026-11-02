@@ -85,6 +85,17 @@ class LocationInPlay:
 
 
 @dataclass
+class ChoicePrompt:
+    player: int
+    op: str
+    candidates: tuple[int, ...]
+    prompt: str
+    allow_skip: bool = False
+    location: int | None = None
+    params: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
 class MatchState:
     seed: int = 0
     registry: Registry = field(default_factory=default_registry)
@@ -103,6 +114,7 @@ class MatchState:
     retreat_player: int | None = None
     log: list[dict[str, Any]] = field(default_factory=list)
     flags: dict[str, Any] = field(default_factory=dict)
+    pending_choices: list[ChoicePrompt] = field(default_factory=list)
     _next_eid: int = 1
     _power_cache: dict[int, int] = field(default_factory=dict)
 
@@ -154,6 +166,62 @@ class MatchState:
         for player in self.players:
             for lane in player.lanes:
                 yield from lane
+
+    def request_choice(
+        self,
+        *,
+        player: int,
+        op: str,
+        candidates: Iterable[int],
+        prompt: str,
+        allow_skip: bool = False,
+        location: int | None = None,
+        params: Mapping[str, Any] | None = None,
+    ) -> ChoicePrompt:
+        choice = ChoicePrompt(
+            player=player,
+            op=op,
+            candidates=tuple(dict.fromkeys(int(eid) for eid in candidates)),
+            prompt=prompt,
+            allow_skip=allow_skip,
+            location=location,
+            params=dict(params or {}),
+        )
+        if not choice.candidates and not allow_skip:
+            raise ValueError(f"choice {prompt!r} has no candidates")
+        self.pending_choices.append(choice)
+        return choice
+
+    def resolve_choice(
+        self,
+        *,
+        player: int,
+        target_eid: int | None,
+    ) -> str:
+        if not self.pending_choices:
+            raise ValueError("no pending choice")
+        choice = self.pending_choices[0]
+        if choice.player != player:
+            raise ValueError("choice belongs to another player")
+        if target_eid is None:
+            if not choice.allow_skip:
+                raise ValueError("choice cannot be skipped")
+            self.pending_choices.pop(0)
+            return "skip"
+        if target_eid not in choice.candidates:
+            raise ValueError("choice target is not a legal candidate")
+        self.pending_choices.pop(0)
+        if choice.op == "discard":
+            self.discard(target_eid, cause="choice")
+        elif choice.op == "destroy":
+            self.destroy(target_eid, cause="choice")
+        elif choice.op == "move":
+            if choice.location is None:
+                raise ValueError("move choice requires a destination")
+            self.move_card(target_eid, choice.location)
+        else:
+            raise ValueError(f"unsupported choice operation: {choice.op}")
+        return choice.op
 
     def lane_capacity_reached(self, player: int, location: int) -> bool:
         return len(self.lane(player, location)) >= LANE_CAPACITY

@@ -60,6 +60,8 @@ class SnapEnv:
     @property
     def current_player(self) -> int:
         assert self.state is not None
+        if self.state.pending_choices:
+            return self.state.pending_choices[0].player
         pending = [index for index in range(2) if not self.state.players[index].done]
         if not pending:
             return -1
@@ -72,6 +74,12 @@ class SnapEnv:
         state = self._require_state()
         if state.finished:
             return []
+        if state.pending_choices:
+            choice = state.pending_choices[0]
+            actions = [Action.choose(eid) for eid in choice.candidates]
+            if choice.allow_skip:
+                actions.append(Action.choose(-1))
+            return actions
         player = self.current_player
         if player < 0:
             return []
@@ -106,6 +114,20 @@ class SnapEnv:
         player = self.current_player
         if player < 0:
             raise RuntimeError("no player can act")
+
+        if state.pending_choices:
+            legal = self.legal_actions()
+            if action not in legal:
+                raise ValueError(f"illegal choice {action} for player {player}")
+            target = None if action.card_eid == -1 else action.card_eid
+            resolved = state.resolve_choice(player=player, target_eid=target)
+            self._episode_steps += 1
+            return StepResult(
+                self.observation(),
+                0.0,
+                False,
+                {"player": player, "turn": state.turn, "resolved": resolved},
+            )
 
         legal = self.legal_actions()
         if action not in legal:
@@ -192,7 +214,7 @@ class SnapEnv:
         state = self._require_state()
         player = self.current_player if self.current_player >= 0 else 0
         opponent = 1 - player
-        return {
+        observation = {
             "match_id": f"engine-{state.seed}",
             "turn": state.turn,
             "total_turns": state.total_turns,
@@ -255,6 +277,16 @@ class SnapEnv:
                 "own_deck_order_known": False,
             },
         }
+        if state.pending_choices:
+            choice = state.pending_choices[0]
+            observation["pending_choice"] = {
+                "player": choice.player,
+                "prompt": choice.prompt,
+                "op": choice.op,
+                "candidates": list(choice.candidates),
+                "allow_skip": choice.allow_skip,
+            }
+        return observation
 
 
 def default_deck(registry: Registry | None = None) -> list[str]:

@@ -7,9 +7,12 @@ import re
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import TYPE_CHECKING, Any, Iterable, Mapping
 
 from snapbot.paths import CARD_DATA_DIR, PROJECT_ROOT
+
+if TYPE_CHECKING:
+    from snapbot.catalog.models import CatalogSnapshot
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
 
@@ -35,6 +38,10 @@ class CardSpec:
     statics: tuple[Mapping[str, Any], ...] = ()
     aliases: tuple[str, ...] = ()
     token: bool = False
+    source_hash: str = ""
+    test_refs: tuple[str, ...] = ()
+    released: bool = True
+    ranked_legal: bool = True
 
     @property
     def key(self) -> str:
@@ -51,6 +58,10 @@ class LocationSpec:
     text: str = ""
     effects: tuple[Mapping[str, Any], ...] = ()
     aliases: tuple[str, ...] = ()
+    source_hash: str = ""
+    test_refs: tuple[str, ...] = ()
+    released: bool = True
+    ranked_legal: bool = True
 
     @property
     def key(self) -> str:
@@ -131,6 +142,77 @@ class Registry:
         cards = json.loads(Path(cards_path).read_text(encoding="utf-8"))
         locations = json.loads(Path(locations_path).read_text(encoding="utf-8"))
         return Registry.from_json(cards, locations)
+
+    @staticmethod
+    def from_snapshot(snapshot: "CatalogSnapshot") -> "Registry":
+        records = {
+            str(record.get("def_id")): record
+            for record in snapshot.resources.get("ranked_entities", ())
+        }
+        manifest = {
+            str(entity.get("def_id")): entity
+            for entity in (snapshot.compiled_manifest or {}).get("entities", ())
+        }
+        registry = Registry()
+        for def_id, record in records.items():
+            compiled = manifest.get(def_id)
+            if not compiled or not compiled.get("effects") or not compiled.get("test_refs"):
+                continue
+            kind = str(record.get("kind") or "character")
+            test_refs = tuple(str(ref) for ref in compiled.get("test_refs") or ())
+            if kind == "location":
+                effects: list[Mapping[str, Any]] = []
+                for item in compiled.get("effects") or ():
+                    if "effects" in item:
+                        effects.extend(item.get("effects") or ())
+                    elif "op" in item:
+                        effects.append(item)
+                spec = LocationSpec(
+                    def_id=def_id,
+                    name=str(record.get("name") or def_id),
+                    text=str(record.get("text") or ""),
+                    effects=tuple(effects),
+                    source_hash=str(record.get("source_hash") or ""),
+                    test_refs=test_refs,
+                    released=bool(record.get("released", True)),
+                    ranked_legal=bool(record.get("ranked_legal", True)),
+                )
+                registry.locations[spec.key] = spec
+                registry._location_aliases[normalise_id(spec.def_id)] = spec.key
+                registry._location_aliases[normalise_id(spec.name)] = spec.key
+                continue
+
+            triggers: list[Mapping[str, Any]] = []
+            statics: list[Mapping[str, Any]] = []
+            for item in compiled.get("effects") or ():
+                triggers.extend(item.get("triggers") or ())
+                statics.extend(item.get("statics") or ())
+            text = str(record.get("text") or "")
+            keywords = tuple(
+                keyword
+                for keyword in ("ongoing", "on_reveal")
+                if keyword.replace("_", " ") in text.lower()
+            )
+            spec = CardSpec(
+                card_def_id=def_id,
+                name=str(record.get("name") or def_id),
+                cost=int(record.get("cost") or 0),
+                power=int(record.get("power") or 0),
+                series=str(record.get("series") or ""),
+                text=text,
+                keywords=keywords,
+                triggers=tuple(triggers),
+                statics=tuple(statics),
+                token=kind not in ("character", "skill"),
+                source_hash=str(record.get("source_hash") or ""),
+                test_refs=test_refs,
+                released=bool(record.get("released", True)),
+                ranked_legal=bool(record.get("ranked_legal", True)),
+            )
+            registry.cards[spec.key] = spec
+            registry._card_aliases[normalise_id(spec.card_def_id)] = spec.key
+            registry._card_aliases[normalise_id(spec.name)] = spec.key
+        return registry
 
 
 @lru_cache(maxsize=1)

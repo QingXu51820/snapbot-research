@@ -34,6 +34,35 @@ KEYS = (
 )
 
 
+def stack_sample_arrays(samples: Sequence[Mapping[str, Any]]) -> dict[str, np.ndarray]:
+    """Stack encoded observations, padding ragged pending-choice candidates."""
+
+    if not samples:
+        raise ValueError("cannot stack an empty sample list")
+    max_candidates = max(len(sample["candidate_ids"]) for sample in samples)
+    output: dict[str, np.ndarray] = {}
+    for key in KEYS:
+        first = np.asarray(samples[0][key])
+        if key == "candidate_ids":
+            values = np.zeros((len(samples), max_candidates), dtype=np.int64)
+        elif key == "candidate_features":
+            values = np.zeros(
+                (len(samples), max_candidates, first.shape[-1]), dtype=np.float32
+            )
+        elif key == "legal_mask":
+            values = np.zeros((len(samples), max_candidates), dtype=np.bool_)
+        else:
+            values = np.zeros((len(samples), *first.shape), dtype=first.dtype)
+        for index, sample in enumerate(samples):
+            source = np.asarray(sample[key])
+            if key in ("candidate_ids", "candidate_features", "legal_mask"):
+                values[index, : len(source)] = source
+            else:
+                values[index] = source
+        output[key] = values
+    return output
+
+
 @dataclass
 class SampleSet:
     arrays: dict[str, np.ndarray]
@@ -237,7 +266,7 @@ def expert_rollout_samples(
 
 
 def zip_samples(samples: Sequence[Mapping[str, Any]]) -> SampleSet:
-    arrays = {key: np.stack([sample[key] for sample in samples]) for key in KEYS}
+    arrays = stack_sample_arrays(samples)
     actions = np.asarray([int(sample["meta_index"]) for sample in samples], dtype=np.int64)
     rewards = np.asarray([float(sample.get("reward", 0.0)) for sample in samples], dtype=np.float32)
     return SampleSet(arrays=arrays, actions=actions, rewards=rewards)

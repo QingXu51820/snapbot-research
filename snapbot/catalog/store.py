@@ -16,13 +16,17 @@ class CatalogStore:
         self.root = Path(root)
         self.versions = self.root / "versions"
         self.pointer = self.root / "CURRENT"
+        self.candidate_pointer = self.root / "CANDIDATE"
 
-    def save(self, snapshot: CatalogSnapshot) -> Path:
+    def save(self, snapshot: CatalogSnapshot, *, activate: bool = True) -> Path:
         self.root.mkdir(parents=True, exist_ok=True)
         self.versions.mkdir(parents=True, exist_ok=True)
         target = self.versions / snapshot.version
         if target.exists():
-            self._point_to(snapshot.version)
+            if activate:
+                self._point_to(snapshot.version)
+            else:
+                self._point_to(snapshot.version, candidate=True)
             return target
         temp = Path(tempfile.mkdtemp(prefix="catalog-", dir=self.root))
         try:
@@ -38,6 +42,8 @@ class CatalogStore:
                 "etags": snapshot.etags,
                 "last_modified": snapshot.last_modified,
                 "resources": list(snapshot.resources),
+                "compiled_manifest": snapshot.compiled_manifest,
+                "candidate": snapshot.candidate,
             }
             (temp / "manifest.json").write_text(
                 json.dumps(manifest, ensure_ascii=False, indent=2),
@@ -47,13 +53,17 @@ class CatalogStore:
         except Exception:
             shutil.rmtree(temp, ignore_errors=True)
             raise
-        self._point_to(snapshot.version)
+        if activate:
+            self._point_to(snapshot.version)
+        else:
+            self._point_to(snapshot.version, candidate=True)
         return target
 
-    def _point_to(self, version: str) -> None:
-        temp = self.pointer.with_suffix(".tmp")
+    def _point_to(self, version: str, *, candidate: bool = False) -> None:
+        pointer = self.candidate_pointer if candidate else self.pointer
+        temp = pointer.with_suffix(".tmp")
         temp.write_text(version, encoding="utf-8")
-        os.replace(temp, self.pointer)
+        os.replace(temp, pointer)
 
     def mark_verified(self, snapshot: CatalogSnapshot) -> None:
         path = self.versions / snapshot.version / "manifest.json"
@@ -74,6 +84,11 @@ class CatalogStore:
             return None
         return self.load_version(self.pointer.read_text(encoding="utf-8").strip())
 
+    def load_candidate(self) -> CatalogSnapshot | None:
+        if not self.candidate_pointer.exists():
+            return None
+        return self.load_version(self.candidate_pointer.read_text(encoding="utf-8").strip())
+
     def load_version(self, version: str) -> CatalogSnapshot | None:
         path = self.versions / version
         manifest_path = path / "manifest.json"
@@ -91,4 +106,6 @@ class CatalogStore:
             last_modified=dict(manifest.get("last_modified") or {}),
             resources=resources,
             verified_at=manifest.get("verified_at"),
+            compiled_manifest=manifest.get("compiled_manifest"),
+            candidate=bool(manifest.get("candidate", False)),
         )
