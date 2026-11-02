@@ -593,3 +593,108 @@ def test_compiled_apocalypse_and_swarm_discard_effects():
     swarm_cards = [eid for eid in state.players[0].hand if state.cards[eid].def_id == "Swarm"]
     assert len(swarm_cards) == 2
     assert all(state.cost_of(eid) == 0 for eid in swarm_cards)
+
+
+def test_compiled_wolfsbane_and_cerebro_statistics():
+    registry = Registry.from_json(
+        [
+            {
+                "card_def_id": "Wolfsbane",
+                "name": "Wolfsbane",
+                "cost": 3,
+                "power": 1,
+                "series": "test",
+                "triggers": [
+                    {
+                        "event": "on_reveal",
+                        "effects": [{"op": "modify_power_per_other_here", "amount": 2}],
+                    }
+                ],
+            },
+            {
+                "card_def_id": "Cerebro",
+                "name": "Cerebro",
+                "cost": 3,
+                "power": 2,
+                "series": "test",
+                "statics": [{"op": "aura_highest_power_cards", "amount": 3}],
+            },
+            {"card_def_id": "Hulk", "name": "Hulk", "cost": 6, "power": 12, "series": "test"},
+        ],
+        [{"def_id": "Ruins", "name": "Ruins", "effects": []}],
+    )
+    state = MatchState(registry=registry)
+    state.locations = [LocationInPlay("Ruins", revealed=True) for _ in range(3)]
+    wolf = state.new_card("Wolfsbane", 0, "board", location=0)
+    hulk = state.new_card("Hulk", 0, "board", location=0)
+    cerebro = state.new_card("Cerebro", 0, "board", location=1)
+    for eid in (wolf, hulk, cerebro):
+        state.cards[eid].revealed = True
+        state.players[0].lanes[state.cards[eid].location].append(eid)
+
+    run_effects(state, wolf, "on_reveal", location=0, player=0)
+
+    assert state.card_power(wolf) == 3
+    assert state.card_power(hulk) == 15
+
+
+def test_wong_repeats_friendly_on_reveal_and_caiera_protects_costs():
+    registry = Registry.from_json(
+        [
+            {
+                "card_def_id": "Wong",
+                "name": "Wong",
+                "cost": 4,
+                "power": 2,
+                "series": "test",
+                "statics": [{"op": "repeat_on_reveal_here"}],
+            },
+            {
+                "card_def_id": "Grower",
+                "name": "Grower",
+                "cost": 1,
+                "power": 1,
+                "series": "test",
+                "triggers": [
+                    {
+                        "event": "on_reveal",
+                        "effects": [{"op": "modify_power", "target": "self", "amount": 1}],
+                    }
+                ],
+            },
+            {
+                "card_def_id": "Caiera",
+                "name": "Caiera",
+                "cost": 3,
+                "power": 4,
+                "series": "test",
+                "statics": [{"op": "protect_cost_1_6"}],
+            },
+        ],
+        [{"def_id": "Ruins", "name": "Ruins", "effects": []}],
+    )
+    state = MatchState(registry=registry)
+    state.locations = [LocationInPlay("Ruins", revealed=True) for _ in range(3)]
+    wong = state.new_card("Wong", 0, "board", location=0)
+    grower = state.new_card("Grower", 0, "board", location=0)
+    caiera = state.new_card("Caiera", 0, "board", location=1)
+    for eid in (wong, grower, caiera):
+        state.players[0].lanes[state.cards[eid].location].append(eid)
+    state.players[0].plays_in_order.extend([wong, grower])
+
+    from snapbot.engine.rules import resolve_turn
+
+    state.turn = 3
+    resolve_turn(state)
+
+    assert state.card_power(grower) == 3
+
+    protector_state = MatchState(registry=registry)
+    protector_state.locations = [LocationInPlay("Ruins", revealed=True) for _ in range(3)]
+    caiera2 = protector_state.new_card("Caiera", 0, "board", location=0)
+    one_cost = protector_state.new_card("Grower", 0, "board", location=0)
+    for eid in (caiera2, one_cost):
+        protector_state.cards[eid].revealed = True
+        protector_state.players[0].lanes[0].append(eid)
+
+    assert not protector_state.destroy(one_cost)

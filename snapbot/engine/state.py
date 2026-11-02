@@ -376,6 +376,12 @@ class MatchState:
                 ):
                     power += int(static.get("amount", 0)) * multiplier
                 elif (
+                    op == "aura_highest_power_cards"
+                    and source.owner == card.owner
+                    and self._is_highest_power_card(eid, card.owner)
+                ):
+                    power += int(static.get("amount", 0)) * multiplier
+                elif (
                     op == "aura_ongoing_cards_here"
                     and source.owner == card.owner
                     and source.location == card.location
@@ -464,6 +470,20 @@ class MatchState:
 
         self._power_cache[eid] = power
         return power
+
+    def _is_highest_power_card(self, eid: int, owner: int) -> bool:
+        cards = (
+            self.players[owner].lanes[0]
+            + self.players[owner].lanes[1]
+            + self.players[owner].lanes[2]
+        )
+        if not cards:
+            return False
+        values = {
+            other: self._spec_of(other).power + self.cards[other].power_delta
+            for other in cards
+        }
+        return values[eid] == max(values.values())
 
     def lane_power(self, player: int, location: int) -> int:
         if not self.locations[location].revealed:
@@ -565,6 +585,20 @@ class MatchState:
         )
         return True
 
+    def _cost_protection_active(self, eid: int) -> bool:
+        card = self.cards[eid]
+        if self._spec_of(eid).cost not in (1, 6):
+            return False
+        return any(
+            self.cards[other].owner == card.owner
+            and self.is_ability_active(other)
+            and any(
+                static.get("op") == "protect_cost_1_6"
+                for static in self._spec_of(other).statics
+            )
+            for other in self.all_board_cards()
+        )
+
     def movable_limit(self, eid: int) -> int:
         card = self.cards[eid]
         if card.zone != "board" or not card.revealed or not self.is_ability_active(eid):
@@ -624,6 +658,8 @@ class MatchState:
         if card.zone != "board":
             return False
         if self.is_immovable(eid):
+            return False
+        if self._cost_protection_active(eid):
             return False
         if any(
             static.get("op") == "self_cannot_be_destroyed"
@@ -780,7 +816,18 @@ class MatchState:
             return False
         if not (0 <= location < BOARD_LOCATIONS):
             return False
-        if self.location_play_blocked(location) or self.location_locked(location):
+        ignores_location_restrictions = any(
+            self.cards[other].owner == player
+            and self.is_ability_active(other)
+            and any(
+                static.get("op") == "ignore_location_play_restrictions"
+                for static in self._spec_of(other).statics
+            )
+            for other in self.all_board_cards()
+        )
+        if not ignores_location_restrictions and (
+            self.location_play_blocked(location) or self.location_locked(location)
+        ):
             return False
         cost = self.cost_of(eid)
         if (

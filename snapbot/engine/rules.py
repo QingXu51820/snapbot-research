@@ -164,7 +164,28 @@ def resolve_turn(state: MatchState, rules: RuleSpec | None = None) -> None:
         card.revealed = True
         card.turn_resolved = state.turn
         state.invalidate_power()
-        run_effects(state, eid, "on_reveal", location=card.location, player=card.owner)
+        repeats = 1
+        if card.location is not None:
+            repeats += sum(
+                1
+                for other in state.players[card.owner].lanes[card.location]
+                if other != eid
+                and state.is_ability_active(other)
+                and any(
+                    static.get("op") == "repeat_on_reveal_here"
+                    for static in state.registry.card(
+                        state.cards[other].def_id
+                    ).statics
+                )
+            )
+        for _ in range(repeats):
+            run_effects(
+                state,
+                eid,
+                "on_reveal",
+                location=card.location,
+                player=card.owner,
+            )
 
     state.invalidate_power()
 

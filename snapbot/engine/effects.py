@@ -844,6 +844,17 @@ def _op_modify_and_move_highest_here(
         state.move_card(target, source.location + 1)
 
 
+def _op_modify_power_per_other_here(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    source = state.cards[ctx.source_eid]
+    if source.location is None:
+        return
+    count = max(0, len(state.players[source.owner].lanes[source.location]) - 1)
+    source.power_delta += int(params.get("amount", 0)) * count
+    state.invalidate_power()
+
+
 def _op_copy_lowest_cost_other_here(
     state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
 ) -> None:
@@ -1160,6 +1171,7 @@ EFFECTS: dict[str, Callable[[MatchState, EffectContext, Mapping[str, Any]], None
     "buff_random_other_here": _op_buff_random_other_here,
     "buff_owner_card_here": _op_buff_owner_card_here,
     "modify_and_move_highest_here": _op_modify_and_move_highest_here,
+    "modify_power_per_other_here": _op_modify_power_per_other_here,
     "copy_lowest_cost_other_here": _op_copy_lowest_cost_other_here,
     "copy_source_to_hand": _op_copy_source_to_hand,
     "copy_source_here": _op_copy_source_here,

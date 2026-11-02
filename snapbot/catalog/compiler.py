@@ -1364,6 +1364,45 @@ def _infer_effects(
             ]
         }
 
+    if match := re.fullmatch(
+        r"On Reveal: \+(\d+) Power for each other card you have here\.", text
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {
+                            "op": "modify_power_per_other_here",
+                            "amount": int(match.group(1)),
+                        }
+                    ],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"Ongoing: Your highest-Power cards have \+(\d+) Power\.", text
+    ):
+        return {
+            "statics": [
+                {"op": "aura_highest_power_cards", "amount": int(match.group(1))}
+            ]
+        }
+
+    if re.fullmatch(r"Ongoing: Your On Reveal abilities here repeat\.", text):
+        return {"statics": [{"op": "repeat_on_reveal_here"}]}
+
+    if re.fullmatch(
+        r"Ongoing: Nothing can stop you from playing cards anywhere\.", text
+    ):
+        return {"statics": [{"op": "ignore_location_play_restrictions"}]}
+
+    if re.fullmatch(
+        r"Ongoing: Your 1 and 6-Cost cards can't be destroyed\.", text
+    ):
+        return {"statics": [{"op": "protect_cost_1_6"}]}
+
     return None
 
 

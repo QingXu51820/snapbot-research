@@ -388,3 +388,20 @@ def test_compiles_discard_destroy_and_conditional_end_turn_templates():
         "on_discarded",
         "on_destroyed",
     ]
+
+
+def test_compiles_scaling_repeat_and_protection_statics():
+    manifest = _manifest(
+        _entity("Wolfsbane", "On Reveal: +2 Power for each other card you have here."),
+        _entity("Cerebro", "Ongoing: Your highest-Power cards have +3 Power."),
+        _entity("Wong", "Ongoing: Your On Reveal abilities here repeat."),
+        _entity("WarMachine", "Ongoing: Nothing can stop you from playing cards anywhere."),
+        _entity("Caiera", "Ongoing: Your 1 and 6-Cost cards can't be destroyed."),
+    )
+    by_id = {entity["def_id"]: entity for entity in manifest["entities"]}
+
+    assert by_id["Wolfsbane"]["effects"][0]["triggers"][0]["effects"][0]["op"] == "modify_power_per_other_here"
+    assert by_id["Cerebro"]["effects"][0]["statics"][0]["op"] == "aura_highest_power_cards"
+    assert by_id["Wong"]["effects"][0]["statics"][0]["op"] == "repeat_on_reveal_here"
+    assert by_id["WarMachine"]["effects"][0]["statics"][0]["op"] == "ignore_location_play_restrictions"
+    assert by_id["Caiera"]["effects"][0]["statics"][0]["op"] == "protect_cost_1_6"
