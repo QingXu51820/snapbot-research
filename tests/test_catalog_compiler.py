@@ -268,3 +268,21 @@ def test_compiles_location_cost_capacity_and_condition_restrictions():
     assert by_id["Throne"]["effects"][0]["effects"][0]["amount"] == 1
     assert by_id["Winning"]["effects"][0]["effects"][0]["op"] == "location_block_if_winning"
     assert by_id["NoReveal"]["effects"][0]["effects"][0]["op"] == "location_block_on_reveal"
+
+
+def test_compiles_scheduled_location_effects():
+    manifest = _manifest(
+        _entity("Murderworld", "After turn 3, destroy all cards here.", kind="location"),
+        _entity("Camelot", "After turn 5, set all cards here to 5 Power.", kind="location"),
+        _entity("Bifrost", "After turn 4, move all cards one location to the right.", kind="location"),
+        _entity("Hala", "After turn 4, destroy all cards on the losing side here.", kind="location"),
+    )
+    by_id = {entity["def_id"]: entity for entity in manifest["entities"]}
+
+    murder = by_id["Murderworld"]["effects"][0]["effects"][0]
+    assert murder["op"] == "location_scheduled_effect"
+    assert murder["turn"] == 3
+    assert murder["effects"][0] == {"op": "destroy_all_here"}
+    assert by_id["Camelot"]["effects"][0]["effects"][0]["effects"][0]["op"] == "set_power_here"
+    assert by_id["Bifrost"]["effects"][0]["effects"][0]["effects"][0]["op"] == "move_all_right"
+    assert by_id["Hala"]["effects"][0]["effects"][0]["effects"][0]["op"] == "destroy_losing_side"

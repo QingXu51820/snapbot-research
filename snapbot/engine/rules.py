@@ -167,6 +167,8 @@ def resolve_turn(state: MatchState, rules: RuleSpec | None = None) -> None:
         run_effects(state, eid, "on_reveal", location=card.location, player=card.owner)
 
     state.invalidate_power()
+
+    _resolve_scheduled_location_effects(state)
     for eid in list(triggered_sources(state, "end_of_turn")):
         run_effects(state, eid, "end_of_turn", location=state.cards[eid].location)
 
@@ -214,6 +216,45 @@ def resolve_turn(state: MatchState, rules: RuleSpec | None = None) -> None:
         state.finish()
         return
     start_turn(state, rules)
+
+
+def _resolve_scheduled_location_effects(state: MatchState) -> None:
+    for location in range(BOARD_LOCATIONS):
+        effect = state.location_effect(location, "location_scheduled_effect")
+        if not effect or int(effect.get("turn", -1)) != state.turn:
+            continue
+        for operation in effect.get("effects", ()):
+            op = operation.get("op")
+            amount = int(operation.get("amount", 0))
+            if op == "destroy_all_here":
+                for owner in range(2):
+                    for eid in list(state.players[owner].lanes[location]):
+                        state.destroy(eid, cause="location_schedule")
+            elif op == "set_power_here":
+                for owner in range(2):
+                    for eid in list(state.players[owner].lanes[location]):
+                        current = state.card_power(eid)
+                        state.cards[eid].power_delta += amount - current
+                state.invalidate_power()
+            elif op == "modify_power_here":
+                for owner in range(2):
+                    for eid in list(state.players[owner].lanes[location]):
+                        state.cards[eid].power_delta += amount
+                state.invalidate_power()
+            elif op == "move_all_right":
+                for owner in range(2):
+                    for source in (1, 0):
+                        if source + 1 >= BOARD_LOCATIONS:
+                            continue
+                        for eid in list(state.players[owner].lanes[source]):
+                            state.move_card(eid, source + 1)
+            elif op == "destroy_losing_side":
+                winner = state.lane_winner(location)
+                if winner is None:
+                    continue
+                loser = 1 - winner
+                for eid in list(state.players[loser].lanes[location]):
+                    state.destroy(eid, cause="location_schedule")
 
 
 def reveal_order(state: MatchState) -> list[int]:

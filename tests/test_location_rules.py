@@ -73,3 +73,34 @@ def test_location_can_block_on_reveal():
     state.players[0].lanes[0].append(hulk)
 
     assert triggered_sources(state, "on_reveal", card=hulk) == []
+
+
+def test_scheduled_location_effect_sets_power_at_configured_turn():
+    registry = Registry.from_json(
+        [{"card_def_id": "Hulk", "name": "Hulk", "cost": 6, "power": 12, "series": "test"}],
+        [
+            {
+                "def_id": "Camelot",
+                "name": "Camelot",
+                "effects": [
+                    {
+                        "op": "location_scheduled_effect",
+                        "turn": 3,
+                        "effects": [{"op": "set_power_here", "amount": 5}],
+                    }
+                ],
+            }
+        ],
+    )
+    state = MatchState(registry=registry)
+    state.locations = [LocationInPlay("Camelot", revealed=True) for _ in range(3)]
+    hulk = state.new_card("Hulk", 0, "board", location=0)
+    state.cards[hulk].revealed = True
+    state.players[0].lanes[0].append(hulk)
+    state.turn = 3
+
+    from snapbot.engine.rules import resolve_turn
+
+    resolve_turn(state)
+
+    assert state.card_power(hulk) >= 5

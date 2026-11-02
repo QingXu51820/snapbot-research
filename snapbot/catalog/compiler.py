@@ -846,6 +846,73 @@ def _infer_effects(
     if re.fullmatch(r"Cards can't be discarded\.", text):
         return {"effects": [{"op": "location_disable_discard"}]}
 
+    if match := re.fullmatch(r"After turn (\d+), destroy all cards here\.", text):
+        return {
+            "effects": [
+                {
+                    "op": "location_scheduled_effect",
+                    "turn": int(match.group(1)),
+                    "effects": [{"op": "destroy_all_here"}],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"After turn (\d+), set all cards here to (\d+) Power\.", text
+    ):
+        return {
+            "effects": [
+                {
+                    "op": "location_scheduled_effect",
+                    "turn": int(match.group(1)),
+                    "effects": [
+                        {"op": "set_power_here", "amount": int(match.group(2))}
+                    ],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"After turn (\d+), (?:give all cards here )([+-]\d+) Power\.", text
+    ):
+        return {
+            "effects": [
+                {
+                    "op": "location_scheduled_effect",
+                    "turn": int(match.group(1)),
+                    "effects": [
+                        {"op": "modify_power_here", "amount": int(match.group(2))}
+                    ],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"After turn (\d+), move all cards one location to the right\.", text
+    ):
+        return {
+            "effects": [
+                {
+                    "op": "location_scheduled_effect",
+                    "turn": int(match.group(1)),
+                    "effects": [{"op": "move_all_right"}],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"After turn (\d+), destroy all cards on the losing side here\.", text
+    ):
+        return {
+            "effects": [
+                {
+                    "op": "location_scheduled_effect",
+                    "turn": int(match.group(1)),
+                    "effects": [{"op": "destroy_losing_side"}],
+                }
+            ]
+        }
+
     if match := re.fullmatch(r"It costs (\d+) (more|less) to play a card here\.", text):
         amount = int(match.group(1)) * (1 if match.group(2) == "more" else -1)
         return {"effects": [{"op": "location_cost_delta", "amount": amount}]}
