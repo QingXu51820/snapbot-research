@@ -236,6 +236,12 @@ def resolve_turn(state: MatchState, rules: RuleSpec | None = None) -> None:
     if state.turn >= state.total_turns:
         state.finish()
         return
+    for player in state.players:
+        player.moved_last_turn = any(
+            state.cards[eid].moved_this_turn for lane in player.lanes for eid in lane
+        )
+        player.played_last_turn = player.cards_played_this_turn
+        player.unspent_energy_last_turn = player.energy
     start_turn(state, rules)
 
 

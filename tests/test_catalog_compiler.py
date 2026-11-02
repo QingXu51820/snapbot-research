@@ -405,3 +405,20 @@ def test_compiles_scaling_repeat_and_protection_statics():
     assert by_id["Wong"]["effects"][0]["statics"][0]["op"] == "repeat_on_reveal_here"
     assert by_id["WarMachine"]["effects"][0]["statics"][0]["op"] == "ignore_location_play_restrictions"
     assert by_id["Caiera"]["effects"][0]["statics"][0]["op"] == "protect_cost_1_6"
+
+
+def test_compiles_dynamic_cost_statics():
+    manifest = _manifest(
+        _entity("Death", "Costs 1 less for each card destroyed this game."),
+        _entity("Miles", "If a card moved last turn, this costs 1."),
+        _entity("Stature", "Costs 1 if your opponent discarded a card this game."),
+        _entity("Sasquatch", "Costs 1 less for each card you played last turn."),
+        _entity("SheHulk", "Costs 1 less for each unspent Energy last turn."),
+    )
+    by_id = {entity["def_id"]: entity for entity in manifest["entities"]}
+
+    assert by_id["Death"]["effects"][0]["statics"][0]["op"] == "cost_reduction_per_destroyed"
+    assert by_id["Miles"]["effects"][0]["statics"][0]["op"] == "cost_set_if_moved_last_turn"
+    assert by_id["Stature"]["effects"][0]["statics"][0]["op"] == "cost_set_if_opponent_discarded"
+    assert by_id["Sasquatch"]["effects"][0]["statics"][0]["op"] == "cost_reduction_per_played_last_turn"
+    assert by_id["SheHulk"]["effects"][0]["statics"][0]["op"] == "cost_reduction_per_unspent_energy"

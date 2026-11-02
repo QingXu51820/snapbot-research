@@ -1403,6 +1403,27 @@ def _infer_effects(
     ):
         return {"statics": [{"op": "protect_cost_1_6"}]}
 
+    if re.fullmatch(r"Costs 1 less for each card destroyed this game\.", text):
+        return {"statics": [{"op": "cost_reduction_per_destroyed", "amount": 1}]}
+
+    if re.fullmatch(r"If a card moved last turn, this costs 1\.", text):
+        return {"statics": [{"op": "cost_set_if_moved_last_turn", "amount": 1}]}
+
+    if re.fullmatch(
+        r"Costs 1 if your opponent discarded a card this game\.", text
+    ):
+        return {"statics": [{"op": "cost_set_if_opponent_discarded", "amount": 1}]}
+
+    if re.fullmatch(r"Costs 1 less for each card you played last turn\.", text):
+        return {
+            "statics": [{"op": "cost_reduction_per_played_last_turn", "amount": 1}]
+        }
+
+    if re.fullmatch(r"Costs 1 less for each unspent Energy last turn\.", text):
+        return {
+            "statics": [{"op": "cost_reduction_per_unspent_energy", "amount": 1}]
+        }
+
     return None
 
 

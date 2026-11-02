@@ -17,8 +17,8 @@
 - Added dynamic pending-choice actions and deterministic event queue primitives.
 - Added fixed-deck selection, `runs/fixed-deck.json`, and Meta 80/20 splitting.
 - Added dynamic candidate padding, CUDA auto-selection and fixed-deck PPO inputs.
-- Live audit: 831 Ranked entities, 200 exact implementations, 631 unresolved.
-- Structured parser covers 831/831 object texts; executable coverage remains 200.
+- Live audit: 831 Ranked entities, 205 exact implementations, 626 unresolved.
+- Structured parser covers 831/831 object texts; executable coverage remains 205.
 - Effect inference now hard-fails unless the source description language is English.
 - Fixed deck now has 12/12 executable cards; 50 random-action smoke matches completed.
 
@@ -27,9 +27,9 @@
 |------|-------|----------|--------|--------|
 | GPU matrix operation | 2048x2048 on RTX 5060 | finite CUDA result | finite in 0.18s | pass |
 | Existing suite | `pytest -q` | no regression | 83 passed | pass |
-| Expanded suite | `pytest -q` | no regression | 170 passed | pass |
+| Expanded suite | `pytest -q` | no regression | 172 passed | pass |
 | SnapComplete live sync | released Ranked objects | complete snapshot | 831 entities | pass |
-| Ranked audit gate | exact compile/test coverage | block incomplete pool | 631 unresolved, exit 1 | expected |
+| Ranked audit gate | exact compile/test coverage | block incomplete pool | 626 unresolved, exit 1 | expected |
 | Fixed-deck simulation | 50 random-action matches | all matches terminate | 50/50 completed | pass |
 
 ---

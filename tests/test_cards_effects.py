@@ -698,3 +698,46 @@ def test_wong_repeats_friendly_on_reveal_and_caiera_protects_costs():
         protector_state.players[0].lanes[0].append(eid)
 
     assert not protector_state.destroy(one_cost)
+
+
+def test_dynamic_cost_rules_use_match_history():
+    registry = Registry.from_json(
+        [
+            {
+                "card_def_id": "Death",
+                "name": "Death",
+                "cost": 8,
+                "power": 12,
+                "series": "test",
+                "statics": [{"op": "cost_reduction_per_destroyed", "amount": 1}],
+            },
+            {
+                "card_def_id": "Miles",
+                "name": "Miles",
+                "cost": 4,
+                "power": 5,
+                "series": "test",
+                "statics": [{"op": "cost_set_if_moved_last_turn", "amount": 1}],
+            },
+            {
+                "card_def_id": "Hulk",
+                "name": "Hulk",
+                "cost": 6,
+                "power": 12,
+                "series": "test",
+            },
+        ],
+        [{"def_id": "Ruins", "name": "Ruins", "effects": []}],
+    )
+    state = MatchState(registry=registry)
+    death = state.new_card("Death", 0, "hand")
+    miles = state.new_card("Miles", 0, "hand")
+    state.players[0].hand.extend([death, miles])
+    hulk = state.new_card("Hulk", 0, "board", location=0)
+    state.cards[hulk].revealed = True
+    state.players[0].lanes[0].append(hulk)
+    state.destroy(hulk)
+    state.players[0].moved_last_turn = True
+
+    assert state.cost_of(death) == 7
+    assert state.cost_of(miles) == 1

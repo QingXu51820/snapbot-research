@@ -68,6 +68,10 @@ class PlayerState:
     done: bool = False
     priority: bool = False
     move_count: int = 0
+    discard_count: int = 0
+    moved_last_turn: bool = False
+    played_last_turn: int = 0
+    unspent_energy_last_turn: int = 0
     cards_played_this_turn: int = 0
     plays_by_location: list[list[int]] = field(default_factory=lambda: [[] for _ in range(BOARD_LOCATIONS)])
     plays_in_order: list[int] = field(default_factory=list)
@@ -713,6 +717,7 @@ class MatchState:
         card.zone = "discard"
         card.location = None
         self.players[card.owner].discard.append(eid)
+        self.players[card.owner].discard_count += 1
         self.log.append({"event": "discard", "eid": eid, "cause": cause, "turn": self.turn})
         self.fire_trigger("on_discarded", card=eid)
         return True
@@ -760,6 +765,24 @@ class MatchState:
     def cost_of(self, eid: int) -> int:
         card = self.cards[eid]
         cost = self._spec_of(eid).cost + card.cost_delta
+        spec = self._spec_of(eid)
+        for static in spec.statics:
+            op = static.get("op")
+            amount = int(static.get("amount", 0))
+            if op == "cost_reduction_per_destroyed":
+                destroyed = sum(len(player.destroyed) for player in self.players)
+                cost -= amount * destroyed
+            elif op == "cost_set_if_moved_last_turn" and self.players[card.owner].moved_last_turn:
+                cost = min(cost, amount)
+            elif (
+                op == "cost_set_if_opponent_discarded"
+                and self.players[1 - card.owner].discard_count > 0
+            ):
+                cost = min(cost, amount)
+            elif op == "cost_reduction_per_played_last_turn":
+                cost -= amount * self.players[card.owner].played_last_turn
+            elif op == "cost_reduction_per_unspent_energy":
+                cost -= amount * self.players[card.owner].unspent_energy_last_turn
         if any(
             self.cards[other].owner == card.owner
             and self.is_ability_active(other)
@@ -769,7 +792,7 @@ class MatchState:
             )
             for other in self.all_board_cards()
         ):
-            cost = min(cost, self._spec_of(eid).cost)
+            cost = min(cost, spec.cost)
         if any(
             self.cards[other].owner != card.owner
             and self.is_ability_active(other)
@@ -779,7 +802,7 @@ class MatchState:
             )
             for other in self.all_board_cards()
         ):
-            cost = max(cost, self._spec_of(eid).cost)
+            cost = max(cost, spec.cost)
         if card.zone == "board":
             cost += self.location_effect_amount(card.location, "location_cost_delta")
         return max(0, cost)
