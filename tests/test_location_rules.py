@@ -148,3 +148,39 @@ def test_location_play_trigger_can_copy_and_return_card():
     assert len([eid for eid in state.players[0].hand if state.cards[eid].def_id == "Hulk"]) == 2
     assert state.play_card(0, returned, 1)
     assert state.cards[returned].zone == "hand"
+
+
+def test_location_play_trigger_can_double_and_move_played_card():
+    registry = Registry.from_json(
+        [{"card_def_id": "Hulk", "name": "Hulk", "cost": 2, "power": 3, "series": "test"}],
+        [
+            {
+                "def_id": "DoubleMove",
+                "name": "Double Move",
+                "effects": [
+                    {
+                        "op": "location_when_card_played_here",
+                        "effects": [
+                            {"op": "multiply_power", "target": "self", "factor": 2},
+                            {"op": "move_source_random"},
+                        ],
+                    }
+                ],
+            }
+        ],
+    )
+    state = MatchState(registry=registry)
+    state.locations = [
+        LocationInPlay("DoubleMove", revealed=True),
+        LocationInPlay("DoubleMove", revealed=True),
+        LocationInPlay("DoubleMove", revealed=True),
+    ]
+    state.turn = 3
+    state.players[0].energy = 10
+    card = state.new_card("Hulk", 0, "hand")
+    state.players[0].hand.append(card)
+
+    assert state.play_card(0, card, 0)
+    assert state.cards[card].location in (1, 2)
+    state.cards[card].revealed = True
+    assert state.card_power(card) == 6

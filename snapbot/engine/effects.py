@@ -362,8 +362,28 @@ def _op_multiply_power(
 ) -> None:
     factor = int(params.get("factor", 2))
     for eid in _select(state, ctx, str(params.get("target", "self")), params):
-        current = state.card_power(eid)
+        card = state.cards[eid]
+        current = (
+            state.card_power(eid)
+            if card.zone == "board" and card.revealed
+            else state.registry.card(card.def_id).power + card.power_delta
+        )
         state.cards[eid].power_delta += current * (factor - 1)
+    state.invalidate_power()
+
+
+def _op_set_power(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    target_power = int(params.get("amount", 0))
+    for eid in _select(state, ctx, str(params.get("target", "self")), params):
+        card = state.cards[eid]
+        current = (
+            state.card_power(eid)
+            if card.zone == "board" and card.revealed
+            else state.registry.card(card.def_id).power + card.power_delta
+        )
+        state.cards[eid].power_delta += target_power - current
     state.invalidate_power()
 
 
@@ -585,11 +605,12 @@ def _op_gain_energy(
 def _op_gain_energy_next_turn(
     state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
 ) -> None:
-    owner = _owner(state, ctx)
-    player = state.players[owner]
-    player.flags["energy_next_turn"] = (
-        int(player.flags.get("energy_next_turn", 0)) + int(params.get("amount", 1))
-    )
+    players = (0, 1) if params.get("both_players") else (_owner(state, ctx),)
+    for owner in players:
+        player = state.players[owner]
+        player.flags["energy_next_turn"] = (
+            int(player.flags.get("energy_next_turn", 0)) + int(params.get("amount", 1))
+        )
 
 
 def _op_switch_sides(
@@ -828,6 +849,44 @@ def _op_copy_source_here(
     state.invalidate_power()
 
 
+def _op_move_source_random(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    _op_move_self_random(state, ctx, params)
+
+
+def _op_copy_source_to_opponent_hand(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    source = state.cards[ctx.source_eid]
+    opponent = 1 - source.owner
+    copied = state.new_card(source.def_id, opponent, "hand", created=True)
+    state.players[opponent].hand.append(copied)
+
+
+def _op_copy_source_other_location(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    source = state.cards[ctx.source_eid]
+    if source.location is None:
+        return
+    candidates = [
+        location
+        for location in range(BOARD_LOCATIONS)
+        if location != source.location and not state.lane_capacity_reached(source.owner, location)
+    ]
+    if not candidates:
+        return
+    location = state.rng.choice(candidates)
+    copied = state.new_card(
+        source.def_id, source.owner, "board", location=location, created=True
+    )
+    created = state.cards[copied]
+    created.revealed = True
+    created.turn_resolved = state.turn
+    state.players[source.owner].lanes[location].append(copied)
+
+
 def _op_fill_here_with_copies(
     state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
 ) -> None:
@@ -1009,6 +1068,7 @@ def _op_draw_on_turn(state: MatchState, ctx: EffectContext, params: Mapping[str,
 EFFECTS: dict[str, Callable[[MatchState, EffectContext, Mapping[str, Any]], None]] = {
     "modify_power": _op_modify_power,
     "multiply_power": _op_multiply_power,
+    "set_power": _op_set_power,
     "destroy": _op_destroy,
     "destroy_other_here": _op_destroy_other_here,
     "discard": _op_discard,
@@ -1053,6 +1113,9 @@ EFFECTS: dict[str, Callable[[MatchState, EffectContext, Mapping[str, Any]], None
     "copy_lowest_cost_other_here": _op_copy_lowest_cost_other_here,
     "copy_source_to_hand": _op_copy_source_to_hand,
     "copy_source_here": _op_copy_source_here,
+    "move_source_random": _op_move_source_random,
+    "copy_source_to_opponent_hand": _op_copy_source_to_opponent_hand,
+    "copy_source_other_location": _op_copy_source_other_location,
     "fill_here_with_copies": _op_fill_here_with_copies,
     "modify_hand_cost": _op_modify_hand_cost,
     "modify_cost": _op_modify_cost,

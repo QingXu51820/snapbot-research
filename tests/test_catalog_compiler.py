@@ -310,3 +310,24 @@ def test_compiles_location_play_triggers_to_reusable_effects():
     assert by_id["CounterEarth"]["effects"][0]["effects"][0]["effects"][0]["op"] == "copy_source_here"
     assert by_id["LukesBar"]["effects"][0]["effects"][0]["effects"][0]["op"] == "return_to_hand"
     assert by_id["BarSinister"]["effects"][0]["effects"][0]["effects"][0]["op"] == "fill_here_with_copies"
+
+
+def test_compiles_more_location_play_trigger_operations():
+    manifest = _manifest(
+        _entity("SpiderIsland", "After you play a card here, move it.", kind="location"),
+        _entity("QuantumRealm", "After you play a card here, set its base Power to 2.", kind="location"),
+        _entity("ShurisLab", "After you play a card here, double its Power.", kind="location"),
+        _entity("Machineworld", "After you play a card here, add a copy to the opponent's hand.", kind="location"),
+        _entity("SinisterLondon", "After you play a card here, add a copy to another location.", kind="location"),
+        _entity("Feast", "After you play a card here, ALL players get +1 Energy next turn.", kind="location"),
+    )
+    by_id = {entity["def_id"]: entity for entity in manifest["entities"]}
+
+    effects = lambda key: by_id[key]["effects"][0]["effects"][0]["effects"][0]
+    assert effects("SpiderIsland")["op"] == "move_source_random"
+    assert effects("QuantumRealm")["op"] == "set_power"
+    assert effects("ShurisLab")["op"] == "multiply_power"
+    assert effects("Machineworld")["op"] == "copy_source_to_opponent_hand"
+    assert effects("SinisterLondon")["op"] == "copy_source_other_location"
+    assert effects("Feast")["op"] == "gain_energy_next_turn"
+    assert effects("Feast")["both_players"] is True

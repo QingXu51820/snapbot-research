@@ -1007,6 +1007,83 @@ def _infer_effects(
             ]
         }
 
+    if re.fullmatch(r"After you play a card here, move it\.", text):
+        return {
+            "effects": [
+                {
+                    "op": "location_when_card_played_here",
+                    "effects": [{"op": "move_source_random"}],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"After you play a card here, set its base Power to (\d+)\.", text
+    ):
+        return {
+            "effects": [
+                {
+                    "op": "location_when_card_played_here",
+                    "effects": [
+                        {"op": "set_power", "target": "self", "amount": int(match.group(1))}
+                    ],
+                }
+            ]
+        }
+
+    if re.fullmatch(r"After you play a card here, double its Power\.", text):
+        return {
+            "effects": [
+                {
+                    "op": "location_when_card_played_here",
+                    "effects": [{"op": "multiply_power", "target": "self", "factor": 2}],
+                }
+            ]
+        }
+
+    if re.fullmatch(
+        r"After you play a card here, add a copy to the opponent's hand\.", text
+    ):
+        return {
+            "effects": [
+                {
+                    "op": "location_when_card_played_here",
+                    "effects": [{"op": "copy_source_to_opponent_hand"}],
+                }
+            ]
+        }
+
+    if re.fullmatch(
+        r"After you play a card here, add a copy to another location\.", text
+    ):
+        return {
+            "effects": [
+                {
+                    "op": "location_when_card_played_here",
+                    "effects": [{"op": "copy_source_other_location"}],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"After you play a card here, ALL players get \+(\d+) Energy next turn\.",
+        text,
+    ):
+        return {
+            "effects": [
+                {
+                    "op": "location_when_card_played_here",
+                    "effects": [
+                        {
+                            "op": "gain_energy_next_turn",
+                            "amount": int(match.group(1)),
+                            "both_players": True,
+                        }
+                    ],
+                }
+            ]
+        }
+
     if match := re.fullmatch(r"It costs (\d+) (more|less) to play a card here\.", text):
         amount = int(match.group(1)) * (1 if match.group(2) == "more" else -1)
         return {"effects": [{"op": "location_cost_delta", "amount": amount}]}
