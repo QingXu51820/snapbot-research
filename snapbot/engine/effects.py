@@ -351,6 +351,16 @@ def _op_add_to_hand(state: MatchState, ctx: EffectContext, params: Mapping[str, 
             raise KeyError(f"unknown add_to_hand source: {source}")
 
 
+def _op_draw(state: MatchState, ctx: EffectContext, params: Mapping[str, Any]) -> None:
+    owner = _owner(state, ctx)
+    count = int(params.get("count", 1))
+    if params.get("both_players"):
+        state.draw(0, count)
+        state.draw(1, count)
+    else:
+        state.draw(owner, count)
+
+
 def _op_copy_hand(state: MatchState, ctx: EffectContext, params: Mapping[str, Any]) -> None:
     owner = _owner(state, ctx)
     originals = list(state.players[owner].hand)
@@ -493,6 +503,7 @@ EFFECTS: dict[str, Callable[[MatchState, EffectContext, Mapping[str, Any]], None
     "discard": _op_discard,
     "move": _op_move,
     "add_to_hand": _op_add_to_hand,
+    "draw": _op_draw,
     "copy_hand": _op_copy_hand,
     "add_to_other_locations": _op_add_to_other_locations,
     "replace_location": _op_replace_location,

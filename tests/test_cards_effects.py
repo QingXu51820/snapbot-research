@@ -1,4 +1,4 @@
-from snapbot.cards import default_registry
+from snapbot.cards import Registry, default_registry
 from snapbot.engine.effects import run_effects
 from snapbot.engine.state import LocationInPlay, MatchState
 
@@ -225,3 +225,73 @@ def test_scarlet_witch_replaces_location():
     before = state.locations[1].def_id
     run_effects(state, witch, "on_reveal", location=1, player=0)
     assert state.locations[1].def_id != before
+
+
+def test_compiled_draw_effect_draws_for_source_owner():
+    registry = Registry.from_json(
+        [
+            {
+                "card_def_id": "Drawer",
+                "name": "Drawer",
+                "cost": 1,
+                "power": 1,
+                "series": "test",
+                "triggers": [
+                    {"event": "on_reveal", "effects": [{"op": "draw", "count": 1}]}
+                ],
+            },
+            {
+                "card_def_id": "Hulk",
+                "name": "Hulk",
+                "cost": 6,
+                "power": 12,
+                "series": "test",
+            },
+        ],
+        [{"def_id": "Ruins", "name": "Ruins", "effects": []}],
+    )
+    state = MatchState(registry=registry)
+    state.locations = [LocationInPlay("Ruins", revealed=True) for _ in range(3)]
+    deck_card = state.new_card("Hulk", 0, "deck")
+    state.players[0].deck.append(deck_card)
+    drawer = state.new_card("Drawer", 0, "board", location=0)
+    state.cards[drawer].revealed = True
+    state.players[0].lanes[0].append(drawer)
+
+    run_effects(state, drawer, "on_reveal", location=0, player=0)
+
+    assert state.cards[deck_card].zone == "hand"
+
+
+def test_compiled_local_aura_and_self_protection_execute():
+    registry = Registry.from_json(
+        [
+            {
+                "card_def_id": "Aura",
+                "name": "Aura",
+                "cost": 1,
+                "power": 1,
+                "series": "test",
+                "statics": [{"op": "aura_other_cards_here", "amount": 2}],
+            },
+            {
+                "card_def_id": "Protected",
+                "name": "Protected",
+                "cost": 1,
+                "power": 2,
+                "series": "test",
+                "statics": [{"op": "self_cannot_be_destroyed"}],
+            },
+        ],
+        [{"def_id": "Ruins", "name": "Ruins", "effects": []}],
+    )
+    state = MatchState(registry=registry)
+    state.locations = [LocationInPlay("Ruins", revealed=True) for _ in range(3)]
+    aura = state.new_card("Aura", 0, "board", location=0)
+    neighbor = state.new_card("Protected", 0, "board", location=0)
+    for eid in (aura, neighbor):
+        state.cards[eid].revealed = True
+        state.players[0].lanes[0].append(eid)
+
+    assert state.card_power(neighbor) == 4
+    assert not state.destroy(neighbor)

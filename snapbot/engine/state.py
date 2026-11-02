@@ -350,6 +350,12 @@ class MatchState:
                 if op == "aura_other_cards" and source.owner == card.owner:
                     power += int(static.get("amount", 0)) * multiplier
                 elif (
+                    op == "aura_other_cards_here"
+                    and source.owner == card.owner
+                    and source.location == card.location
+                ):
+                    power += int(static.get("amount", 0)) * multiplier
+                elif (
                     op == "aura_ongoing_cards_here"
                     and source.owner == card.owner
                     and source.location == card.location
@@ -480,6 +486,11 @@ class MatchState:
         if card.zone != "board":
             return False
         if self.is_immovable(eid):
+            return False
+        if any(
+            static.get("op") == "self_cannot_be_destroyed"
+            for static in self._spec_of(eid).statics
+        ):
             return False
         if self.location_effect(card.location, "location_protect_destroy"):
             return False

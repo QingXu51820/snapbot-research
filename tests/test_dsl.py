@@ -18,6 +18,7 @@ KNOWN_STATICS = {
     "per_hand_card",
     "per_enemy_card_here",
     "aura_other_cards",
+    "aura_other_cards_here",
     "aura_ongoing_cards_here",
     "aura_location_right",
     "double_location_power",
@@ -26,6 +27,7 @@ KNOWN_STATICS = {
     "immovable",
     "block_on_reveal_here",
     "lock_location_here",
+    "self_cannot_be_destroyed",
 }
 
 KNOWN_CONDITIONS = {
