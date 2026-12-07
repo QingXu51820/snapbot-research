@@ -74,6 +74,24 @@ A short smoke run proves that training executes; it does not establish policy
 quality. Compare checkpoints with deterministic evaluation over a substantially
 larger match count before promotion.
 
+## Prebuilt models
+
+Published model packages are available from the
+[`models-v1.0.0` release](https://github.com/QingXu51820/snapbot-research/releases/tag/models-v1.0.0).
+The generalist package pairs with the first `SnapComplete ranked-infinite week`
+launcher entry. It is a usable candidate, not a promoted champion. The Strong
+Guy package is a promoted fixed-deck model and is fully executable with the
+starter registry.
+
+Install both packages locally:
+
+```powershell
+.\models\download-models.ps1 -Model all
+```
+
+See [MODELS.md](MODELS.md) for evaluation results, checksums, and package
+contents.
+
 ## Use a larger catalogue
 
 The starter registry is intentionally small. Larger experiments require a
