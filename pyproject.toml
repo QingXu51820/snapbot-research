@@ -1,0 +1,57 @@
+[project]
+name = "snapbot"
+version = "0.1.0"
+description = "Marvel Snap research stack: passive match recorder, rules engine, IL + self-play RL, live client agent."
+readme = "README.md"
+license = {file = "LICENSE"}
+requires-python = ">=3.11"
+authors = [
+    {name = "QingXu51820"},
+]
+keywords = ["marvel-snap", "reinforcement-learning", "imitation-learning", "ppo", "game-ai"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Games/Entertainment :: Simulation",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "numpy>=1.26",
+    "mcp>=1.30,<2",
+    "openai-agents==0.24.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/QingXu51820/snapbot-research"
+Issues = "https://github.com/QingXu51820/snapbot-research/issues"
+"Live client" = "https://github.com/QingXu51820/snapbot-live"
+
+[project.optional-dependencies]
+ml = ["torch>=2.6"]
+dev = ["pytest>=8.0"]
+live = [
+    "pywin32>=306; sys_platform == 'win32'",
+    "pywin32-ctypes>=0.2.3; sys_platform == 'win32'",
+]
+
+[project.scripts]
+snapbot = "snapbot.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.setuptools.packages.find]
+include = ["snapbot*"]
+
+[tool.setuptools.package-data]
+snapbot = [
+    "cards/data/*.json",
+    "knowledge/data/strategy_overrides.json",
+    "live/data/*.json",
+]

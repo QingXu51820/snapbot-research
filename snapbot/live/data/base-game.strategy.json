@@ -1,0 +1,118 @@
+{
+  "strategy_layer": "base-game",
+  "retreat_rules": {
+      "min_turn": 6,
+    "require_opponent_snap": true,
+    "losing_lanes": 2,
+      "deficit": 28
+  },
+  "snap_rules": {
+    "min_turn": 4,
+    "min_winning_lanes": 2,
+    "min_total_advantage": 0,
+    "force_min_turn": 5,
+    "force_min_winning_lanes": 2,
+    "force_min_total_advantage": 10
+  },
+  "play_selection": {
+    "maximize_energy": true,
+    "tie_break": "total_power",
+    "final_turn_priority_source": 6
+  },
+  "lane_occupancy_rules": {
+    "avoid_filling_before_turn": 6,
+    "avoid_filling_until_final_turn": true,
+    "lane_capacity": 4
+  },
+  "placement_rules": {
+    "auto_spread": false,
+    "max_stack_advantage": 1,
+    "prefer_losing": true
+  },
+  "allocation_rules": {
+    "mode": "win_two_lanes",
+    "minimum_score_gain": 0.01
+  },
+  "game_rules": {
+    "avoid_disabled_card_text": true
+  },
+  "location_rules": {
+    "enabled": true,
+    "lane_capacity": 4,
+    "minimum_score_gain": 1,
+    "weights": {
+      "blocked": 100000,
+      "ability_disabled": 50000,
+      "destroy_hazard": 100,
+      "move_hazard": 25,
+      "discard_hazard": 25,
+      "random_hazard": 35,
+      "fill_payoff": 80,
+      "fill_now": 120,
+      "fill_progress": 10,
+      "keep_empty": 80,
+      "single_card": 50,
+      "power_aura": 8,
+      "end_turn_power": 12,
+      "ongoing_payoff": 35,
+      "reveal_payoff": 35,
+      "card_advantage": 18,
+      "positive_play": 18,
+      "high_card_payoff": 16,
+      "no_ability_payoff": 20,
+      "scalable_power": 8,
+      "cost_payoff": 15,
+      "least_power_wins": 20,
+      "more_cards": 30,
+      "power_ignored": 20,
+      "win_spread": 20,
+      "shared_power": 25,
+      "forced": 100,
+      "first_play": 50
+    },
+    "overrides": {
+      "Raft": {"tags": ["fill_payoff"]},
+      "WhiteHotRoom": {"tags": ["fill_payoff"]},
+      "ReedsLab": {
+        "remove_tags": ["fill_payoff"],
+        "tags": ["neutral_reward"]
+      },
+      "Clubhouse": {
+        "remove_tags": ["fill_payoff"],
+        "tags": ["neutral_reward"]
+      },
+      "SanctumInfinitum": {
+        "remove_tags": ["fill_payoff"],
+        "tags": ["neutral_reward"]
+      },
+      "SacredTimeline": {
+        "remove_tags": ["fill_payoff"],
+        "tags": ["neutral_reward"]
+      },
+      "OurLadyOfSaints": {"tags": ["fill_payoff"]},
+      "Superflow": {"tags": ["keep_empty"]},
+      "Atlantis": {"tags": ["single_card"]},
+      "MuirIsland": {"tags": ["positive_end_turn"]},
+      "Jotunheim": {"tags": ["negative_end_turn"]},
+      "OnslaughtsCitadel": {"tags": ["ongoing_payoff"]},
+      "KamarTaj": {"tags": ["reveal_payoff"]},
+      "BarWithNoName": {"tags": ["least_power_wins"]},
+      "Mojoworld": {"tags": ["more_cards_wins"]},
+      "TheNexus": {"tags": ["shared_power"]},
+      "Vormir": {
+        "remove_tags": ["destroy_hazard"],
+        "tags": ["neutral_reward"]
+      },
+      "HotelInferno": {
+        "remove_tags": ["destroy_hazard"],
+        "tags": ["positive_play"]
+      },
+      "OrchisForge": {"remove_tags": ["card_advantage"]},
+      "BaxterBuilding": {"tags": ["win_spread"]},
+      "CrownCity": {"tags": ["win_spread"]},
+      "Cancun": {"tags": ["power_ignored"]},
+      "DeepSpace": {"tags": ["ability_disabled"]},
+      "IsleOfSilence": {"tags": ["ability_disabled"]}
+    }
+  }
+}

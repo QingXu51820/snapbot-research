@@ -1,0 +1,22 @@
+{
+  "name": "Strong Guy",
+  "card_def_ids": [
+    "Sunspot",
+    "AntMan",
+    "AmericaChavez",
+    "Iceman",
+    "SquirrelGirl",
+    "Blade",
+    "Angela",
+    "Bishop",
+    "StrongGuy",
+    "SwordMaster",
+    "KaZar",
+    "BlueMarvel"
+  ],
+  "deck_code": "U3RybmdHOSxTd3JkTXN0ckIsS1pyNSxCbE1ydmxBLEFudE1uNixBbXJjQ2h2ekQsU3FycmxHcmxDLEJsZDUsQW5nbDYsQnNocDYsU25zcHQ3LEljbW42",
+  "source": "user-provided-deck-code",
+  "mode": "ranked",
+  "period": "current",
+  "model_id": "strong-guy"
+}

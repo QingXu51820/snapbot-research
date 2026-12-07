@@ -1,0 +1,322 @@
+{
+  "deck_id": "strong-guy",
+  "description_language": "en",
+  "ordering_pairs": [
+    {
+      "before": "SwordMaster",
+      "after": "Blade",
+      "reason": "Sword Master removes a random odd-cost card before Blade discards the rightmost card, improving control over the final hand size."
+    },
+    {
+      "before": "Bishop",
+      "after": "Blade",
+      "reason": "Bishop should be on board before the final discard burst so later plays increase its Power."
+    },
+    {
+      "before": "Bishop",
+      "after": "SwordMaster",
+      "reason": "Bishop should begin accumulating before the late Sword Master turn."
+    },
+    {
+      "before": "SquirrelGirl",
+      "after": "KaZar",
+      "reason": "Ka-Zar should resolve after Squirrel Girl and her tokens are already in play."
+    },
+    {
+      "before": "AntMan",
+      "after": "KaZar",
+      "reason": "Ant Man is a one-Cost body that receives Ka-Zar's aura."
+    }
+  ],
+  "priority_on_turns": {
+    "1": [
+      "Sunspot",
+      "AmericaChavez",
+      "SquirrelGirl",
+      "AntMan",
+      "Iceman"
+    ],
+    "2": [
+      "Angela",
+      "Sunspot",
+      "AmericaChavez",
+      "AntMan",
+      "Iceman"
+    ],
+    "3": [
+      "Bishop",
+      "StrongGuy",
+      "Angela",
+      "Sunspot"
+    ],
+    "4": [
+      "StrongGuy",
+      "Bishop",
+      "KaZar",
+      "Angela"
+    ],
+    "5": [
+      "BlueMarvel",
+      "StrongGuy",
+      "KaZar",
+      "Bishop"
+    ],
+    "6": [
+      "SwordMaster",
+      "Blade",
+      "SquirrelGirl",
+      "BlueMarvel",
+      "KaZar",
+      "StrongGuy",
+      "Bishop",
+      "Angela",
+      "AntMan",
+      "AmericaChavez",
+      "Iceman",
+      "Sunspot"
+    ],
+    "7": [
+      "SwordMaster",
+      "Blade",
+      "SquirrelGirl",
+      "BlueMarvel",
+      "KaZar",
+      "StrongGuy"
+    ]
+  },
+  "discard_rules": {
+    "Blade": {
+      "only_on_final_turn": true,
+      "position": "rightmost",
+      "preferred_targets": [
+        "Blade",
+        "SwordMaster",
+        "AmericaChavez",
+        "Iceman",
+        "SquirrelGirl",
+        "AntMan",
+        "Sunspot"
+      ],
+      "trigger_cards_in_play": [
+        "StrongGuy"
+      ],
+      "allow_for_body": true
+    },
+    "SwordMaster": {
+      "only_on_final_turn": true,
+      "position": "rightmost",
+      "preferred_targets": [],
+      "trigger_cards_in_play": [
+        "StrongGuy"
+      ],
+      "allow_for_body": true
+    }
+  },
+  "placement_rules": {
+    "max_stack_advantage": 1,
+    "prefer_losing": true,
+    "preserve_card_choice": true,
+    "card_location_preferences": {}
+  },
+  "allocation_rules": {
+    "mode": "win_two_lanes",
+    "minimum_score_gain": 0.01,
+    "margin_scale": 3.0,
+    "overkill_coefficient": 2.0
+  },
+  "play_selection": {
+    "final_turn_growth_cards": [
+      "Angela"
+    ],
+    "priority_turns_before_bundle": [
+      6
+    ],
+    "priority_before_bundle": [
+      {
+        "card": "Bishop",
+        "through_turn": 5
+      }
+    ]
+  },
+  "card_combo_rules": {
+    "Sunspot": {
+      "role": "unspent-energy converter",
+      "combos": [
+        {
+          "with": [
+            "Angela",
+            "Bishop"
+          ],
+          "plan": "Play early when the hand cannot spend all Energy cleanly; each unspent Energy becomes permanent Power.",
+          "model_decision": "Value Sunspot highly when the current playable cards would leave Energy unused."
+        }
+      ]
+    },
+    "AntMan": {
+      "role": "full-lane payoff",
+      "combos": [
+        {
+          "with": [
+            "SquirrelGirl",
+            "Angela",
+            "Bishop",
+            "KaZar",
+            "BlueMarvel"
+          ],
+          "plan": "Develop one four-card lane and keep Ant Man there until it is full.",
+          "model_decision": "Prefer a lane with reachable future capacity and count tokens or cheap bodies that can complete it."
+        }
+      ]
+    },
+    "AmericaChavez": {
+      "role": "next-draw Power setup",
+      "combos": [
+        {
+          "with": [
+            "KamarTaj",
+            "OnslaughtsCitadel"
+          ],
+          "plan": "Use the +3 deck-top buff when the next card can exploit a reveal or Ongoing payoff.",
+          "model_decision": "Avoid ability-disabled locations, Knowhere and enemy Cosmo lanes unless the immediate body is worth playing."
+        }
+      ]
+    },
+    "Iceman": {
+      "role": "opponent-curve disruption",
+      "combos": [
+        {
+          "with": [
+            "KamarTaj"
+          ],
+          "plan": "Reveal on a productive reveal location to raise two opponent costs.",
+          "model_decision": "Avoid reveal-disabled locations and count the immediate Power when no reveal payoff exists."
+        }
+      ]
+    },
+    "SquirrelGirl": {
+      "role": "wide-body and placement bypass",
+      "combos": [
+        {
+          "with": [
+            "KaZar",
+            "BlueMarvel",
+            "AntMan"
+          ],
+          "plan": "Develop both other lanes and later help fill an Ant Man lane.",
+          "model_decision": "On the last turn, prioritize restricted, destroy-on-play or otherwise hostile locations when generated tokens can bypass the placement risk."
+        }
+      ]
+    },
+    "Blade": {
+      "role": "late hand-emptying burst",
+      "combos": [
+        {
+          "with": [
+            "StrongGuy"
+          ],
+          "plan": "Play after Strong Guy is online and preferably on the final turn; discard the rightmost low-value card.",
+          "model_decision": "Do not spend Blade before the final turn unless doing so empties the hand and activates Strong Guy."
+        }
+      ]
+    },
+    "Angela": {
+      "role": "follow-up density payoff",
+      "combos": [
+        {
+          "with": [
+            "AntMan",
+            "SquirrelGirl",
+            "Bishop"
+          ],
+          "plan": "Play Angela early in a lane that can receive more actual card plays.",
+          "model_decision": "Count future hand cards, not generated Squirrels, when estimating Angela's growth."
+        }
+      ]
+    },
+    "Bishop": {
+      "role": "play-count scaling",
+      "combos": [
+        {
+          "with": [
+            "Angela",
+            "Sunspot",
+            "SwordMaster",
+            "Blade"
+          ],
+          "plan": "Play Bishop by turn three and then maximize the number of later cards played.",
+          "model_decision": "Treat every later play as an extra Bishop Power and prefer multi-card turns."
+        }
+      ]
+    },
+    "StrongGuy": {
+      "role": "hand-size finisher",
+      "combos": [
+        {
+          "with": [
+            "Blade",
+            "SwordMaster",
+            "SquirrelGirl"
+          ],
+          "plan": "Develop Strong Guy before the final discard sequence, then finish with at most one card in hand.",
+          "model_decision": "Project the post-play hand size of every candidate and value actions that cross from three cards to one or fewer."
+        }
+      ]
+    },
+    "SwordMaster": {
+      "role": "late odd-cost discard",
+      "combos": [
+        {
+          "with": [
+            "StrongGuy",
+            "Blade"
+          ],
+          "plan": "Use on the final turn to remove an odd-cost card before Blade handles the rightmost card.",
+          "model_decision": "Avoid early Sword Master plays that discard a useful one-Cost setup card."
+        }
+      ]
+    },
+    "KaZar": {
+      "role": "one-Cost aura",
+      "combos": [
+        {
+          "with": [
+            "Sunspot",
+            "AntMan",
+            "AmericaChavez",
+            "Iceman",
+            "SquirrelGirl",
+            "Blade"
+          ],
+          "plan": "Apply the aura after multiple one-Cost bodies are in play.",
+          "model_decision": "Count live and generated one-Cost allies; avoid Ongoing-disabled locations."
+        }
+      ]
+    },
+    "BlueMarvel": {
+      "role": "global wide-board aura",
+      "combos": [
+        {
+          "with": [
+            "SquirrelGirl",
+            "KaZar",
+            "Angela",
+            "Bishop"
+          ],
+          "plan": "Play after the board is wide enough for the global aura to affect multiple lanes.",
+          "model_decision": "Avoid Ongoing-disabled locations and value Blue Marvel when two lanes need extra Power."
+        }
+      ]
+    }
+  },
+  "combo_notes": [
+    "The deck wins by developing cheap bodies and converting the last-turn discard sequence into Strong Guy's +6.",
+    "Sunspot is strongest when the current hand would leave Energy unused.",
+    "Bishop should be played early because every later card increases its Power.",
+    "Angela wants future real card plays in her lane; generated Squirrels do not trigger her.",
+    "Blade and Sword Master are primarily final-turn tools and should not discard setup cards early.",
+    "Ant Man wants a lane that can become full; Squirrel Girl, Angela and other cheap bodies can help.",
+    "Ka-Zar and Blue Marvel are Ongoing auras and should avoid locations that disable card text.",
+    "On the final turn, Squirrel Girl can bypass a hostile location with tokens placed in the other lanes.",
+    "Use reveal-payoff locations for America Chavez and Iceman, but avoid Knowhere, Cosmo and reveal-disabled lanes."
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "Zabu Front-Row Chosen",
+  "card_def_ids": [
+    "Zabu",
+    "CaptainBritain",
+    "DraxAvatarOfLife",
+    "Warlock",
+    "ArthurPendragon",
+    "EnSabahNur",
+    "Doom2099",
+    "Jocasta",
+    "IronLad",
+    "CosmicGhostRider",
+    "DrDoom",
+    "AntiPolarMagneto"
+  ],
+  "deck_code": "QW50UGxyTWdudDEwLEFydGhyUG5kcmduRixDcHRuQnJ0bkUsQ3NtY0doc3RSZHIxMCxEbTIwOTk4LERyRG02LERyeEF2dHJPZkxmMTAsRW5TYmhOckEsSXJuTGQ3LExuY2x0OCxNcmRyZDcsWmI0",
+  "source": "user-provided-deck-code",
+  "snapshot_version": "2072a6b44b8bf9dd",
+  "mode": "ai-test",
+  "period": "current",
+  "model_id": "zabu-front-row-v1"
+}

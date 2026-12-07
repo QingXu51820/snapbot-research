@@ -1,0 +1,2849 @@
+"""PPO self-play against a league of past checkpoints and scripted bots."""
+
+from __future__ import annotations
+
+import json
+import random
+import time
+from dataclasses import asdict, dataclass, field
+from hashlib import sha256
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from snapbot.agents import ComboAgent, GreedyAgent
+from snapbot.cards import Registry, default_registry
+from snapbot.engine.env import MatchConfig, SnapEnv, default_deck
+from snapbot.knowledge.strategy_profiles import StrategyProfiles
+from snapbot.ml.actions import index_to_action
+from snapbot.ml.critic import (
+    SnapCritic,
+    critic_batch_from_arrays,
+    encode_private_state,
+    explained_variance,
+    stack_critic_samples,
+)
+from snapbot.ml.curriculum import (
+    CurriculumConfig,
+    CurriculumStage,
+    allocation_potential,
+    aggregate_strategy_metrics,
+    generalist_stage_decision,
+    location_sampling_report,
+    match_strategy_metrics,
+    stage_decision,
+)
+from snapbot.ml.dataset import KEYS, SampleSet, stack_sample_arrays
+from snapbot.ml.evaluate import evaluate, evaluate_deck_panel
+from snapbot.ml.hybrid import ConfidenceHybridAgent
+from snapbot.ml.league import League, LeagueConfig
+from snapbot.ml.model import (
+    ModelConfig,
+    SnapPolicy,
+    TORCH_AVAILABLE,
+    batch_from_samples,
+    load_compatible_state_dict,
+    resolve_device,
+)
+from snapbot.ml.policy_agent import PolicyAgent
+from snapbot.ml.promotion import (
+    paired_benchmark_panel,
+    promotion_decision,
+)
+from snapbot.ml.tensorizer import CardVocab, encode_observation
+from snapbot.types import ActionType
+
+if TORCH_AVAILABLE:  # pragma: no branch
+    import torch
+
+
+@dataclass
+class PPOConfig:
+    updates: int = 100
+    matches_per_update: int = 512
+    parallel_envs: int = 16
+    epochs: int = 4
+    minibatch: int = 128
+    gamma: float = 1.0
+    lam: float = 0.95
+    clip: float = 0.2
+    target_kl: float = 0.03
+    lr: float = 1e-4
+    entropy_coef: float = 0.01
+    value_coef: float = 0.5
+    max_grad_norm: float = 1.0
+    device: str = "cpu"
+    seed: int = 0
+    snapshot_every: int = 10
+    eval_every: int = 20
+    eval_matches: int = 40
+    d_model: int = 128
+    layers: int = 4
+    heads: int = 4
+    league: LeagueConfig = field(default_factory=LeagueConfig)
+    alternate_decks: bool = False
+    trace_matches: bool = False
+    min_retreat_turn: int = 0
+    exploration: float = 0.15
+    learner_temperature: float = 0.5
+    learner_mix: float = 0.1
+    bc_coef: float = 0.0
+    bc_batch: int = 128
+    separate_critic: bool = True
+    critic_warmup: int = 5000
+    critic_epochs: int = 2
+    critic_lr: float = 1e-4
+    critic_device: str = "auto"
+    pfsp_floor: float = 0.05
+    hard_deck_threshold: float = 0.55
+    gate_matches: int = 800
+    gate_min_gain: float = 0.03
+    gate_min_champion_rate: float = 0.55
+    hybrid_margin: float = 0.5
+    long_horizon_coef: float = 0.2
+    curriculum: CurriculumConfig = field(default_factory=CurriculumConfig)
+    curriculum_baseline: dict[str, float] = field(default_factory=dict)
+    generalist_base_model: bool = False
+    training_locations: tuple[str, ...] | None = None
+
+
+def _model_for(vocab_size: int, config: PPOConfig) -> "SnapPolicy":
+    return SnapPolicy(
+        ModelConfig(vocab_size=vocab_size, d_model=config.d_model, layers=config.layers, heads=config.heads)
+    ).to(config.device)
+
+
+def training_legal_actions(
+    actions,
+    *,
+    turn: int,
+    min_retreat_turn: int,
+):
+    filtered = [
+        action
+        for action in actions
+        if turn >= min_retreat_turn
+        or action.type is not ActionType.RETREAT
+    ]
+    if any(action.type is ActionType.PLAY for action in filtered):
+        filtered = [
+            action
+            for action in filtered
+            if action.type is not ActionType.END_TURN
+        ]
+    return filtered
+
+
+def model_training_action(
+    model,
+    batch,
+    observation,
+    legal_actions,
+    *,
+    registry: Registry,
+    strategy=None,
+    rng: random.Random | None = None,
+    exploration: float = 0.0,
+    temperature: float = 1.0,
+    mix: float = 0.0,
+):
+    """Choose a training action after deterministic deck-prior constraints."""
+
+    legal = list(legal_actions)
+    sampled_index = None
+    log_prob = None
+    value = None
+    if rng is not None and rng.random() < exploration:
+        choices = [
+            candidate
+            for candidate in legal
+            if candidate.type is ActionType.PLAY
+        ]
+        if not choices:
+            choices = [
+                candidate
+                for candidate in legal
+                if candidate.type is ActionType.END_TURN
+            ]
+        if not choices:
+            choices = [
+                candidate
+                for candidate in legal
+                if candidate.type is not ActionType.RETREAT
+            ]
+        if not choices:
+            choices = legal
+        action = rng.choice(choices)
+        chosen = _canonical_index(action, observation)
+        if chosen is None:
+            raise ValueError("exploration action has no canonical index")
+    else:
+        act_kwargs = {"deterministic": False}
+        if temperature != 1.0 or mix != 0.0:
+            act_kwargs.update(
+                temperature=temperature,
+                mix=mix,
+            )
+        sampled_index, log_prob, value = model.act(batch, **act_kwargs)
+        chosen = int(sampled_index.item())
+        action = index_to_action(observation, chosen)
+    if action is None or action not in set(legal):
+        action = legal[0]
+        chosen = _canonical_index(action, observation)
+        if chosen is None:
+            raise ValueError("legal training action has no canonical index")
+    adjusted_chosen = chosen
+    if strategy is not None:
+        adjusted = strategy.adjust(
+            observation,
+            legal,
+            action,
+            registry=registry,
+        )
+        if adjusted in set(legal):
+            candidate = _canonical_index(adjusted, observation)
+            if candidate is not None:
+                action = adjusted
+                adjusted_chosen = candidate
+    if sampled_index is None or adjusted_chosen != int(sampled_index.item()):
+        with torch.no_grad():
+            parameters = list(getattr(model, "parameters", lambda: ())())
+            action_device = (
+                parameters[0].device if parameters else torch.device("cpu")
+            )
+            evaluate_kwargs = {}
+            if temperature != 1.0 or mix != 0.0:
+                evaluate_kwargs.update(
+                    temperature=temperature,
+                    mix=mix,
+                )
+            adjusted_log_prob, _entropy, adjusted_value = (
+                model.evaluate_actions(
+                    batch,
+                    torch.as_tensor(
+                        [adjusted_chosen],
+                        dtype=torch.long,
+                        device=action_device,
+                    ),
+                    **evaluate_kwargs,
+                )
+            )
+        log_prob = adjusted_log_prob
+        value = adjusted_value
+    return (
+        adjusted_chosen,
+        float(log_prob.item()),
+        float(value.item()),
+        action,
+    )
+
+
+@dataclass
+class _MatchSession:
+    env: Any
+    observation: dict[str, Any]
+    opponent: Any
+    seed: int
+    training_deck: list[str]
+    opponent_deck: list[str]
+    location_triplet: tuple[str, str, str]
+    trajectory: list[dict[str, np.ndarray]] = field(default_factory=list)
+    rewards: list[float] = field(default_factory=list)
+    dones: list[float] = field(default_factory=list)
+    values: list[float] = field(default_factory=list)
+    log_probs: list[float] = field(default_factory=list)
+    actions: list[int] = field(default_factory=list)
+    critic_samples: list[dict[str, np.ndarray]] = field(default_factory=list)
+    reward_breakdowns: list[dict[str, float]] = field(default_factory=list)
+    post_play_power_targets: list[float] = field(default_factory=list)
+    post_play_power_masks: list[float] = field(default_factory=list)
+    post_play_allocation_targets: list[float] = field(default_factory=list)
+    post_play_allocation_masks: list[float] = field(default_factory=list)
+    decision_debug: list[dict[str, Any]] = field(default_factory=list)
+    trace_steps: list[dict[str, Any]] = field(default_factory=list)
+    step: int = 0
+    finished: bool = False
+    energy_spent: int = 0
+
+
+def _random_training_action(rng: random.Random, legal_actions):
+    choices = [
+        action
+        for action in legal_actions
+        if action.type is ActionType.PLAY
+    ]
+    if not choices:
+        choices = [
+            action
+            for action in legal_actions
+            if action.type is ActionType.END_TURN
+        ]
+    if not choices:
+        choices = [
+            action
+            for action in legal_actions
+            if action.type is not ActionType.RETREAT
+        ]
+    return rng.choice(choices or list(legal_actions))
+
+
+def _trace_action(action, raw_state_before) -> dict[str, Any]:
+    card_def_id = action.card_def_id
+    if (
+        card_def_id is None
+        and action.card_eid is not None
+        and raw_state_before is not None
+        and action.card_eid in raw_state_before.cards
+    ):
+        card_def_id = raw_state_before.cards[action.card_eid].def_id
+    return {
+        "type": action.type.value,
+        "card_eid": action.card_eid,
+        "card_def_id": card_def_id,
+        "location": action.location,
+    }
+
+
+def collect_update(
+    model,
+    *,
+    registry: Registry,
+    vocab: CardVocab,
+    league: League,
+    rng: random.Random,
+    config: PPOConfig,
+    deck: list[str],
+    training_decks: list[list[str]] | None = None,
+    training_deck_weights: list[float] | None = None,
+    opponent_decks: list[list[str]] | None = None,
+    opponent_deck_weights: list[float] | None = None,
+    strategy=None,
+    opponent_agents=None,
+    profiles: StrategyProfiles | None = None,
+) -> dict[str, Any]:
+    """Collect several matches with batched actor inference.
+
+    Up to ``parallel_envs`` games advance in lockstep. Opponent turns are
+    resolved first, then every pending learner decision in the group is sent to
+    the model in one batch.
+    """
+
+    samples: list[dict[str, np.ndarray]] = []
+    critic_samples: list[dict[str, np.ndarray]] = []
+    match_stats: list[dict[str, Any]] = []
+    match_traces: list[dict[str, Any]] = []
+    all_sessions: list[_MatchSession] = []
+    was_training = bool(getattr(model, "training", False))
+    if hasattr(model, "eval"):
+        model.eval()
+
+    def trace(
+        session: _MatchSession,
+        action,
+        player: int,
+        state_before,
+        turn: int | None,
+    ) -> None:
+        if not config.trace_matches:
+            return
+        rendered_before = _trace_state(state_before)
+        session.trace_steps.append(
+            {
+                "step": session.step + 1,
+                "player": player,
+                "turn": turn,
+                "action": _trace_action(action, state_before),
+                "locations": rendered_before.get("locations", []),
+                "state_before": rendered_before,
+                "state_after": _trace_state(session.env.state),
+            }
+        )
+
+    def finish_if_needed(session: _MatchSession) -> None:
+        if not session.finished:
+            return
+        state = session.env.state
+        if session.rewards:
+            session.dones[-1] = 1.0
+        key = getattr(session.opponent, "_league_key", None)
+        outcome = (
+            0.5
+            if state is None or state.winner is None
+            else 1.0
+            if state.winner == 0
+            else 0.0
+        )
+        league.record_result(key, outcome)
+
+    for chunk_start in range(
+        0,
+        config.matches_per_update,
+        max(1, config.parallel_envs),
+    ):
+        sessions: list[_MatchSession] = []
+        chunk_size = min(
+            max(1, config.parallel_envs),
+            config.matches_per_update - chunk_start,
+        )
+        for offset in range(chunk_size):
+            match_index = chunk_start + offset
+            seed = rng.randrange(1 << 30)
+            if training_decks:
+                training_deck = list(
+                    rng.choices(
+                        training_decks,
+                        weights=training_deck_weights,
+                        k=1,
+                    )[0]
+                )
+            else:
+                training_deck = list(deck)
+            if opponent_decks:
+                opponent_deck = list(
+                    rng.choices(
+                        opponent_decks,
+                        weights=opponent_deck_weights,
+                        k=1,
+                    )[0]
+                )
+            else:
+                opponent_deck = list(deck)
+            if config.alternate_decks and match_index % 2 == 1:
+                training_deck, opponent_deck = (
+                    opponent_deck,
+                    training_deck,
+                )
+            env = SnapEnv(
+                MatchConfig(
+                    deck0=tuple(training_deck),
+                    deck1=tuple(opponent_deck),
+                    seed=seed,
+                    registry=registry,
+                    location_pool=config.training_locations,
+                )
+            )
+            observation = env.reset()
+            opponent = (
+                rng.choice(opponent_agents)
+                if opponent_agents
+                else league.sample_opponent(rng)
+            )
+            if hasattr(opponent, "reset"):
+                opponent.reset()
+            env_state = getattr(env, "state", None)
+            location_triplet = (
+                tuple(
+                    str(def_id)
+                    for def_id in env_state.flags.get(
+                        "initial_location_def_ids",
+                        (),
+                    )
+                )
+                if env_state is not None
+                and env_state.flags.get("initial_location_def_ids")
+                else tuple(
+                    str(location.get("def_id", ""))
+                    for location in observation.get(
+                        "locations",
+                        (),
+                    )
+                )
+            )
+            sessions.append(
+                _MatchSession(
+                    env=env,
+                    observation=observation,
+                    opponent=opponent,
+                    seed=seed,
+                    training_deck=training_deck,
+                    opponent_deck=opponent_deck,
+                    location_triplet=location_triplet,
+                )
+            )
+
+        while True:
+            active = [
+                session
+                for session in sessions
+                if not session.finished and session.step < 256
+            ]
+            if not active:
+                break
+
+            # Resolve every opponent turn that can advance without the learner.
+            opponent_advanced = False
+            opponent_moves: list[
+                tuple[_MatchSession, list[Any], Any]
+            ] = []
+            policy_groups: dict[
+                tuple[int, str],
+                list[
+                    tuple[
+                        _MatchSession,
+                        list[Any],
+                        dict[str, np.ndarray],
+                        PolicyAgent,
+                    ]
+                ],
+            ] = {}
+            for session in active:
+                player = int(
+                    getattr(session.env, "current_player", 0)
+                )
+                if player == 0:
+                    continue
+                legal = training_legal_actions(
+                    session.env.legal_actions(),
+                    turn=int(session.observation.get("turn", 0)),
+                    min_retreat_turn=config.min_retreat_turn,
+                )
+                legal = config.curriculum.allowed_actions(legal)
+                if not legal:
+                    session.finished = True
+                    continue
+                if isinstance(session.opponent, PolicyAgent):
+                    opponent = session.opponent
+                    encoded = encode_observation(
+                        session.observation,
+                        vocab=opponent.vocab,
+                        registry=registry,
+                        profiles=opponent.profiles,
+                    )
+                    encoded["legal_mask"] = _encoded_legal_mask(
+                        encoded,
+                        session.observation,
+                        legal,
+                    )
+                    policy_groups.setdefault(
+                        (id(opponent.model), opponent.device),
+                        [],
+                    ).append(
+                        (session, legal, encoded, opponent)
+                    )
+                else:
+                    action = session.opponent.act(
+                        session.observation,
+                        legal,
+                    )
+                    if action not in set(legal):
+                        action = legal[0]
+                    opponent_moves.append((session, legal, action))
+
+            for group in policy_groups.values():
+                opponent = group[0][3]
+                batch = batch_from_samples(
+                    [item[2] for item in group],
+                    device=opponent.device,
+                )
+                with torch.no_grad():
+                    sampled, _log_prob, _value = opponent.model.act(
+                        batch,
+                        deterministic=opponent.deterministic,
+                    )
+                for (session, legal, _encoded, item), sampled_item in zip(
+                    group,
+                    sampled.tolist(),
+                ):
+                    action = index_to_action(
+                        session.observation,
+                        int(sampled_item),
+                    )
+                    if action is None or action not in set(legal):
+                        action = legal[0]
+                    if item.strategy is not None:
+                        adjusted = item.strategy.adjust(
+                            session.observation,
+                            legal,
+                            action,
+                            registry=registry,
+                        )
+                        if adjusted in set(legal):
+                            action = adjusted
+                    opponent_moves.append((session, legal, action))
+
+            for session, legal, action in opponent_moves:
+                player = int(
+                    getattr(session.env, "current_player", 0)
+                )
+                state_before = session.env.state
+                turn_before = session.observation.get("turn")
+                result = session.env.step(action, known_legal=legal)
+                session.observation = result.observation
+                session.step += 1
+                session.finished = result.done
+                trace(
+                    session,
+                    action,
+                    player,
+                    state_before,
+                    turn_before,
+                )
+                if result.done and session.rewards:
+                    state = session.env.state
+                    terminal = (
+                        float(
+                            state.cubes
+                            if state.winner == 0
+                            else -state.cubes
+                        )
+                        if state is not None and state.winner is not None
+                        else 0.0
+                    )
+                    cube_reward = config.curriculum.cube_weight * terminal
+                    session.rewards[-1] += cube_reward
+                    session.reward_breakdowns[-1]["cube"] += cube_reward
+                finish_if_needed(session)
+                opponent_advanced = True
+
+            pending = [
+                session
+                for session in sessions
+                if not session.finished and session.step < 256
+            ]
+            decisions: list[
+                tuple[_MatchSession, list[dict[str, np.ndarray]]]
+            ] = []
+            for session in pending:
+                legal = training_legal_actions(
+                    session.env.legal_actions(),
+                    turn=int(session.observation.get("turn", 0)),
+                    min_retreat_turn=config.min_retreat_turn,
+                )
+                if not legal:
+                    session.finished = True
+                    continue
+                legal = config.curriculum.allowed_actions(legal)
+                if not legal:
+                    session.finished = True
+                    continue
+                if int(
+                    getattr(session.env, "current_player", 0)
+                ) != 0:
+                    continue
+                encoded = encode_observation(
+                    session.observation,
+                    vocab=vocab,
+                    registry=registry,
+                    profiles=profiles,
+                )
+                encoded["legal_mask"] = _encoded_legal_mask(
+                    encoded,
+                    session.observation,
+                    legal,
+                )
+                decisions.append((session, [encoded, legal]))
+
+            if not decisions:
+                if opponent_advanced:
+                    continue
+                break
+
+            encoded_batch = [item[1][0] for item in decisions]
+            batch = batch_from_samples(encoded_batch, device=config.device)
+            with torch.no_grad():
+                sampled, sampled_log_prob, sampled_value = model.act(
+                    batch,
+                    deterministic=False,
+                    temperature=config.learner_temperature,
+                    mix=config.learner_mix,
+                )
+            final_indices: list[int] = []
+            final_actions = []
+            final_log_probs = sampled_log_prob.float().cpu().tolist()
+            final_values = sampled_value.float().cpu().tolist()
+            reevaluate: list[int] = []
+            for offset, ((session, (encoded, legal)), sampled_item) in enumerate(
+                zip(decisions, sampled.tolist())
+            ):
+                forced = rng.random() < config.exploration
+                if forced:
+                    action = _random_training_action(rng, legal)
+                else:
+                    action = index_to_action(session.observation, int(sampled_item))
+                if action is None or action not in set(legal):
+                    action = legal[0]
+                if strategy is not None:
+                    adjusted = strategy.adjust(
+                        session.observation,
+                        legal,
+                        action,
+                        registry=registry,
+                    )
+                    if adjusted in set(legal):
+                        action = adjusted
+                index = _canonical_index(action, session.observation)
+                if index is None:
+                    raise ValueError(
+                        "legal training action has no canonical index"
+                    )
+                if forced or index != int(sampled_item):
+                    reevaluate.append(offset)
+                final_indices.append(index)
+                final_actions.append(action)
+
+            if reevaluate:
+                reevaluate_batch = batch_from_samples(
+                    [encoded_batch[index] for index in reevaluate],
+                    device=config.device,
+                )
+                action_tensor = torch.as_tensor(
+                    [final_indices[index] for index in reevaluate],
+                    dtype=torch.long,
+                    device=config.device,
+                )
+                with torch.no_grad():
+                    adjusted_log_probs, _entropy, adjusted_values = (
+                        model.evaluate_actions(
+                            reevaluate_batch,
+                            action_tensor,
+                            temperature=config.learner_temperature,
+                            mix=config.learner_mix,
+                        )
+                    )
+                for row, position in enumerate(reevaluate):
+                    final_log_probs[position] = float(
+                        adjusted_log_probs[row].item()
+                    )
+                    final_values[position] = float(
+                        adjusted_values[row].item()
+                    )
+
+            for item_index, (session, (encoded, legal)) in enumerate(decisions):
+                action = final_actions[item_index]
+                raw_state_before = session.env.state
+                turn_before = session.observation.get("turn")
+                session.trajectory.append(encoded)
+                session.actions.append(final_indices[item_index])
+                session.log_probs.append(final_log_probs[item_index])
+                legal_mask = np.asarray(encoded["legal_mask"], dtype=np.bool_)
+                selected_index = final_indices[item_index]
+                session.decision_debug.append(
+                    {
+                        "turn": turn_before,
+                        "action": action.to_json(),
+                        "index": selected_index,
+                        "legal_count": int(legal_mask.sum()),
+                        "candidate_count": int(len(legal_mask)),
+                        "selected_legal": bool(
+                            0 <= selected_index < len(legal_mask)
+                            and legal_mask[selected_index]
+                        ),
+                        "log_prob": final_log_probs[item_index],
+                        "available_moves": len(
+                            encoded.get("available_moves", ())
+                        ),
+                        "available_activates": len(
+                            encoded.get("available_activates", ())
+                        ),
+                    }
+                )
+                session.values.append(final_values[item_index])
+                session.rewards.append(0.0)
+                session.reward_breakdowns.append(
+                    {"power": 0.0, "allocation": 0.0, "cube": 0.0}
+                )
+                session.post_play_power_targets.append(0.0)
+                session.post_play_power_masks.append(0.0)
+                session.post_play_allocation_targets.append(0.0)
+                session.post_play_allocation_masks.append(0.0)
+                session.dones.append(0.0)
+                session.critic_samples.append(
+                    encode_private_state(
+                        raw_state_before,
+                        player=0,
+                        vocab=vocab,
+                    )
+                )
+                result = session.env.step(action, known_legal=legal)
+                if (
+                    result.done
+                    and session.env.state is not None
+                    and session.env.state.winner is not None
+                ):
+                    terminal = float(
+                        session.env.state.cubes
+                        if session.env.state.winner == 0
+                        else -session.env.state.cubes
+                    )
+                else:
+                    terminal = 0.0
+                reward, breakdown = config.curriculum.match_reward(
+                    state_before=raw_state_before,
+                    state_after=session.env.state,
+                    terminal=terminal,
+                    player=0,
+                    done=result.done,
+                )
+                session.rewards[-1] = reward
+                session.reward_breakdowns[-1] = breakdown
+                if (
+                    action.type is ActionType.PLAY
+                    and session.env.state is not None
+                ):
+                    session.post_play_power_targets[-1] = float(
+                        session.env.state.total_power(0)
+                    )
+                    session.post_play_power_masks[-1] = 1.0
+                    session.post_play_allocation_targets[-1] = float(
+                        allocation_potential(session.env.state, 0)
+                    )
+                    session.post_play_allocation_masks[-1] = 1.0
+                if action.type is ActionType.PLAY:
+                    for card in session.observation.get("hand", ()):
+                        if card.get("eid") == action.card_eid:
+                            session.energy_spent += int(
+                                card.get("cost", 0) or 0
+                            )
+                            break
+                session.observation = result.observation
+                session.step += 1
+                session.finished = result.done
+                trace(
+                    session,
+                    action,
+                    0,
+                    raw_state_before,
+                    turn_before,
+                )
+                finish_if_needed(session)
+
+        for session in sessions:
+            state = session.env.state
+            card_uses: dict[str, int] = {}
+            if state is not None:
+                for event in state.log:
+                    if (
+                        event.get("event") != "play"
+                        or event.get("player") != 0
+                    ):
+                        continue
+                    eid = int(event.get("eid", -1))
+                    card = state.cards.get(eid)
+                    if card is None:
+                        continue
+                    card_uses[card.def_id] = (
+                        card_uses.get(card.def_id, 0) + 1
+                    )
+            all_sessions.append(session)
+            samples.extend(session.trajectory)
+            critic_samples.extend(session.critic_samples)
+            match_stats.append(
+                {
+                    "winner": state.winner if state else None,
+                    "cubes": state.cubes if state else 0,
+                    "finished": session.finished,
+                    "retreat_player": (
+                        state.retreat_player if state else None
+                    ),
+                    "deck": list(session.opponent_deck),
+                    "training_deck": list(session.training_deck),
+                    "opponent_deck": list(session.opponent_deck),
+                    "location_triplet": list(
+                        session.location_triplet
+                    ),
+                    "strategy": (
+                        match_strategy_metrics(
+                            state,
+                            player=0,
+                            energy_spent=session.energy_spent,
+                        )
+                        if state is not None
+                        else {}
+                    ),
+                    "card_uses": card_uses,
+                }
+            )
+            if config.trace_matches:
+                match_traces.append(
+                    {
+                        "seed": session.seed,
+                        "deck0": list(session.training_deck),
+                        "deck1": list(session.opponent_deck),
+                        "steps": session.trace_steps,
+                        "result": match_stats[-1],
+                    }
+                )
+
+    if not samples:
+        if was_training and hasattr(model, "train"):
+            model.train()
+        return {
+            "samples": 0,
+            "matches": match_stats,
+            "traces": match_traces,
+        }
+
+    returns: list[float] = []
+    advantages: list[float] = []
+    for session in all_sessions:
+        session_returns = [0.0] * len(session.rewards)
+        session_advantages = [0.0] * len(session.rewards)
+        last_gae = 0.0
+        next_value = 0.0
+        for index in range(len(session.rewards) - 1, -1, -1):
+            non_terminal = 1.0 - session.dones[index]
+            delta = (
+                session.rewards[index]
+                + config.gamma * next_value * non_terminal
+                - session.values[index]
+            )
+            last_gae = (
+                delta
+                + config.gamma * config.lam * non_terminal * last_gae
+            )
+            session_advantages[index] = last_gae
+            session_returns[index] = last_gae + session.values[index]
+            next_value = session.values[index]
+        returns.extend(session_returns)
+        advantages.extend(session_advantages)
+
+    arrays = stack_sample_arrays(samples)
+    arrays.update(stack_critic_samples(critic_samples))
+    arrays["actions"] = np.asarray(
+        [
+            action
+            for session in all_sessions
+            for action in session.actions
+        ],
+        dtype=np.int64,
+    )
+    arrays["log_probs"] = np.asarray(
+        [
+            value
+            for session in all_sessions
+            for value in session.log_probs
+        ],
+        dtype=np.float32,
+    )
+    bad_log_probs = np.flatnonzero(
+        ~np.isfinite(arrays["log_probs"])
+    )
+    if len(bad_log_probs):
+        flat_debug = [
+            item
+            for session in all_sessions
+            for item in session.decision_debug
+        ]
+        details = [
+            flat_debug[int(index)]
+            for index in bad_log_probs[:20]
+        ]
+        raise RuntimeError(
+            f"non-finite collected log probabilities: {details}"
+        )
+    arrays["values"] = np.asarray(
+        [
+            value
+            for session in all_sessions
+            for value in session.values
+        ],
+        dtype=np.float32,
+    )
+    arrays["rewards"] = np.asarray(
+        [
+            reward
+            for session in all_sessions
+            for reward in session.rewards
+        ],
+        dtype=np.float32,
+    )
+    arrays["dones"] = np.asarray(
+        [
+            done
+            for session in all_sessions
+            for done in session.dones
+        ],
+        dtype=np.float32,
+    )
+    arrays["post_play_power_targets"] = np.asarray(
+        [
+            target
+            for session in all_sessions
+            for target in session.post_play_power_targets
+        ],
+        dtype=np.float32,
+    )
+    arrays["post_play_power_masks"] = np.asarray(
+        [
+            mask
+            for session in all_sessions
+            for mask in session.post_play_power_masks
+        ],
+        dtype=np.float32,
+    )
+    arrays["post_play_allocation_targets"] = np.asarray(
+        [
+            target
+            for session in all_sessions
+            for target in session.post_play_allocation_targets
+        ],
+        dtype=np.float32,
+    )
+    arrays["post_play_allocation_masks"] = np.asarray(
+        [
+            mask
+            for session in all_sessions
+            for mask in session.post_play_allocation_masks
+        ],
+        dtype=np.float32,
+    )
+    arrays["reward_stage"] = np.asarray(
+        [config.curriculum.stage.value] * len(samples),
+        dtype=str,
+    )
+    arrays["stage"] = arrays["reward_stage"]
+    arrays["location_triplet"] = np.asarray(
+        [
+            session.location_triplet
+            for session in all_sessions
+            for _ in session.rewards
+        ],
+        dtype=str,
+    )
+    for component in ("power", "allocation", "cube"):
+        arrays[f"reward_{component}"] = np.asarray(
+            [
+                breakdown.get(component, 0.0)
+                for session in all_sessions
+                for breakdown in session.reward_breakdowns
+            ],
+            dtype=np.float32,
+        )
+    arrays["reward_breakdown"] = np.stack(
+        [
+            arrays["reward_power"],
+            arrays["reward_allocation"],
+            arrays["reward_cube"],
+        ],
+        axis=-1,
+    )
+    arrays["episode_lengths"] = np.asarray(
+        [
+            len(session.rewards)
+            for session in all_sessions
+            if session.rewards
+        ],
+        dtype=np.int64,
+    )
+    terminal_targets: list[float] = []
+    win_targets: list[float] = []
+    power_targets: list[float] = []
+    allocation_targets: list[float] = []
+    candidate_final_power_targets: list[float] = []
+    candidate_final_allocation_targets: list[float] = []
+    candidate_terminal_cube_targets: list[float] = []
+    for session in all_sessions:
+        if not session.rewards:
+            continue
+        state = session.env.state
+        terminal = (
+            float(state.cubes if state.winner == 0 else -state.cubes)
+            if state is not None and state.winner is not None
+            else 0.0
+        )
+        win = (
+            float(state.winner == 0)
+            if state is not None and state.winner is not None
+            else 0.5
+        )
+        terminal_targets.extend([terminal] * len(session.rewards))
+        win_targets.extend([win] * len(session.rewards))
+        strategy = match_strategy_metrics(
+            state,
+            player=0,
+            energy_spent=session.energy_spent,
+        ) if state is not None else {}
+        power_targets.extend(
+            [float(strategy.get("power_potential", 0.0))]
+            * len(session.rewards)
+        )
+        allocation_targets.extend(
+            [float(strategy.get("allocation_potential", 0.0))]
+            * len(session.rewards)
+        )
+        final_power = (
+            float(state.total_power(0))
+            if state is not None
+            else 0.0
+        )
+        final_allocation = float(
+            strategy.get("allocation_potential", 0.0)
+        )
+        candidate_final_power_targets.extend(
+            [final_power] * len(session.rewards)
+        )
+        candidate_final_allocation_targets.extend(
+            [final_allocation] * len(session.rewards)
+        )
+        candidate_terminal_cube_targets.extend(
+            [terminal] * len(session.rewards)
+        )
+    arrays["terminal_targets"] = np.asarray(
+        terminal_targets,
+        dtype=np.float32,
+    )
+    arrays["win_targets"] = np.asarray(win_targets, dtype=np.float32)
+    arrays["power_targets"] = np.asarray(
+        power_targets,
+        dtype=np.float32,
+    )
+    arrays["power_target"] = arrays["power_targets"]
+    arrays["allocation_targets"] = np.asarray(
+        allocation_targets,
+        dtype=np.float32,
+    )
+    arrays["allocation_target"] = arrays["allocation_targets"]
+    arrays["candidate_final_power_targets"] = np.asarray(
+        candidate_final_power_targets,
+        dtype=np.float32,
+    )
+    arrays["candidate_final_power_masks"] = np.ones(
+        len(candidate_final_power_targets),
+        dtype=np.float32,
+    )
+    arrays["candidate_final_allocation_targets"] = np.asarray(
+        candidate_final_allocation_targets,
+        dtype=np.float32,
+    )
+    arrays["candidate_final_allocation_masks"] = np.ones(
+        len(candidate_final_allocation_targets),
+        dtype=np.float32,
+    )
+    arrays["candidate_terminal_cube_targets"] = np.asarray(
+        candidate_terminal_cube_targets,
+        dtype=np.float32,
+    )
+    arrays["candidate_terminal_cube_masks"] = np.ones(
+        len(candidate_terminal_cube_targets),
+        dtype=np.float32,
+    )
+    arrays["returns"] = np.asarray(returns, dtype=np.float32)
+    arrays["advantages"] = np.asarray(advantages, dtype=np.float32)
+    if was_training and hasattr(model, "train"):
+        model.train()
+    return {
+        "samples": len(samples),
+        "arrays": arrays,
+        "matches": match_stats,
+        "traces": match_traces,
+        "strategy_metrics": aggregate_strategy_metrics(
+            [match["strategy"] for match in match_stats]
+        ),
+    }
+
+
+def _canonical_index(action, observation) -> int | None:
+    from snapbot.ml.actions import action_index
+
+    return action_index(observation, action)
+
+
+def _encoded_legal_mask(
+    encoded: dict[str, np.ndarray],
+    observation: dict[str, Any],
+    legal_actions,
+) -> np.ndarray:
+    mask = np.zeros(len(encoded["candidate_ids"]), dtype=np.bool_)
+    for action in legal_actions:
+        index = _canonical_index(action, observation)
+        if index is not None and 0 <= index < len(mask):
+            mask[index] = True
+    if not mask.any():
+        raise RuntimeError(
+            "legal actions produced an empty encoded mask: "
+            f"legal={[action.to_json() for action in legal_actions]} "
+            f"candidate_count={len(mask)} "
+            f"hand={observation.get('hand', ())} "
+            f"pending={observation.get('pending_choice')} "
+            f"moves={observation.get('available_moves')} "
+            f"activates={observation.get('available_activates')}"
+        )
+    return mask
+
+
+def _trace_state(state) -> dict[str, Any]:
+    if state is None:
+        return {}
+    return {
+        "turn": state.turn,
+        "energy": [player.energy for player in state.players],
+        "max_energy": [player.max_energy for player in state.players],
+        "snaps": [player.snaps for player in state.players],
+        "stake": state.current_stake(),
+        "locations": [
+            {
+                "def_id": location.def_id,
+                "revealed": location.revealed,
+            }
+            for location in state.locations
+        ],
+        "lanes": [
+            [
+                [
+                    {
+                        "eid": eid,
+                        "def_id": state.cards[eid].def_id,
+                        "power": state.card_power(eid),
+                        "revealed": state.cards[eid].revealed,
+                    }
+                    for eid in lane
+                ]
+                for lane in player.lanes
+            ]
+            for player in state.players
+        ],
+    }
+
+
+def ppo_update(
+    model,
+    arrays: dict[str, np.ndarray],
+    optimiser,
+    config: PPOConfig,
+    *,
+    train_value: bool = True,
+) -> dict[str, float]:
+    model.train()
+    for key in ("advantages", "returns", "values", "log_probs"):
+        if not np.isfinite(arrays[key]).all():
+            bad = np.flatnonzero(~np.isfinite(arrays[key]))[:20].tolist()
+            raise ValueError(
+                f"non-finite PPO target: {key}; indices={bad}"
+            )
+    total = arrays["actions"].shape[0]
+    indices = np.arange(total)
+    np.random.shuffle(indices)
+    policy_losses, value_losses, entropies = [], [], []
+    objective_losses: list[float] = []
+    long_horizon_losses: list[float] = []
+    gradients, approximate_kl, clip_fractions = [], [], []
+    early_stop = False
+    advantages = arrays["advantages"]
+    advantages = (advantages - advantages.mean()) / (advantages.std() + 1e-8)
+    for start in range(0, total, config.minibatch):
+        batch_idx = indices[start : start + config.minibatch]
+        batch_samples = [
+            {key: arrays[key][index] for key in KEYS}
+            for index in batch_idx
+        ]
+        batch = batch_from_samples(batch_samples, device=config.device)
+        actions = torch.as_tensor(arrays["actions"][batch_idx], device=config.device)
+        old_log_probs = torch.as_tensor(arrays["log_probs"][batch_idx], device=config.device)
+        returns = torch.as_tensor(arrays["returns"][batch_idx], device=config.device)
+        adv = torch.as_tensor(advantages[batch_idx], device=config.device)
+        for _ in range(config.epochs):
+            log_probs, entropy, values = model.evaluate_actions(
+                batch,
+                actions,
+                temperature=config.learner_temperature,
+                mix=config.learner_mix,
+            )
+            log_ratio = (log_probs - old_log_probs).clamp(-20.0, 20.0)
+            raw_ratio = log_ratio.exp()
+            ratio = raw_ratio.clamp(max=20.0)
+            unclipped = ratio * adv
+            clipped_objective = (
+                torch.clamp(
+                    ratio,
+                    1.0 - config.clip,
+                    1.0 + config.clip,
+                )
+                * adv
+            )
+            policy_loss = -torch.min(
+                unclipped,
+                clipped_objective,
+            ).mean()
+            value_loss = (
+                torch.nn.functional.mse_loss(values, returns)
+                if train_value
+                else values.new_zeros(())
+            )
+            entropy_bonus = entropy.mean()
+            predicted_power, predicted_allocation = (
+                model.predict_objectives(batch)
+            )
+            power_targets = arrays.get("power_targets")
+            allocation_targets = arrays.get("allocation_targets")
+            if power_targets is not None:
+                power_loss = torch.nn.functional.mse_loss(
+                    predicted_power,
+                    torch.as_tensor(
+                        power_targets[batch_idx],
+                        dtype=torch.float32,
+                        device=config.device,
+                    ),
+                )
+            else:
+                power_loss = predicted_power.new_zeros(())
+            if allocation_targets is not None:
+                allocation_loss = torch.nn.functional.mse_loss(
+                    predicted_allocation,
+                    torch.as_tensor(
+                        allocation_targets[batch_idx],
+                        dtype=torch.float32,
+                        device=config.device,
+                    ),
+                )
+            else:
+                allocation_loss = predicted_allocation.new_zeros(())
+            post_play_targets = arrays.get("post_play_power_targets")
+            post_play_masks = arrays.get("post_play_power_masks")
+            if (
+                post_play_targets is not None
+                and post_play_masks is not None
+            ):
+                post_play_mask = torch.as_tensor(
+                    post_play_masks[batch_idx],
+                    dtype=torch.float32,
+                    device=config.device,
+                )
+                if bool((post_play_mask > 0).any()):
+                    selected_log_power = (
+                        model.predict_candidate_log_power(batch)
+                        .gather(
+                            -1,
+                            actions.unsqueeze(-1),
+                        )
+                        .squeeze(-1)
+                    )
+                    post_play_target_log = torch.log1p(
+                        torch.as_tensor(
+                            post_play_targets[batch_idx],
+                            dtype=torch.float32,
+                            device=config.device,
+                        ).clamp_min(0.0)
+                    )
+                    squared = (
+                        selected_log_power - post_play_target_log
+                    ).pow(2)
+                    post_play_power_loss = (
+                        squared * post_play_mask
+                    ).sum() / post_play_mask.sum().clamp_min(1.0)
+                else:
+                    post_play_power_loss = values.new_zeros(())
+            else:
+                post_play_power_loss = values.new_zeros(())
+            post_play_allocation_targets = arrays.get(
+                "post_play_allocation_targets"
+            )
+            post_play_allocation_masks = arrays.get(
+                "post_play_allocation_masks"
+            )
+            if (
+                post_play_allocation_targets is not None
+                and post_play_allocation_masks is not None
+            ):
+                allocation_mask = torch.as_tensor(
+                    post_play_allocation_masks[batch_idx],
+                    dtype=torch.float32,
+                    device=config.device,
+                )
+                if bool((allocation_mask > 0).any()):
+                    selected_allocation = (
+                        model.predict_candidate_allocation(batch)
+                        .gather(-1, actions.unsqueeze(-1))
+                        .squeeze(-1)
+                    )
+                    allocation_target = torch.as_tensor(
+                        post_play_allocation_targets[batch_idx],
+                        dtype=torch.float32,
+                        device=config.device,
+                    )
+                    allocation_loss_candidate = (
+                        selected_allocation - allocation_target
+                    ).pow(2)
+                    post_play_allocation_loss = (
+                        allocation_loss_candidate * allocation_mask
+                    ).sum() / allocation_mask.sum().clamp_min(1.0)
+                else:
+                    post_play_allocation_loss = values.new_zeros(())
+            else:
+                post_play_allocation_loss = values.new_zeros(())
+            final_log_power, final_allocation, final_cube = (
+                model.predict_candidate_long_horizon(batch)
+            )
+
+            def masked_long_horizon_loss(
+                prediction,
+                target_key: str,
+                mask_key: str,
+                *,
+                log_target: bool = False,
+            ):
+                targets = arrays.get(target_key)
+                masks = arrays.get(mask_key)
+                if targets is None or masks is None:
+                    return prediction.new_zeros(())
+                mask = torch.as_tensor(
+                    masks[batch_idx],
+                    dtype=torch.float32,
+                    device=config.device,
+                )
+                if not bool((mask > 0).any()):
+                    return prediction.new_zeros(())
+                target = torch.as_tensor(
+                    targets[batch_idx],
+                    dtype=torch.float32,
+                    device=config.device,
+                )
+                if log_target:
+                    target = torch.log1p(target.clamp_min(0.0))
+                squared = (prediction - target).pow(2)
+                return (squared * mask).sum() / mask.sum().clamp_min(1.0)
+
+            selected_final_log_power = final_log_power.gather(
+                -1,
+                actions.unsqueeze(-1),
+            ).squeeze(-1)
+            selected_final_allocation = final_allocation.gather(
+                -1,
+                actions.unsqueeze(-1),
+            ).squeeze(-1)
+            selected_final_cube = final_cube.gather(
+                -1,
+                actions.unsqueeze(-1),
+            ).squeeze(-1)
+            long_horizon_loss = (
+                masked_long_horizon_loss(
+                    selected_final_log_power,
+                    "candidate_final_power_targets",
+                    "candidate_final_power_masks",
+                    log_target=True,
+                )
+                + masked_long_horizon_loss(
+                    selected_final_allocation,
+                    "candidate_final_allocation_targets",
+                    "candidate_final_allocation_masks",
+                )
+                + masked_long_horizon_loss(
+                    selected_final_cube,
+                    "candidate_terminal_cube_targets",
+                    "candidate_terminal_cube_masks",
+                )
+            )
+            objective_loss = (
+                power_loss
+                + allocation_loss
+                + post_play_power_loss
+                + post_play_allocation_loss
+            )
+            loss = (
+                policy_loss
+                - config.entropy_coef * entropy_bonus
+                + (
+                    config.value_coef * value_loss
+                    if train_value
+                    else values.new_zeros(())
+                )
+                + config.curriculum.auxiliary_coef * objective_loss
+                + config.long_horizon_coef * long_horizon_loss
+            )
+            optimiser.zero_grad(set_to_none=True)
+            loss.backward()
+            gradient = torch.nn.utils.clip_grad_norm_(
+                model.parameters(),
+                config.max_grad_norm,
+            )
+            finite = bool(
+                torch.isfinite(loss)
+                and torch.isfinite(gradient)
+            )
+            if finite:
+                optimiser.step()
+            policy_losses.append(float(policy_loss.item()))
+            value_losses.append(float(value_loss.item()))
+            entropies.append(float(entropy_bonus.item()))
+            objective_losses.append(float(objective_loss.item()))
+            long_horizon_losses.append(float(long_horizon_loss.item()))
+            gradients.append(float(gradient.item()))
+            approximate_kl.append(
+                float(
+                    ((raw_ratio - 1.0) - log_ratio).mean().item()
+                )
+            )
+            clip_fractions.append(
+                float(
+                    ((ratio - 1.0).abs() > config.clip).float().mean().item()
+                )
+            )
+            if approximate_kl[-1] > config.target_kl:
+                early_stop = True
+                break
+        if early_stop:
+            break
+    post_play_power_samples = 0
+    post_play_power_mae = 0.0
+    post_play_power_ev = 0.0
+    if (
+        arrays.get("post_play_power_targets") is not None
+        and arrays.get("post_play_power_masks") is not None
+    ):
+        valid = arrays["post_play_power_masks"] > 0
+        post_play_power_samples = int(valid.sum())
+        if post_play_power_samples:
+            predictions: list[np.ndarray] = []
+            positions = np.flatnonzero(valid)
+            with torch.no_grad():
+                for start in range(0, len(positions), config.minibatch):
+                    batch_idx = positions[
+                        start : start + config.minibatch
+                    ]
+                    batch_samples = [
+                        {key: arrays[key][index] for key in KEYS}
+                        for index in batch_idx
+                    ]
+                    batch = batch_from_samples(
+                        batch_samples,
+                        device=config.device,
+                    )
+                    action_tensor = torch.as_tensor(
+                        arrays["actions"][batch_idx],
+                        dtype=torch.long,
+                        device=config.device,
+                    )
+                    predicted = (
+                        model.predict_candidate_power(batch)
+                        .gather(-1, action_tensor.unsqueeze(-1))
+                        .squeeze(-1)
+                    )
+                    predictions.append(
+                        predicted.float().cpu().numpy()
+                    )
+            predicted_power = np.concatenate(predictions)
+            target_power = arrays["post_play_power_targets"][valid]
+            post_play_power_mae = float(
+                np.mean(np.abs(predicted_power - target_power))
+            )
+            post_play_power_ev = explained_variance(
+                target_power,
+                predicted_power,
+            )
+    post_play_allocation_samples = 0
+    post_play_allocation_mae = 0.0
+    post_play_allocation_ev = 0.0
+    if (
+        arrays.get("post_play_allocation_targets") is not None
+        and arrays.get("post_play_allocation_masks") is not None
+    ):
+        valid_allocation = arrays["post_play_allocation_masks"] > 0
+        post_play_allocation_samples = int(valid_allocation.sum())
+        if post_play_allocation_samples:
+            predictions = []
+            positions = np.flatnonzero(valid_allocation)
+            with torch.no_grad():
+                for start in range(0, len(positions), config.minibatch):
+                    batch_idx = positions[
+                        start : start + config.minibatch
+                    ]
+                    batch = batch_from_samples(
+                        [
+                            {key: arrays[key][index] for key in KEYS}
+                            for index in batch_idx
+                        ],
+                        device=config.device,
+                    )
+                    action_tensor = torch.as_tensor(
+                        arrays["actions"][batch_idx],
+                        dtype=torch.long,
+                        device=config.device,
+                    )
+                    predicted = (
+                        model.predict_candidate_allocation(batch)
+                        .gather(-1, action_tensor.unsqueeze(-1))
+                        .squeeze(-1)
+                    )
+                    predictions.append(
+                        predicted.float().cpu().numpy()
+                    )
+            predicted_allocation = np.concatenate(predictions)
+            target_allocation = arrays[
+                "post_play_allocation_targets"
+            ][valid_allocation]
+            post_play_allocation_mae = float(
+                np.mean(
+                    np.abs(predicted_allocation - target_allocation)
+                )
+            )
+            post_play_allocation_ev = explained_variance(
+                target_allocation,
+                predicted_allocation,
+            )
+
+    def long_horizon_metrics(
+        *,
+        target_key: str,
+        mask_key: str,
+        head_index: int,
+        powered: bool = False,
+    ) -> tuple[int, float, float]:
+        targets = arrays.get(target_key)
+        masks = arrays.get(mask_key)
+        if targets is None or masks is None:
+            return 0, 0.0, 0.0
+        valid = masks > 0
+        samples = int(valid.sum())
+        if not samples:
+            return 0, 0.0, 0.0
+        predictions = []
+        positions = np.flatnonzero(valid)
+        with torch.no_grad():
+            for start in range(0, len(positions), config.minibatch):
+                batch_idx = positions[start : start + config.minibatch]
+                batch = batch_from_samples(
+                    [
+                        {key: arrays[key][index] for key in KEYS}
+                        for index in batch_idx
+                    ],
+                    device=config.device,
+                )
+                action_tensor = torch.as_tensor(
+                    arrays["actions"][batch_idx],
+                    dtype=torch.long,
+                    device=config.device,
+                )
+                heads = model.predict_candidate_long_horizon(batch)
+                head = heads[head_index]
+                if powered:
+                    head = torch.expm1(torch.nn.functional.softplus(head))
+                predicted = head.gather(
+                    -1,
+                    action_tensor.unsqueeze(-1),
+                ).squeeze(-1)
+                predictions.append(predicted.float().cpu().numpy())
+        predicted_values = np.concatenate(predictions)
+        target_values = targets[valid]
+        return (
+            samples,
+            float(np.mean(np.abs(predicted_values - target_values))),
+            explained_variance(target_values, predicted_values),
+        )
+
+    (
+        candidate_final_power_samples,
+        candidate_final_power_mae,
+        candidate_final_power_ev,
+    ) = long_horizon_metrics(
+        target_key="candidate_final_power_targets",
+        mask_key="candidate_final_power_masks",
+        head_index=0,
+        powered=True,
+    )
+    (
+        candidate_final_allocation_samples,
+        candidate_final_allocation_mae,
+        candidate_final_allocation_ev,
+    ) = long_horizon_metrics(
+        target_key="candidate_final_allocation_targets",
+        mask_key="candidate_final_allocation_masks",
+        head_index=1,
+    )
+    (
+        candidate_terminal_cube_samples,
+        candidate_terminal_cube_mae,
+        candidate_terminal_cube_ev,
+    ) = long_horizon_metrics(
+        target_key="candidate_terminal_cube_targets",
+        mask_key="candidate_terminal_cube_masks",
+        head_index=2,
+    )
+    return {
+        "policy_loss": float(np.mean(policy_losses)) if policy_losses else 0.0,
+        "value_loss": float(np.mean(value_losses)) if value_losses else 0.0,
+        "entropy": float(np.mean(entropies)) if entropies else 0.0,
+        "objective_loss": (
+            float(np.mean(objective_losses))
+            if objective_losses
+            else 0.0
+        ),
+        "gradient_norm": float(np.mean(gradients)) if gradients else 0.0,
+        "approx_kl": float(np.mean(approximate_kl)) if approximate_kl else 0.0,
+        "clip_frac": (
+            float(np.mean(clip_fractions))
+            if clip_fractions
+            else 0.0
+        ),
+        "early_stop": early_stop,
+        "post_play_power_samples": post_play_power_samples,
+        "post_play_power_mae": post_play_power_mae,
+        "post_play_power_ev": post_play_power_ev,
+        "post_play_allocation_samples": post_play_allocation_samples,
+        "post_play_allocation_mae": post_play_allocation_mae,
+        "post_play_allocation_ev": post_play_allocation_ev,
+        "long_horizon_loss": (
+            float(np.mean(long_horizon_losses))
+            if long_horizon_losses
+            else 0.0
+        ),
+        "candidate_final_power_samples": candidate_final_power_samples,
+        "candidate_final_power_mae": candidate_final_power_mae,
+        "candidate_final_power_ev": candidate_final_power_ev,
+        "candidate_final_allocation_samples": (
+            candidate_final_allocation_samples
+        ),
+        "candidate_final_allocation_mae": candidate_final_allocation_mae,
+        "candidate_final_allocation_ev": candidate_final_allocation_ev,
+        "candidate_terminal_cube_samples": candidate_terminal_cube_samples,
+        "candidate_terminal_cube_mae": candidate_terminal_cube_mae,
+        "candidate_terminal_cube_ev": candidate_terminal_cube_ev,
+    }
+
+
+def actor_batch(
+    arrays: dict[str, np.ndarray],
+    indices: np.ndarray,
+    *,
+    device: str,
+) -> dict[str, Any]:
+    return batch_from_samples(
+        [
+            {key: arrays[key][index] for key in KEYS}
+            for index in indices
+        ],
+        device=device,
+    )
+
+
+def predict_critic(
+    critic,
+    arrays: dict[str, np.ndarray],
+    *,
+    config: PPOConfig,
+) -> tuple[np.ndarray, np.ndarray]:
+    critic.eval()
+    cube_values: list[np.ndarray] = []
+    win_probs: list[np.ndarray] = []
+    total = arrays["actions"].shape[0]
+    with torch.no_grad():
+        for start in range(0, total, max(1, config.minibatch)):
+            indices = np.arange(
+                start,
+                min(total, start + max(1, config.minibatch)),
+            )
+            batch = actor_batch(
+                arrays,
+                indices,
+                device=config.critic_device,
+            )
+            private = critic_batch_from_arrays(
+                arrays,
+                indices,
+                device=config.critic_device,
+            )
+            win_logits, cube_values_tensor = critic(batch, private)
+            cube_values.append(cube_values_tensor.float().cpu().numpy())
+            win_probs.append(
+                torch.sigmoid(win_logits).float().cpu().numpy()
+            )
+    return np.concatenate(cube_values), np.concatenate(win_probs)
+
+
+def train_critic(
+    critic,
+    optimizer,
+    arrays: dict[str, np.ndarray],
+    *,
+    config: PPOConfig,
+) -> dict[str, float]:
+    critic.train()
+    total = arrays["actions"].shape[0]
+    indices = np.arange(total)
+    loss_rows: list[float] = []
+    for _ in range(max(1, config.critic_epochs)):
+        np.random.shuffle(indices)
+        for start in range(0, total, max(1, config.minibatch)):
+            batch_idx = indices[start : start + max(1, config.minibatch)]
+            batch = actor_batch(
+                arrays,
+                batch_idx,
+                device=config.critic_device,
+            )
+            private = critic_batch_from_arrays(
+                arrays,
+                batch_idx,
+                device=config.critic_device,
+            )
+            win_logits, cube_values = critic(batch, private)
+            win_targets = torch.as_tensor(
+                arrays["win_targets"][batch_idx],
+                dtype=torch.float32,
+                device=config.critic_device,
+            )
+            cube_targets = torch.as_tensor(
+                arrays["terminal_targets"][batch_idx],
+                dtype=torch.float32,
+                device=config.critic_device,
+            )
+            win_loss = torch.nn.functional.binary_cross_entropy_with_logits(
+                win_logits,
+                win_targets,
+            )
+            cube_loss = torch.nn.functional.mse_loss(
+                cube_values,
+                cube_targets,
+            )
+            loss = win_loss + cube_loss
+            optimizer.zero_grad(set_to_none=True)
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(
+                critic.parameters(),
+                config.max_grad_norm,
+            )
+            optimizer.step()
+            loss_rows.append(float(loss.item()))
+    cube_values, win_probs = predict_critic(
+        critic,
+        arrays,
+        config=config,
+    )
+    win_targets = arrays["win_targets"]
+    brier = float(np.mean((win_probs - win_targets) ** 2))
+    return {
+        "loss": float(np.mean(loss_rows)) if loss_rows else 0.0,
+        "win_brier": brier,
+        "win_ev": explained_variance(win_targets, win_probs),
+        "cube_ev": explained_variance(
+            arrays["terminal_targets"],
+            cube_values,
+        ),
+    }
+
+
+def recompute_gae_from_values(
+    arrays: dict[str, np.ndarray],
+    values: np.ndarray,
+    *,
+    config: PPOConfig,
+) -> None:
+    returns = np.zeros_like(values, dtype=np.float32)
+    advantages = np.zeros_like(values, dtype=np.float32)
+    offset = 0
+    for raw_length in arrays["episode_lengths"].tolist():
+        length = int(raw_length)
+        last_gae = 0.0
+        next_value = 0.0
+        for local in range(length - 1, -1, -1):
+            index = offset + local
+            non_terminal = 1.0 - float(arrays["dones"][index])
+            delta = (
+                float(arrays["rewards"][index])
+                + config.gamma * next_value * non_terminal
+                - float(values[index])
+            )
+            last_gae = (
+                delta
+                + config.gamma * config.lam * non_terminal * last_gae
+            )
+            advantages[index] = last_gae
+            returns[index] = last_gae + values[index]
+            next_value = values[index]
+        offset += length
+    arrays["values"] = np.asarray(values, dtype=np.float32)
+    arrays["returns"] = returns
+    arrays["advantages"] = advantages
+
+
+def behaviour_clone_step(
+    model,
+    dataset: SampleSet,
+    optimizer,
+    *,
+    rng: np.random.Generator,
+    config: PPOConfig,
+) -> dict[str, float]:
+    total = len(dataset)
+    if total <= 0 or config.bc_coef <= 0:
+        return {"bc_loss": 0.0, "bc_samples": 0.0}
+    actions = dataset.actions
+    legal_mask = dataset.arrays["legal_mask"]
+    candidate_width = legal_mask.shape[1]
+    bounded_actions = np.clip(actions, 0, max(0, candidate_width - 1))
+    valid = (
+        (actions >= 0)
+        & (actions < candidate_width)
+        & legal_mask[np.arange(total), bounded_actions]
+    )
+    valid_indices = np.flatnonzero(valid)
+    if not len(valid_indices):
+        return {"bc_loss": 0.0, "bc_samples": 0.0}
+    count = min(max(1, config.bc_batch), len(valid_indices))
+    indices = rng.choice(
+        valid_indices,
+        size=count,
+        replace=False,
+    )
+    batch = {
+        key: torch.as_tensor(
+            dataset.arrays[key][indices],
+            device=config.device,
+        )
+        for key in KEYS
+    }
+    actions = torch.as_tensor(
+        dataset.actions[indices],
+        dtype=torch.long,
+        device=config.device,
+    )
+    logits, _value = model(batch)
+    log_probs = torch.nn.functional.log_softmax(
+        logits.masked_fill(~batch["legal_mask"].bool(), float("-inf")),
+        dim=-1,
+    )
+    loss = -log_probs.gather(-1, actions.unsqueeze(-1)).squeeze(-1).mean()
+    optimizer.zero_grad(set_to_none=True)
+    (config.bc_coef * loss).backward()
+    torch.nn.utils.clip_grad_norm_(
+        model.parameters(),
+        config.max_grad_norm,
+    )
+    optimizer.step()
+    return {
+        "bc_loss": float(loss.item()),
+        "bc_samples": float(count),
+    }
+
+
+def train_ppo(
+    *,
+    config: PPOConfig | None = None,
+    output_dir: Path,
+    resume: Path | None = None,
+    warm_start: Path | None = None,
+    registry: Registry | None = None,
+    deck: list[str] | None = None,
+    training_decks: list[list[str]] | None = None,
+    training_deck_weights: list[float] | None = None,
+    opponent_decks: list[list[str]] | None = None,
+    evaluation_decks: list[list[str]] | None = None,
+    strategy=None,
+    opponent_agents=None,
+    bc_dataset: SampleSet | None = None,
+    metadata: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    if not TORCH_AVAILABLE:  # pragma: no cover
+        raise RuntimeError("torch is not installed; install torch to train")
+    config = config or PPOConfig()
+    config.device = resolve_device(config.device)
+    config.critic_device = resolve_device(config.critic_device)
+    if config.parallel_envs < 1:
+        raise ValueError("parallel_envs must be positive")
+    if not 0.0 <= config.exploration <= 1.0:
+        raise ValueError("exploration must be between 0 and 1")
+    if not 0.0 <= config.learner_mix <= 1.0:
+        raise ValueError("learner_mix must be between 0 and 1")
+    registry = registry or default_registry()
+    vocab = CardVocab(registry)
+    profiles = StrategyProfiles.build(registry)
+    profile_errors = profiles.validate()
+    if profile_errors:
+        raise ValueError(
+            "strategy profile coverage is incomplete: "
+            + "; ".join(profile_errors[:20])
+        )
+    profile_manifest = profiles.manifest()
+    rng = random.Random(config.seed)
+    bc_rng = np.random.default_rng(config.seed)
+    torch.manual_seed(config.seed)
+    np.random.seed(config.seed)
+    model = _model_for(len(vocab), config)
+    if warm_start is not None:
+        warm_payload = torch.load(
+            warm_start,
+            map_location=config.device,
+            weights_only=False,
+        )
+        load_compatible_state_dict(
+            model,
+            warm_payload["state_dict"],
+        )
+    optimiser = torch.optim.AdamW(
+        model.parameters(),
+        lr=config.lr,
+        weight_decay=1e-4,
+    )
+    config.league.pfsp_floor = config.pfsp_floor
+    league = League(
+        model=model,
+        registry=registry,
+        device=config.device,
+        config=config.league,
+        profiles=profiles,
+    )
+    deck = list(deck or default_deck(registry))
+    if len(deck) != 12 or len(set(deck)) != 12:
+        raise ValueError("training deck must contain 12 unique card def ids")
+    if training_decks is not None:
+        training_decks = [list(candidate) for candidate in training_decks]
+        if not training_decks:
+            raise ValueError("training deck pool cannot be empty")
+        for candidate in training_decks:
+            if len(candidate) != 12 or len(set(candidate)) != 12:
+                raise ValueError(
+                    "every training deck must contain 12 unique card def ids"
+                )
+        if training_deck_weights is None:
+            training_deck_weights = [1.0] * len(training_decks)
+        training_weight_count = len(training_deck_weights)
+        if training_weight_count != len(training_decks):
+            raise ValueError(
+                "training deck weights must match the training deck pool"
+            )
+        if any(weight <= 0 for weight in training_deck_weights):
+            raise ValueError("training deck weights must be positive")
+    if opponent_decks is not None:
+        opponent_decks = [list(candidate) for candidate in opponent_decks]
+        if not opponent_decks:
+            raise ValueError("opponent deck pool cannot be empty")
+        for candidate in opponent_decks:
+            if len(candidate) != 12 or len(set(candidate)) != 12:
+                raise ValueError("every opponent deck must contain 12 unique card def ids")
+    if evaluation_decks is not None:
+        evaluation_decks = [list(candidate) for candidate in evaluation_decks]
+        if not evaluation_decks:
+            raise ValueError("evaluation deck pool cannot be empty")
+        for candidate in evaluation_decks:
+            if len(candidate) != 12 or len(set(candidate)) != 12:
+                raise ValueError(
+                    "every evaluation deck must contain 12 unique card def ids"
+                )
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    history: list[dict[str, Any]] = []
+    completed_updates = 0
+    best_score: tuple[float, float, float] | None = None
+    gates: list[dict[str, Any]] = []
+    critic_samples_seen = 0
+    critic_active = False
+    deck_stats: dict[str, dict[str, list[float]]] = {}
+    last_stage_gate: dict[str, Any] | None = None
+    sampled_location_ids = [
+        str(def_id)
+        for def_id in (
+            config.training_locations
+            or sorted(spec.def_id for spec in registry.locations.values())
+        )
+    ]
+    stage_location_counts = {
+        def_id: 0 for def_id in sampled_location_ids
+    }
+    training_card_ids = sorted(
+        {
+            card
+            for candidate in (training_decks or [deck])
+            for card in candidate
+        }
+    )
+    training_metadata = dict(metadata or {})
+    training_metadata.update(
+        {
+            "deck": list(deck),
+            "deck_sha256": sha256(
+                json.dumps(
+                    list(deck),
+                    separators=(",", ":"),
+                ).encode()
+            ).hexdigest(),
+            "strategy_profile_sha256": profile_manifest[
+                "profile_sha256"
+            ],
+            "strategy_catalogue_sha256": profile_manifest[
+                "catalogue_sha256"
+            ],
+            "training_deck_count": len(training_decks or [deck]),
+            "training_card_count": len(training_card_ids),
+            "evaluation_deck_count": len(
+                evaluation_decks or [deck]
+            ),
+            "generalist": bool(
+                training_decks is not None
+                or len(evaluation_decks or ()) > 1
+            ),
+        }
+    )
+    critic = (
+        SnapCritic(model.config).to(config.critic_device)
+        if config.separate_critic
+        else None
+    )
+    if critic is not None:
+        critic.copy_actor_encoder(model)
+    critic_optimizer = (
+        torch.optim.AdamW(
+            critic.parameters(),
+            lr=config.critic_lr,
+            weight_decay=1e-4,
+        )
+        if critic is not None
+        else None
+    )
+    champion = SnapPolicy(model.config).to(config.device)
+    champion.load_state_dict(model.state_dict())
+    champion.eval()
+
+    if resume is not None:
+        payload = torch.load(
+            resume,
+            map_location=config.device,
+            weights_only=False,
+        )
+        previous_state = payload["state_dict"]
+        added_parameters = [
+            key for key in model.state_dict() if key not in previous_state
+        ]
+        model.load_state_dict(previous_state, strict=False)
+        if payload.get("optimizer") and not added_parameters:
+            optimiser.load_state_dict(payload["optimizer"])
+        training_metadata["resume_added_parameters"] = added_parameters
+        training_metadata["optimizer_reset_for_new_parameters"] = bool(
+            added_parameters
+        )
+        if critic is not None and payload.get("critic_state_dict"):
+            critic.load_state_dict(payload["critic_state_dict"])
+        if critic_optimizer is not None and payload.get(
+            "critic_optimizer"
+        ):
+            critic_optimizer.load_state_dict(payload["critic_optimizer"])
+        if payload.get("league"):
+            league.load_state_dict(payload["league"])
+        if payload.get("champion_state_dict"):
+            champion.load_state_dict(
+                payload["champion_state_dict"],
+                strict=False,
+            )
+        else:
+            champion.load_state_dict(
+                model.state_dict(),
+                strict=False,
+            )
+        champion.eval()
+        history = list(payload.get("history", ()))
+        completed_updates = max(
+            (
+                int(item.get("update", 0))
+                for item in history
+            ),
+            default=0,
+        )
+        best = payload.get("best_score")
+        best_score = tuple(best) if best else None
+        gates = list(payload.get("gates", ()))
+        critic_samples_seen = int(payload.get("critic_samples_seen", 0))
+        critic_active = bool(payload.get("critic_active", False))
+        deck_stats = {
+            str(key): {
+                name: [float(value) for value in values]
+                for name, values in stats.items()
+            }
+            for key, stats in (payload.get("deck_stats") or {}).items()
+        }
+        last_stage_gate = payload.get("last_stage_gate")
+        for def_id, count in (
+            payload.get("stage_location_counts") or {}
+        ).items():
+            if str(def_id) in stage_location_counts:
+                stage_location_counts[str(def_id)] = int(count)
+        training_metadata.update(payload.get("metadata") or {})
+        previous_stage_config = (
+            (payload.get("config") or {}).get("curriculum") or {}
+        )
+        previous_stage_value = previous_stage_config.get("stage")
+        previous_stage = str(
+            getattr(
+                previous_stage_value,
+                "value",
+                previous_stage_value,
+            )
+        )
+        if (
+            previous_stage
+            and previous_stage != config.curriculum.stage.value
+        ):
+            training_metadata["previous_stage_history"] = {
+                "stage": previous_stage,
+                "updates": len(history),
+                "decisions": sum(
+                    int(item.get("samples", 0))
+                    for item in history
+                ),
+            }
+            history = []
+            completed_updates = 0
+            best_score = None
+            gates = []
+            stage_location_counts = {
+                def_id: 0 for def_id in sampled_location_ids
+            }
+        if payload.get("rng_state"):
+            rng.setstate(payload["rng_state"])
+        if payload.get("numpy_rng_state"):
+            np.random.set_state(payload["numpy_rng_state"])
+        if payload.get("torch_rng_state") is not None:
+            torch.set_rng_state(
+                payload["torch_rng_state"].detach().cpu()
+            )
+        if (
+            payload.get("torch_cuda_rng_state") is not None
+            and torch.cuda.is_available()
+        ):
+            torch.cuda.set_rng_state_all(
+                [
+                    state.detach().cpu().to(torch.uint8)
+                    for state in payload["torch_cuda_rng_state"]
+                ]
+            )
+        if warm_start is not None:
+            warm_payload = torch.load(
+                warm_start,
+                map_location=config.device,
+                weights_only=False,
+            )
+            load_compatible_state_dict(
+                model,
+                warm_payload["state_dict"],
+            )
+            if critic is not None:
+                critic.copy_actor_encoder(model)
+            champion.load_state_dict(model.state_dict())
+            champion.eval()
+    training_metadata["warm_start"] = (
+        str(warm_start) if warm_start is not None else None
+    )
+
+    def save_checkpoint(path: Path) -> None:
+        payload = {
+            "schema_version": 2,
+            "config": asdict(config),
+            "model_config": model.config.__dict__,
+            "state_dict": model.state_dict(),
+            "optimizer": optimiser.state_dict(),
+            "critic_config": (
+                model.config.__dict__ if critic is not None else None
+            ),
+            "critic_state_dict": (
+                critic.state_dict() if critic is not None else None
+            ),
+            "critic_optimizer": (
+                critic_optimizer.state_dict()
+                if critic_optimizer is not None
+                else None
+            ),
+            "champion_state_dict": champion.state_dict(),
+            "league": league.state_dict(),
+            "history": history,
+            "gates": gates,
+            "best_score": best_score,
+            "critic_samples_seen": critic_samples_seen,
+            "critic_active": critic_active,
+            "deck_stats": deck_stats,
+            "last_stage_gate": last_stage_gate,
+            "stage_location_counts": stage_location_counts,
+            "metadata": training_metadata,
+            "rng_state": rng.getstate(),
+            "numpy_rng_state": np.random.get_state(),
+            "torch_rng_state": torch.get_rng_state(),
+            "torch_cuda_rng_state": (
+                torch.cuda.get_rng_state_all()
+                if torch.cuda.is_available()
+                else None
+            ),
+        }
+        torch.save(payload, path)
+
+    def write_stage_artifacts() -> dict[str, Any]:
+        nonlocal last_stage_gate
+        decisions = sum(
+            int(item.get("samples", 0))
+            for item in history
+        )
+        matches = sum(
+            int(item.get("matches", 0))
+            for item in history
+        )
+        metric_keys = (
+            "own_total_power",
+            "power_per_energy",
+            "energy_spent",
+            "two_lane_win",
+            "second_lane_margin",
+            "overkill",
+            "allocation_potential",
+            "power_potential",
+        )
+        totals = {key: 0.0 for key in metric_keys}
+        weighted_matches = 0
+        for item in history:
+            values = item.get("strategy_metrics") or {}
+            count = int(item.get("matches", 0))
+            if not values or count <= 0:
+                continue
+            for key in metric_keys:
+                totals[key] += float(values.get(key, 0.0)) * count
+            weighted_matches += count
+        stage_metrics = {
+            key: totals[key] / max(1, weighted_matches)
+            for key in metric_keys
+        }
+        stage_metrics.update(
+            {
+                "decisions": decisions,
+                "matches": matches,
+            }
+        )
+        card_use_counts: dict[str, int] = {}
+        for item in history:
+            for def_id, count in (
+                item.get("card_use_counts") or {}
+            ).items():
+                card_use_counts[str(def_id)] = (
+                    card_use_counts.get(str(def_id), 0)
+                    + int(count)
+                )
+        stage_metrics["card_use_coverage"] = (
+            len(
+                [
+                    def_id
+                    for def_id in training_card_ids
+                    if card_use_counts.get(def_id, 0) > 0
+                ]
+            )
+            / max(1, len(training_card_ids))
+        )
+        stage_metrics["card_use_counts"] = card_use_counts
+        evaluations = [
+            item["eval_vs_greedy"]
+            for item in history
+            if "eval_vs_greedy" in item
+        ]
+        if evaluations:
+            evaluation = evaluations[-1]
+            evaluation_strategy = (
+                evaluation.get("strategy_metrics") or {}
+            )
+            for key in metric_keys:
+                if key in evaluation_strategy:
+                    stage_metrics[key] = float(
+                        evaluation_strategy[key]
+                    )
+            stage_metrics.update(
+                {
+                    "win_rate": float(evaluation["win_rate"]),
+                    "mean_cubes": float(evaluation["mean_cubes"]),
+                    "eval_matches": int(evaluation["matches"]),
+                }
+            )
+        sampling = location_sampling_report(
+            stage_location_counts,
+            sampled_location_ids,
+        )
+        if config.generalist_base_model:
+            gate = generalist_stage_decision(
+                config.curriculum,
+                stage_metrics,
+                decisions=decisions,
+                matches=matches,
+                card_use_coverage=stage_metrics["card_use_coverage"],
+                baseline=config.curriculum_baseline,
+                location_sampling=sampling,
+            )
+        else:
+            gate = stage_decision(
+                config.curriculum,
+                stage_metrics,
+                decisions=decisions,
+                matches=matches,
+                baseline=config.curriculum_baseline,
+                location_sampling=sampling,
+            )
+        stage = config.curriculum.stage.value
+        (output_dir / f"{stage}_metrics.json").write_text(
+            json.dumps(stage_metrics, indent=2),
+            encoding="utf-8",
+        )
+        (output_dir / "location_sampling.json").write_text(
+            json.dumps(sampling, indent=2),
+            encoding="utf-8",
+        )
+        (output_dir / "stage_gate.json").write_text(
+            json.dumps(gate, indent=2),
+            encoding="utf-8",
+        )
+        last_stage_gate = gate
+        return gate
+
+    def candidate_factory(package_strategy=None):
+        if package_strategy is not None:
+            return lambda: ConfidenceHybridAgent(
+                model,
+                registry=registry,
+                strategy=package_strategy,
+                device=config.device,
+                margin=config.hybrid_margin,
+                profiles=profiles,
+            )
+        return lambda: PolicyAgent(
+            model,
+            registry=registry,
+            device=config.device,
+            deterministic=True,
+            name="candidate",
+            strategy=package_strategy,
+            profiles=profiles,
+        )
+
+    def champion_factory(package_strategy=None):
+        if package_strategy is not None:
+            return lambda: ConfidenceHybridAgent(
+                champion,
+                registry=registry,
+                strategy=package_strategy,
+                device=config.device,
+                margin=config.hybrid_margin,
+                profiles=profiles,
+            )
+        return lambda: PolicyAgent(
+            champion,
+            registry=registry,
+            device=config.device,
+            deterministic=True,
+            name="champion",
+            strategy=package_strategy,
+            profiles=profiles,
+        )
+
+    def benchmark_factories():
+        result = [
+            (
+                "greedy",
+                lambda: GreedyAgent(
+                    registry=registry,
+                    profiles=profiles,
+                ),
+            )
+        ]
+        if strategy is not None:
+            result.append(
+                (
+                    "combo",
+                    lambda: ComboAgent(strategy, registry=registry),
+                )
+            )
+        return result
+
+    def opponent_deck_weight(candidate: list[str]) -> float:
+        key = "|".join(sorted(candidate))
+        outcomes = deck_stats.get(key, {}).get("outcomes", ())
+        win_rate = float(np.mean(outcomes)) if outcomes else 0.5
+        weight = (1.0 - win_rate) ** 2 + config.pfsp_floor
+        if outcomes and win_rate < config.hard_deck_threshold:
+            weight *= 1.0 + (
+                config.hard_deck_threshold - win_rate
+            )
+        return weight
+
+    started = time.time()
+    for step in range(1, config.updates + 1):
+        update = completed_updates + step
+        deck_weights = [
+            opponent_deck_weight(candidate)
+            for candidate in (opponent_decks or [deck])
+        ]
+        rollout = collect_update(
+            model,
+            registry=registry,
+            vocab=vocab,
+            league=league,
+            rng=rng,
+            config=config,
+            deck=deck,
+            training_decks=training_decks,
+            training_deck_weights=training_deck_weights,
+            opponent_decks=opponent_decks,
+            opponent_deck_weights=(
+                deck_weights if opponent_decks is not None else None
+            ),
+            strategy=strategy,
+            opponent_agents=opponent_agents,
+            profiles=profiles,
+        )
+        if config.trace_matches and rollout.get("traces"):
+            with (output_dir / "matches.jsonl").open(
+                "a", encoding="utf-8"
+            ) as trace_file:
+                for trace in rollout["traces"]:
+                    trace_file.write(
+                        json.dumps(trace, ensure_ascii=False) + "\n"
+                    )
+        if rollout["samples"] == 0:
+            break
+        for match in rollout["matches"]:
+            for def_id in match.get("location_triplet", ()):
+                spec = registry.try_location(str(def_id))
+                if (
+                    spec is not None
+                    and spec.def_id in stage_location_counts
+                ):
+                    stage_location_counts[spec.def_id] += 1
+            key = "|".join(sorted(match["deck"]))
+            box = deck_stats.setdefault(
+                key,
+                {"outcomes": [], "cubes": []},
+            )
+            outcome = (
+                0.5
+                if match["winner"] is None
+                else 1.0
+                if match["winner"] == 0
+                else 0.0
+            )
+            cube = (
+                float(match["cubes"])
+                if match["winner"] == 0
+                else -float(match["cubes"])
+                if match["winner"] == 1
+                else 0.0
+            )
+            box["outcomes"] = (box["outcomes"] + [outcome])[-32:]
+            box["cubes"] = (box["cubes"] + [cube])[-32:]
+
+        critic_metrics: dict[str, float] = {}
+        value_only = False
+        if critic is not None:
+            actor_values = rollout["arrays"]["values"].copy()
+            critic_values, critic_win_probs = predict_critic(
+                critic,
+                rollout["arrays"],
+                config=config,
+            )
+            critic_metrics = train_critic(
+                critic,
+                critic_optimizer,
+                rollout["arrays"],
+                config=config,
+            )
+            critic_metrics["cube_mae"] = float(
+                np.mean(
+                    np.abs(
+                        critic_values
+                        - rollout["arrays"]["terminal_targets"]
+                    )
+                )
+            )
+            critic_metrics["observed_win_rate"] = float(
+                np.mean(critic_win_probs)
+            )
+            critic_samples_seen += rollout["samples"]
+            value_only = critic_samples_seen <= config.critic_warmup
+            if not value_only and not critic_active:
+                actor_cube_ev = explained_variance(
+                    rollout["arrays"]["terminal_targets"],
+                    actor_values,
+                )
+                critic_metrics["actor_cube_ev"] = actor_cube_ev
+                critic_active = bool(
+                    critic_metrics["cube_ev"] > actor_cube_ev
+                    and critic_metrics["win_brier"] < 0.25
+                )
+            if critic_active:
+                recompute_gae_from_values(
+                    rollout["arrays"],
+                    critic_values,
+                    config=config,
+                )
+            else:
+                recompute_gae_from_values(
+                    rollout["arrays"],
+                    actor_values,
+                    config=config,
+                )
+            critic_metrics["active"] = float(critic_active)
+        if value_only:
+            metrics = {
+                "policy_loss": 0.0,
+                "value_loss": 0.0,
+                "entropy": 0.0,
+                "gradient_norm": 0.0,
+                "approx_kl": 0.0,
+                "clip_frac": 0.0,
+                "value_only": True,
+            }
+        else:
+            metrics = ppo_update(
+                model,
+                rollout["arrays"],
+                optimiser,
+                config,
+                train_value=not critic_active,
+            )
+            if config.bc_coef > 0 and bc_dataset is not None:
+                metrics.update(
+                    behaviour_clone_step(
+                        model,
+                        bc_dataset,
+                        optimiser,
+                        rng=bc_rng,
+                        config=config,
+                    )
+                )
+        metrics["critic"] = critic_metrics
+        wins = sum(1 for m in rollout["matches"] if m["winner"] == 0)
+        losses = sum(1 for m in rollout["matches"] if m["winner"] == 1)
+        decided = wins + losses
+        cube_delta = sum(
+            (
+                m["cubes"]
+                if m["winner"] == 0
+                else -m["cubes"]
+            )
+            for m in rollout["matches"]
+            if m["winner"] is not None
+        )
+        metrics.update(
+            {
+                "update": update,
+                "samples": rollout["samples"],
+                "matches": len(rollout["matches"]),
+                "train_win_rate": wins / max(1, decided),
+                "train_cube_ev": cube_delta / max(1, len(rollout["matches"])),
+                "train_retreats": sum(
+                    m["retreat_player"] == 0
+                    for m in rollout["matches"]
+                ),
+                "strategy_metrics": rollout.get(
+                    "strategy_metrics",
+                    {},
+                ),
+                "card_use_counts": {
+                    def_id: sum(
+                        int(match.get("card_uses", {}).get(def_id, 0))
+                        for match in rollout["matches"]
+                    )
+                    for def_id in training_card_ids
+                },
+            }
+        )
+        if (
+            not value_only
+            and (
+                step % config.eval_every == 0
+                or step == config.updates
+            )
+        ):
+            evaluation_agent = (
+                ConfidenceHybridAgent(
+                    model,
+                    registry=registry,
+                    strategy=strategy,
+                    device=config.device,
+                    margin=config.hybrid_margin,
+                    profiles=profiles,
+                )
+                if strategy is not None
+                else PolicyAgent(
+                    model,
+                    registry=registry,
+                    device=config.device,
+                    name="candidate",
+                    profiles=profiles,
+                )
+            )
+            if evaluation_decks is not None:
+                metrics["eval_vs_greedy"] = evaluate_deck_panel(
+                    evaluation_agent,
+                    GreedyAgent(
+                        registry=registry,
+                        profiles=profiles,
+                    ),
+                    decks=evaluation_decks,
+                    matches=config.eval_matches,
+                    seed=config.seed,
+                    registry=registry,
+                    curriculum=config.curriculum,
+                    location_pool=config.training_locations,
+                )
+            else:
+                metrics["eval_vs_greedy"] = evaluate(
+                    evaluation_agent,
+                    GreedyAgent(
+                        registry=registry,
+                        profiles=profiles,
+                    ),
+                    matches=config.eval_matches,
+                    seed=config.seed,
+                    registry=registry,
+                    deck0=deck,
+                    deck1=deck,
+                    curriculum=config.curriculum,
+                    location_pool=config.training_locations,
+                )
+            evaluation = metrics["eval_vs_greedy"]
+            score = (
+                float(evaluation["mean_cubes"]),
+                float(evaluation["win_rate"]),
+                -float(evaluation["retreats"]),
+            )
+            if best_score is None or score > best_score:
+                best_score = score
+                save_checkpoint(output_dir / "best.pt")
+                (output_dir / "best.json").write_text(
+                    json.dumps(
+                        {
+                            "update": update,
+                            "score": {
+                                "mean_cubes": score[0],
+                                "win_rate": score[1],
+                                "negative_retreats": score[2],
+                            },
+                            "eval_vs_greedy": evaluation,
+                        },
+                        indent=2,
+                    ),
+                    encoding="utf-8",
+                )
+            if config.gate_matches >= 2:
+                gate_decks = opponent_decks or [deck]
+                benchmarks = benchmark_factories()
+                pure_report = paired_benchmark_panel(
+                    candidate_factory=candidate_factory(),
+                    champion_factory=champion_factory(),
+                    benchmarks=benchmarks,
+                    matches=config.gate_matches,
+                    seed=config.seed,
+                    deck=deck,
+                    opponent_decks=gate_decks,
+                    candidate_decks=evaluation_decks or [deck],
+                    registry=registry,
+                )
+                pure_decision = promotion_decision(
+                    pure_report,
+                    min_gain=config.gate_min_gain,
+                    min_champion_rate=config.gate_min_champion_rate,
+                )
+                package_report = pure_report
+                package_decision = pure_decision
+                if strategy is not None:
+                    package_report = paired_benchmark_panel(
+                        candidate_factory=candidate_factory(strategy),
+                        champion_factory=champion_factory(strategy),
+                        benchmarks=benchmarks,
+                        matches=config.gate_matches,
+                        seed=config.seed,
+                        deck=deck,
+                        opponent_decks=gate_decks,
+                        candidate_decks=evaluation_decks or [deck],
+                        registry=registry,
+                    )
+                    package_decision = promotion_decision(
+                        package_report,
+                        min_gain=config.gate_min_gain,
+                        min_champion_rate=config.gate_min_champion_rate,
+                    )
+                gate = {
+                    "update": update,
+                    "pure": {
+                        "report": pure_report,
+                        "decision": pure_decision,
+                    },
+                    "package": {
+                        "report": package_report,
+                        "decision": package_decision,
+                    },
+                    "promoted": bool(
+                        pure_decision["accepted"]
+                        and package_decision["accepted"]
+                    ),
+                }
+                if gate["promoted"]:
+                    champion.load_state_dict(model.state_dict())
+                    champion.eval()
+                gates.append(gate)
+                compact_gate = json.loads(json.dumps(gate))
+                for side in ("pure", "package"):
+                    compact_gate[side]["report"].pop("rows", None)
+                metrics["gate"] = compact_gate
+                (output_dir / "gate.json").write_text(
+                    json.dumps(compact_gate, indent=2),
+                    encoding="utf-8",
+                )
+        history.append(metrics)
+        stage_gate = write_stage_artifacts()
+        metrics["stage_gate"] = {
+            "stage": stage_gate["stage"],
+            "advance": stage_gate["advance"],
+            "blockers": stage_gate["blockers"],
+        }
+        print(
+            f"update {update}: samples={metrics['samples']} "
+            f"pi={metrics['policy_loss']:.4f} v={metrics['value_loss']:.4f} "
+            f"win={metrics['train_win_rate']:.3f} "
+            f"cube={metrics['train_cube_ev']:.3f} "
+            f"retreats={metrics['train_retreats']}",
+            flush=True,
+        )
+        (output_dir / "metrics.json").write_text(
+            json.dumps(
+                {
+                    "updates": len(history),
+                    "history": history,
+                    "seconds": round(time.time() - started, 2),
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        (output_dir / "deck_stats.json").write_text(
+            json.dumps(
+                {
+                    key: {
+                        "games": len(values["outcomes"]),
+                        "win_rate": float(
+                            np.mean(values["outcomes"])
+                        ),
+                        "mean_cubes": float(
+                            np.mean(values["cubes"])
+                        ),
+                    }
+                    for key, values in sorted(deck_stats.items())
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        (output_dir / "opponent_stats.json").write_text(
+            json.dumps(league.describe(), indent=2),
+            encoding="utf-8",
+        )
+        (output_dir / "league.json").write_text(
+            json.dumps(
+                {
+                    "snapshots": len(league.snapshots),
+                    "results": league.results,
+                    "pfsp_floor": config.pfsp_floor,
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        if update % config.snapshot_every == 0:
+            league.snapshot()
+            save_checkpoint(
+                output_dir / f"checkpoint-{update:06d}.pt"
+            )
+        save_checkpoint(output_dir / "latest.pt")
+    save_checkpoint(output_dir / "latest.pt")
+    final_stage_gate = write_stage_artifacts()
+    save_checkpoint(
+        output_dir
+        / f"stage-{config.curriculum.stage.value}.pt"
+    )
+    result = {
+        "updates": len(history),
+        "history": history,
+        "seconds": round(time.time() - started, 2),
+        "stage_gate": final_stage_gate,
+    }
+    (output_dir / "metrics.json").write_text(
+        json.dumps(result, indent=2), encoding="utf-8"
+    )
+    return result

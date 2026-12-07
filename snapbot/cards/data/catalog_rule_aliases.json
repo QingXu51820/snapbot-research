@@ -1,0 +1,994 @@
+{
+  "version": 1,
+  "catalog_version": "4190e8b6d8bf1476",
+  "semantic_changes_requiring_overrides": {
+    "CastleDoomstadt": "The old rule added DoomGuard after turn 3; the candidate grants Max Energy on turn 4.",
+    "YashidaBase": "The old rule destroyed the last arriving card; the candidate has no effect."
+  },
+  "aliases": {
+    "Angel": {
+      "source_hash": "55cd3c6bdf0bbadfb24abdb597de166bea5e915589b8c0409dd4ba416c3e17b0",
+      "previous_text_hash": "c410c31b61663deb86a058dfb7e5a5ecea2967a0aa772399e5e7dd2070fbba0e",
+      "candidate_text_hash": "e2951eda05e42a4a95325c3855c624e3b09386d70490ab02931774f534c3de7d",
+      "previous_text": "When one of your cards is destroyed, this flies out of your hand or deck to replace it.",
+      "candidate_text": "When an ally is destroyed, this flies out of your hand or deck to replace it.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Annihilus": {
+      "source_hash": "6d4d831bb66ec2c3bba3859cfe2cb2d9ad436cce14bfb74c0bacc99058a5e200",
+      "previous_text_hash": "fc18719db758ea109545619977a757b65872a0022b48e786b5633d22a72b9958",
+      "candidate_text_hash": "648ec4b7730b5893df3ed1e9bb3f8256b0ec4d09c18326e9d9943f4601fd1d36",
+      "previous_text": "On Reveal: Your cards with Power below 0 switch sides. Destroy those that can't.",
+      "candidate_text": "On Reveal: Allies with Power below 0 switch sides. Destroy those that can't.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "ArchangelHorseman": {
+      "source_hash": "404cac05b5caa326484d3edba0ab4f198f5cdbbf951066acb4ec63c07ddbe80d",
+      "previous_text_hash": "ffe915dacbd79afb81b1c131460a645866b46b20397a640ad369f4c1e67ff1f9",
+      "candidate_text_hash": "75d9398bb8651e991af5b42510f261e29b548e7154feca017d88bcf04e2d4b85",
+      "previous_text": "Objective: Your cards are destroyed 4 times ➤ Resurrect one here with +5 Power.",
+      "candidate_text": "Objective: Allies are destroyed 4 times ➤ Resurrect one here with +5 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "ArnimZola": {
+      "source_hash": "24a52081da4abc8d67c2115b77231bc0c91d5d6e08d97c49580706cd7ed67a50",
+      "previous_text_hash": "9cf2bb8d6c6b247232db2152f32ad61c4275ed9018a05e2a6982b4c1b0630e10",
+      "candidate_text_hash": "65a053b4cc44ac8693961968c767ca4d3f7d6bdaf67287e3edcc07a49ea4c842",
+      "previous_text": "On Reveal: Destroy one of your other cards here to copy it at the other locations.",
+      "candidate_text": "On Reveal: Destroy another ally here to copy it at the other locations.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Aurora": {
+      "source_hash": "0692af975a823ca6b359daf3c538c8551a92503ab5d6419ea930f697d682bcc3",
+      "previous_text_hash": "f8e6965d6137a86ea89789c3a510293e0b3563f312c929960dbac48e60b041f0",
+      "candidate_text_hash": "506029bdd8315a887657d3284017c8dff1ca4f1b77509c81574cbdff4254ed4d",
+      "previous_text": "On Reveal: Give one of your other On Reveal cards at each location +2 Power. Repeat for Ongoing , Activate , and End of Turn .",
+      "candidate_text": "On Reveal: Give another allied On Reveal card at each location +2 Power. Repeat for Ongoing , Activate , and End of Turn .",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "AwesomeAndy": {
+      "source_hash": "58fa014599895288b89a1c340da5d40ae57c6174080d0f4dea3ea948d58eb85e",
+      "previous_text_hash": "6dfa608fa5643ded8d779b2ed3e81e8b95a1e966ab3f4ca272cb95b8212fe486",
+      "candidate_text_hash": "40fc919694253d6c3ad7e1917dafbc1339a77b2dac1f75a8c041e7dc094d6e95",
+      "previous_text": "Activate: Give one of your cards at each other location +2 Power.",
+      "candidate_text": "Activate: Give an ally at each other location +2 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Bastion": {
+      "source_hash": "27568968e2810c0956089df48283e778265a8769aeac62afa8f5bc3f6e6404fd",
+      "previous_text_hash": "173ca484a28496ef442b5a4de67c692b58d2f682e997f6b9d7134173679eb679",
+      "candidate_text_hash": "1a14269d6f95ef3743cb9bcfe880c4536b16c1011a9b9572c6dbeac410bffcdb",
+      "previous_text": "On Reveal: Add copies of your other cards here to your hand. Set their Costs to 2 and Power to 3.",
+      "candidate_text": "On Reveal: Add copies of other allies here to your hand. Set their Costs to 2 and Power to 3.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "BlueMarvel": {
+      "source_hash": "7532fd286e0d1edc70e295fe62d57a5e699b3fec31b9671211b831b7488943b6",
+      "previous_text_hash": "aac838451dd6488c2378a052afea7c02ee38976c4c0655cc6ea618ad8de96aea",
+      "candidate_text_hash": "c7d3be68557c8ce177405c621b06fd6c5465ed603aff76d7fe75ac466fa6c502",
+      "previous_text": "Ongoing: Your other cards have +1 Power.",
+      "candidate_text": "Ongoing: Other allies have +1 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Bullseye": {
+      "source_hash": "68a14a614079ed012a3a5d46361acc4ab1053c58785938d180f6e9eb91af8f61",
+      "previous_text_hash": "d3e2058c12afc75e84bb0c39e06cdbf5516ebf174602bab33a4d429ca79db4a8",
+      "candidate_text_hash": "54c6ab21656aea8ffeacd4cd245fbdbe5630fb18a85385f2b411a420e37832f4",
+      "previous_text": "Activate: Discard all cards that cost 1 or less from your hand. Afflict that many different enemy cards with -2 Power.",
+      "candidate_text": "Activate: Discard all cards that cost 1 or less from your hand. Afflict that many different enemies with -2 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "CalibanHorseman": {
+      "source_hash": "4ab76ebd9ea03b009988b571daccd248178342335b186cab7aef506c77aa6395",
+      "previous_text_hash": "0e82c000c2bb13b47eba779c3c9d159f3f7b7fda95c68b118e77c14d5217b034",
+      "candidate_text_hash": "755b18bd2cf0edcc0371ee23888e8f798ecba9d7ce473a154f921a00aae3d77a",
+      "previous_text": "Objective: Have 3 cards that are 4-Cost or more in play ➤ Afflict the highest-Cost enemy card with -6 Power.",
+      "candidate_text": "Objective: Have 3 allies that are 4-Cost or more ➤ Afflict the highest-Cost enemy with -6 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "CaptainAmerica": {
+      "source_hash": "43abdd91eeb7ddb35a786c0b6b051ef1578e2fdc04f14d53e997578351ddffec",
+      "previous_text_hash": "b1eb451f8772938049e26fe78da21099c9575f6d0014e15587262512f884b2df",
+      "candidate_text_hash": "969b375bc5236b74ba81327cb942a4dc89f98073464da4e5511778493ad96bb0",
+      "previous_text": "Ongoing: Your other Ongoing cards here have +2 Power.",
+      "candidate_text": "Ongoing: Other Ongoing allies here have +2 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Carnage": {
+      "source_hash": "0941d56da57b8dfb91fdee3f0487991e8e2a023e962a0e470736e9e22b04e332",
+      "previous_text_hash": "1bd04d921bee86a7a4a39e0029ec9eeb39ca32d4895444e4da1346295c60eea8",
+      "candidate_text_hash": "94d5bfce1144055cf3c038f6a1321c20f0309e2d8c21fca356cb175945f43028",
+      "previous_text": "On Reveal: Destroy your other cards here. +2 Power for each destroyed.",
+      "candidate_text": "On Reveal: Destroy other allies here. +2 Power for each destroyed.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Clubhouse": {
+      "source_hash": "5b83379cb9dda2238482f55db36fc1223d7bc8037c540964d65ea63c515f3913",
+      "previous_text_hash": "4370ce1baf103b2418e7919e5b41f967999ff555b46eea0bcf0b99543baf16ec",
+      "candidate_text_hash": "3f1133b0ac09e5aca21c4e281624b7bcc1b6d38087426e005b9cf368479532d9",
+      "previous_text": "Fill this to give your cards at other locations +1 Power.",
+      "candidate_text": "Fill this to give allies at other locations +1 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "CrimsonBehemoth": {
+      "source_hash": "0cbb04b82fa646dfca550368c67899fd13aa726023b957ef3826c7fd59f66eca",
+      "previous_text_hash": "98d32d312a189bdea792668bb8441b0cf9eef15599c86bb4ac463e8b6358d031",
+      "candidate_text_hash": "432bd05841338be581e61276ab4e9610cd1ddf34740dcdb32102383ffb78d0df",
+      "previous_text": "On Reveal: Steal all the Power of a front-row enemy card here.",
+      "candidate_text": "On Reveal: Steal all the Power of a front-row enemy here.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Danger": {
+      "source_hash": "268b2454949548bee52f7336f8a67df19237cdca874278e5d65f24a55e2416ff",
+      "previous_text_hash": "0d9b7fff4d4af099acbc34e3e678e163891dfee87eaf447c1e9a0900fd4b8865",
+      "candidate_text_hash": "c5bdaffcf1a4b6fbdfca643e01b31a83f17cdf6d2370498562537aee3c977217",
+      "previous_text": "Activate: Destroy an enemy card here with less Power.",
+      "candidate_text": "Activate: Destroy an enemy here with less Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "DeafeningChord": {
+      "source_hash": "f70f7c22c0c43b33efd24c435a2b9c925a70e7e2c217f25fcaa266b27fbdb05c",
+      "previous_text_hash": "c829a54dfebf920d09cde8bb5e54c32e60beb30a7e61e5203f7068ac5895a922",
+      "candidate_text_hash": "a9edd25b47aa654bfbec9113e86f999720a28c88ccb4ac2d9c2781dbd824f308",
+      "previous_text": "On Reveal: Remove the text of a 3-Cost or lower enemy character here.",
+      "candidate_text": "On Reveal: Remove the text of a 3-Cost or lower enemy here.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Deathlok": {
+      "source_hash": "d60db51a611dd9398ec0480be55409a555240bd110a7fd06707774cf514a9927",
+      "previous_text_hash": "4f18fd65a7088a55eea718e77656f8ae0f8a5d37ad43afc5eed4f5469c32103e",
+      "candidate_text_hash": "a11899949c621d01474868d721f6362bf48547fe8f2c84c92a495c63da153502",
+      "previous_text": "On Reveal: Destroy your other cards here.",
+      "candidate_text": "On Reveal: Destroy other allies here.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Destroyer": {
+      "source_hash": "b74352a222db9f379a7780c6058ad6e1a2581cf447468b9196c3097c7ca3f726",
+      "previous_text_hash": "5b023be6d4e6410b34418417655686e1934a094d384aa8497011469d3981eb53",
+      "candidate_text_hash": "8fa8fcd30fc0d00f0918679d71a3be35460e48ca66fc85f8b75077f6fb1f4f93",
+      "previous_text": "On Reveal: Destroy your cards at other locations.",
+      "candidate_text": "On Reveal: Destroy allies at other locations.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Diamondback": {
+      "source_hash": "9475d9c0f6d2b8bb4b378893ddc2217f9a6448c882178ce692e2b1529018de40",
+      "previous_text_hash": "dcae2e2781809c3bbe166c1871f0146b2efff1e125e7ab48676f7434cbc525df",
+      "candidate_text_hash": "207027d146e5c92a621ff633fdb86408a9311bf2eee926662f65ea438caeea8c",
+      "previous_text": "Ongoing: Enemy cards here afflicted with negative Power have an additional -2 Power.",
+      "candidate_text": "Ongoing: Enemies here afflicted with negative Power have an additional -2 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "DoctorStrange": {
+      "source_hash": "64901069ad85615a9bd9b293e1bb1d63d0603a41d53f3255d4ed55ff2b94eb1e",
+      "previous_text_hash": "6a1646001d427b4cf9d86508c1d708df6c4335b9df3ab8b109279aa9e8a4fe47",
+      "candidate_text_hash": "68cf264491fe474d3b1a0bdc0403409ababa2da5492a453923612a8cb90a8945",
+      "previous_text": "On Reveal: Move your highest-Power card(s) to this location.",
+      "candidate_text": "On Reveal: Move the highest-Power other allies to this location.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "DoomBot2099": {
+      "source_hash": "b9eccfda5059a023592e9dbea31a44cbd248a0a6adb913031faa9bde159b1f6e",
+      "previous_text_hash": "8ec462f00c1ea6359c4f38355f79c8682dc9b2b862790f73a8870a01424661bd",
+      "candidate_text_hash": "2589ac5e50e2a49cb88ded05918b747baf9944c6260e497fe4e61a1d665c9d8a",
+      "previous_text": "Ongoing: Your other DoomBots and Doom have +1 Power.",
+      "candidate_text": "Ongoing: Other allied DoomBots and Doom have +1 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Elektra": {
+      "source_hash": "37682f66f341de59c981d5c7419e0bdff1d1a79ece866a84d31b90a840cf0a83",
+      "previous_text_hash": "3490f60c463cbcc1bd58f2e754ab88b97c59bd408547eddc60b4386cf58cae64",
+      "candidate_text_hash": "0445014d392cbed9deba7f3f0758136d2e6d7f19b7712cfefef749bcca52f927",
+      "previous_text": "On Reveal: Destroy an enemy 1-Cost card here.",
+      "candidate_text": "On Reveal: Destroy a 1-Cost enemy here.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "EssexsLab": {
+      "source_hash": "f550d850f037664fced16d90ad76787ae97f4632a6e3bbe7fad8f8dd7d9bffd8",
+      "previous_text_hash": "b4551c8a2b398729fac7ac8f2212c3b21a400a5677252f9f0fe2ce523a24b4b8",
+      "candidate_text_hash": "e9f44c55d0840f643276226b2f1f50235b65f5f8cf1b20156a68e2821d9f2721",
+      "previous_text": "After turn 4, destroy a card. Your others here split its Power.",
+      "candidate_text": "After turn 4, destroy a card. Allies here split its Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Excalibur": {
+      "source_hash": "0e33ca79949dca2f4bb21e4d41d3caf5e5d867f5af5c91bd2a94521dc1111195",
+      "previous_text_hash": "9a92a7adbbd7da2bf9d6ac198df440869ae6624e0629c49352c4595c553c9bbe",
+      "candidate_text_hash": "8504218827ee04f40c0a8861ed3acde619ea36415258c9baa2fe591e4f2408e5",
+      "previous_text": "Ongoing: Your 4-Cost or more cards have +2 Power.",
+      "candidate_text": "Ongoing: 4-Cost or more allies have +2 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Falcon": {
+      "source_hash": "cf185f5785ae2c203a2605e51e03893dfa62f293a802319422eb49baf54ec7ae",
+      "previous_text_hash": "adbc953b2389cbe4261126eb4f2cea2b69ed32846ea24d52634222dfb41167ce",
+      "candidate_text_hash": "4154eab633a50a61ef12bfb75f66de6e73e02f248af7e3fc0ea9e436d0990eb1",
+      "previous_text": "On Reveal: Return your 1-Cost cards to your hand.",
+      "candidate_text": "On Reveal: Return 1-Cost allies to your hand.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "FanFei": {
+      "source_hash": "1167ed41e534f64845b403b78ae101d86c0f805832d72032a7b21578bed56926",
+      "previous_text_hash": "e277e9e45a733fb21ca549c398160c088e8fcd5307099690aab138b22a6c8270",
+      "candidate_text_hash": "eb58e99aa50ec231fea33fb0a8dcf911d7166f44285a74c0cd4c5b71f60d3c03",
+      "previous_text": "Activate: Give your other cards here +1 Power and move them to the right.",
+      "candidate_text": "Activate: Give other allies here +1 Power and move them to the right.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Fantasticar": {
+      "source_hash": "0e52fbcdab26a91d6c26392cf5e16600cb2c63652984cb4bf0524291f46146b8",
+      "previous_text_hash": "54598dbecbe1365a144aca0acd2e45ddb4b97a021770442505b723d9e463ee16",
+      "candidate_text_hash": "b5a34ebf51a9543afa4e0f9eea667964f48f2c2d3da686b297e01b675ac48ec1",
+      "previous_text": "Activate: Give your End of Turn cards +2 Power.",
+      "candidate_text": "Activate: Give allied End of Turn cards +2 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "FastballSpecial": {
+      "source_hash": "8945a071d99603397c19da3b5c98859ad8545e1ce9d51ec4673e6be4f28324d7",
+      "previous_text_hash": "6f444e7fb81e5e8dacb66aab8ebdb3561c39b3fd39d1e21c10455db41f00d9a0",
+      "candidate_text_hash": "f80cd0c833e96a3393b0ddc02958047f298ae3e19e0bfe87ed30f775928e0884",
+      "previous_text": "On Reveal: Destroy your highest-Power card here to afflict an enemy card here with that much negative Power.",
+      "candidate_text": "On Reveal: Destroy the highest-Power ally here to afflict an enemy here with that much negative Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Firehair": {
+      "source_hash": "9e65a3564286c38ad69d768ebc28140d4d770c9964a34d3c2728fe076becd72a",
+      "previous_text_hash": "156774630d9786785b8f762e4095d62c911243c4dc1d5797359b28c35925d4eb",
+      "candidate_text_hash": "c791d399c8d5dad25a2340819765a31cb6d685315616071326e2b858c71b3768",
+      "previous_text": "When one of your cards is destroyed, this uses that card’s On Reveal .",
+      "candidate_text": "When an ally is destroyed, this uses that card’s On Reveal .",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "FlamesOfTheFaltine": {
+      "source_hash": "50c7a804160aac3feab16523f885319318722d187fa81546605446f71f4fc891",
+      "previous_text_hash": "7c7ef01616eeb0ae834956dd8cac618b09009f73d2c0ebb98e6cd3f8831ed7f1",
+      "candidate_text_hash": "5ae6cab1a105a4b466d778375cfac67c1f1d07659b79bfb12c7bb5bcd93a335a",
+      "previous_text": "On Reveal: Afflict an enemy card here with -3 Power.",
+      "candidate_text": "On Reveal: Afflict an enemy here with -3 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "FlightHarness": {
+      "source_hash": "f2c74f6de107f4aff6440cd32ad2ee7ac7d389bf53aa49edbb93e30f22c45cf0",
+      "previous_text_hash": "a88d706f8e78af64b2804146244d27d674b32dbad594c82f2da4ac4ce6401215",
+      "candidate_text_hash": "f69edc73d912115ddacb852bc8f2eeb9d2836245eb745466dc2e2ccf6c259b6b",
+      "previous_text": "On Reveal: Give your highest-Power card here +1 Power and move it to the right.",
+      "candidate_text": "On Reveal: Give the highest-Power ally here +1 Power and move it to the right.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "FriendlyNeighborhoodCarnage": {
+      "source_hash": "490b3d644d5cfe75b746e8a508ae1968257ba1400892c6f4bdf42baa16d89963",
+      "previous_text_hash": "903f3f70189d23c30f0a90687e78bd5c9425e451e38834527922d97391cf5320",
+      "candidate_text_hash": "f748aca66dbada8db4a09c3c613a632174d87a5b3b301b19ab6ab631c45cccbf",
+      "previous_text": "On Reveal: Move your other cards here to the right. +2 Power for each moved.",
+      "candidate_text": "On Reveal: Move other allies here to the right. +2 Power for each moved.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "GambitHorseman": {
+      "source_hash": "8417aa3f04cc07db869b97ed539f0aaa59add3233457c7a545d80f2b160cd887",
+      "previous_text_hash": "d721e40ef6ee28dae148d910c667bc0435c2d3c4dee1bf051cfb328e848bbb03",
+      "candidate_text_hash": "b70badaa856143b6474462ae68e8b3648c9391af2ecdb3c5d7b05257d29aa799",
+      "previous_text": "Objective: Play 6 total Cost of created cards ➤ Randomly destroy up to 3 total Cost of enemy cards.",
+      "candidate_text": "Objective: Play 6 total Cost of created cards ➤ Randomly destroy up to 3 total Cost of enemies.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Gilgamesh": {
+      "source_hash": "8a3c555119f873831d4bcadc959b7e355f4d6b50045b136502f6078f1d90d7df",
+      "previous_text_hash": "3d752e7219e7fb76a2c333d5bdc790847a7add3b0ab39f0a92de24b6ba5cf31f",
+      "candidate_text_hash": "451ba0cea65c208b3f9acf554ad3a0ce6ab3cacbf0a64b4870337e230e0e9b07",
+      "previous_text": "On Reveal: +1 Power for each of your other cards in play with increased Power.",
+      "candidate_text": "On Reveal: +1 Power for each other ally with increased Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Goliath": {
+      "source_hash": "a5198f21a25a877011a40084ed9cf6a5575bd768ff07aa96c0dd65715372d31d",
+      "previous_text_hash": "34cc18b98256c5cfa70622ab0d5d80f356a6de6252fc404aa52584a725f854d7",
+      "candidate_text_hash": "9adeba137d380d00bf878b10befb51f388e11ca06bc1753447c85922129195be",
+      "previous_text": "Ongoing: +1 Power for each other Ongoing card you have in play.",
+      "candidate_text": "Ongoing: +1 Power for each other Ongoing ally.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "GrandMaster": {
+      "source_hash": "0a2f24f3c1b0ef1a60635f91e7142ef2f847e47e5a0b14d208a8f7b83ed9a819",
+      "previous_text_hash": "1e4bfde53ba50758068ba6121c133e8497fb9d9b179cd4f1cce0fac719dadca0",
+      "candidate_text_hash": "ec5d5b66b5b3d6f5f398491c6573d78af56ec1dbc18f9c3ab3ed9cba4a940850",
+      "previous_text": "On Reveal: Move one of your other On Reveal cards here to the middle location. Its ability happens again.",
+      "candidate_text": "On Reveal: Move another allied On Reveal card here to the middle location. Its ability happens again.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Heimdall": {
+      "source_hash": "f2633fe3c274985c673dcc5cc198f628e7f1ed4df5981c157386a7774a87e5ff",
+      "previous_text_hash": "4f7c83634ade8e6dcfdedef82edd871de642b491703a1b0185e1bbec9fd0f142",
+      "candidate_text_hash": "9c7e001142fa23cb89e02c67e22cbdf03856c7e6a5024219949487f75acb6926",
+      "previous_text": "On Reveal: Move your other cards one location to the left.",
+      "candidate_text": "On Reveal: Move other allies one location to the left.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "HellcowFracturedFrontier": {
+      "source_hash": "af750049f7c8ee2d6f4ecb0d3b27481cc36e9f03b68240db82c329c72714d13b",
+      "previous_text_hash": "f82ac878ef8935d801cd9fbbbf11e4cc7efd5e0ade339dbfe87eefb1356b2976",
+      "candidate_text_hash": "c8ec1a7f5fe07f79b2909d0b93b94d17088a2b40cd85bc6b04ad57d888b0d9c8",
+      "previous_text": "End of Turn: Afflict ALL other cards here with -1 Power. Then destroy your other cards here with 0 Power or less.",
+      "candidate_text": "End of Turn: Afflict ALL other cards here with -1 Power. Then destroy other allies here with 0 Power or less.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Hellion": {
+      "source_hash": "d94cd75db970ea68ee47883ac021a53e1250c0f87a959f8cfdd594bfc7d364f4",
+      "previous_text_hash": "d5bf19f78696dab626b62d35bac3444420b0bb1905b93947bc1dea599d9eedba",
+      "candidate_text_hash": "260de448a9188af65d51283c375613ea2b8aeea0244463b5a9d72fcaed519580",
+      "previous_text": "On Reveal: Next turn, your cards are Moveable to this location.",
+      "candidate_text": "On Reveal: Next turn, allies are Moveable to this location.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Hercules": {
+      "source_hash": "b81b5797bbdbfba7462b2534a023c1fae4c3d4bb7e7f2120fe385ea0cc8b17a7",
+      "previous_text_hash": "68c1886070d44631ad057fd1c3df0a1b02fb7a35221b7a4169b5827a61dff664",
+      "candidate_text_hash": "3336f898522c8217fcca2eeb47cc4ea8ed1728ec8b9714705d4551d2decb76c6",
+      "previous_text": "The first time another one of your cards moves here each turn, move it to another location.",
+      "candidate_text": "The first time another ally moves here each turn, move it to another location.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Hulkbuster": {
+      "source_hash": "6c00c3478144ddf14c1fa6d1d2e377eb247d485b7d78259704791e369c0d6576",
+      "previous_text_hash": "920d0ba9e35eb205aa4488d3886f847a677ea1d348659ccfbd98b7e49decfca3",
+      "candidate_text_hash": "e48062667c7ad48475a3c089cc388d2d5b0bc51421f884550c4123e1df777637",
+      "previous_text": "On Reveal: Merge this into one of your cards here.",
+      "candidate_text": "On Reveal: Merge this into another ally here.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "HydraStomper": {
+      "source_hash": "3e287584119faa08c213cf0641f80bdc96d9bf1f70d25961a29de4538eb501b9",
+      "previous_text_hash": "fa5fa233de23546768e325439ea552b6a5556da20913a788a94a63e862dfcebb",
+      "candidate_text_hash": "8e6b24b3d0d3d7525d2c9a7a677d9068284497a2bc3be82a537cb027c421bf41",
+      "previous_text": "Ongoing: +1 Power for each time one of your cards moved this game.",
+      "candidate_text": "Ongoing: +1 Power for each time an ally moved this game.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "InvisibleWomanFirstSteps": {
+      "source_hash": "e02b9cd4c6b28532183d2a47797fabcc87ad3c046e2cdf4f659b0c16fde825b2",
+      "previous_text_hash": "2cef5a8754e8fa8f74459ac00a6c74f2fbf8aa78e71075d0970124df65ecb05f",
+      "candidate_text_hash": "5facc42c434e27ce2c81392744a677fbd51c7f62216ab1cf8d4c995e6d47d197",
+      "previous_text": "Activate: This turn, your End of Turn abilities repeat.",
+      "candidate_text": "Activate: This turn, allied End of Turn abilities repeat.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Ironheart": {
+      "source_hash": "1a7356779cdf61233093e7b1d78f1a0583762f92541289f19656d560c80ca876",
+      "previous_text_hash": "2c1df5a5ebf6d9fc64538b2461493474fa4cb34d1f0373c6c7365a0561fbf400",
+      "candidate_text_hash": "eed1ca36392f069899ea95701fee3836ea05b0b9517c580ac5c564c7b27774e4",
+      "previous_text": "On Reveal: Give 2 of your other cards +3 Power.",
+      "candidate_text": "On Reveal: Give 2 other allies +3 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "JackFlag": {
+      "source_hash": "e70ac12620c14429eae834483cc17d20062ed9053fd66b1adc5ba5fb60334e95",
+      "previous_text_hash": "be72e9ec8a892e6f7f74b5ea90b5dc019639fd75bdda75922cb9303bf0e6acbc",
+      "candidate_text_hash": "abd81f7b349520709940d2cbf86505bbe2aaff7eabfbaaddaab033a1b1e710d6",
+      "previous_text": "Ongoing: Your cards here with increased Power have +2 Power.",
+      "candidate_text": "Ongoing: Allies here with increased Power have +2 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "JaneFosterFracturedFrontier": {
+      "source_hash": "0050951afa5a21e676f98298eb7cacde822abc85b83a74ec235685dbdf3a9c4f",
+      "previous_text_hash": "a09f2bdf7977707a2e029bb9a469645b9b89359f556b30e557f2c1bf6576f5d0",
+      "candidate_text_hash": "fb604c6cfeafc5c6d1d20dd09782da5c269afbe484e0848faefbb7551b25f1a0",
+      "previous_text": "On Reveal: Judge 4 other random characters. +1 Power (if yours) or -1 Power (enemies). Quickdraw: Judge the worthy again.",
+      "candidate_text": "On Reveal: Judge 4 other random characters. +1 Power (allies) or -1 Power (enemies). Quickdraw: Judge the worthy again.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "JeffTheBabyDolphin": {
+      "source_hash": "808ce56faddf57788f9305a7401607e29c0f91e789a02843139d6a756a30ebac",
+      "previous_text_hash": "68b3b2be0ac607a1d5f79195aabb9524301c2a40c3f467213a9c20bc1cf74103",
+      "candidate_text_hash": "246c57ecfe7a102da8beb409f36bf886af3266448a2b9b292063b19b574c3629",
+      "previous_text": "Your cards reveal here with +1 Power. Moveable once.",
+      "candidate_text": "Allies reveal here with +1 Power. Moveable once.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Jocasta": {
+      "source_hash": "811ae850f30ec7c6ee0355e7abba820ecf6e89d86c6dee64126f549bbd6445f9",
+      "previous_text_hash": "b17f4a56af94afe6768d1d080c68cba2eb49112c3c2bc709341c1d455bae6b18",
+      "candidate_text_hash": "847ed111044986b13acec301225c3bb02bbaddffb6c8dc2369fa02749eda1d44",
+      "previous_text": "Activate: Immediately Activate your other cards here. (without using up their Activate abilities)",
+      "candidate_text": "Activate: Immediately Activate other allies here. (without using up their Activate abilities)",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "KaZar": {
+      "source_hash": "595da41467039891cdad38f34ec4d5e6c0c78c38a7cef215361d418cc7145d11",
+      "previous_text_hash": "23d0c04d81dde9a42718c8863881b3ee227a3b2ee80e6e4ce4bdf420bd363be8",
+      "candidate_text_hash": "8d0693f436c15d9813ca2cd1e298e1e52b4d086e023cf0c8718006b89e772539",
+      "previous_text": "Ongoing: Your 1-Cost cards have +1 Power.",
+      "candidate_text": "Ongoing: 1-Cost allies have +1 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Kahhori": {
+      "source_hash": "e423fd984e074df7f849f81f27898cedf12d43670abbdee7c81ee8ac6085e90e",
+      "previous_text_hash": "5a5fd0b6009654e4e72cd876e1cf2e73315fa1200844464c53e8b94669c7f26f",
+      "candidate_text_hash": "1f3b2d5e322f7b24ba3ea64e39a6e8d2dad60a0302513aff510a86665280aa9e",
+      "previous_text": "On Reveal: Each card in your hand gives one of your other cards in play +1 Power.",
+      "candidate_text": "On Reveal: Each card in your hand gives another ally +1 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "KarenPage": {
+      "source_hash": "d51afb5639c40736ed2512e3b5294e080b8dc3acdada3e5ce19553e05e93aa74",
+      "previous_text_hash": "0fe55e5104ca51f90e1e55a704930910aad5ef2a0e52933b455aaa465f8fb9b5",
+      "candidate_text_hash": "d2a7944d6c4cefe41f56e71643a950f9697d8492d981d93afbdd61d22076bc73",
+      "previous_text": "On Reveal: Give one of your 1, 2, and 3-Cost characters +2 Power each.",
+      "candidate_text": "On Reveal: Give a 1, 2, and 3-Cost ally +2 Power each.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "KarimaShapandar": {
+      "source_hash": "b67eb67a7dcb1f69aab67c5975dd4a282a2851730a21c8728d2afaeb1e755dd8",
+      "previous_text_hash": "39bb92d17ea5caaa7c98f91737ec6e7765ec8190d4a817a40195ae524c13dd0a",
+      "candidate_text_hash": "dfc49a69f77ea15fa15dab1f42c557a87292aa76d61df134815f219441fcd40d",
+      "previous_text": "Activate: Afflict the highest-Power enemy card with -7 Power.",
+      "candidate_text": "Activate: Afflict the highest-Power enemy with -7 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Kingpin": {
+      "source_hash": "1a4d89c116417920ecd89248883e3a0cf39444b9da2d8882b80b4a6a20074377",
+      "previous_text_hash": "a3d8c39364c30b1eba1fde0dbafe6a420e6f9d3451c5c902b2eb84a27c7397ed",
+      "candidate_text_hash": "6c8097dbff59e36d896b555a6221241f617533c7aa8de67dc9a1414796ef005a",
+      "previous_text": "When an enemy card moves here, afflict it with -2 Power.",
+      "candidate_text": "When an enemy moves here, afflict it with -2 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Klyntar": {
+      "source_hash": "668c55ed756dfe4e28932ce067820e6574225636b737e47f9ec0f758b1b2f684",
+      "previous_text_hash": "dff00fefdb67110fb9595a23669b1c15b68b5cb4211820c99e748525e737e894",
+      "candidate_text_hash": "b0357d844444efce8e64325bd8210657557545e8ae8608d4f3d0ce47e166919d",
+      "previous_text": "After turn 4, merge your cards here into a Symbiote.",
+      "candidate_text": "After turn 4, merge allies here into a Symbiote.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "LadyBullseye": {
+      "source_hash": "4d053532b5c7d27dcd5b249a96907018fb85f80a95d60fa58372b3cb856718fd",
+      "previous_text_hash": "56d36da59c910d203f92516c01bbacdb6a505145e0871c4442c3515d95363f0f",
+      "candidate_text_hash": "f1e655965dedc6bfab1d4c13214cea02151023e1a8652cd28ac3762b26b7af8c",
+      "previous_text": "On Reveal: Afflict an enemy card with -2 Power. Repeat on a different enemy for each of your unspent Energy.",
+      "candidate_text": "On Reveal: Afflict an enemy with -2 Power. Repeat on a different enemy for each of your unspent Energy.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Lasher": {
+      "source_hash": "1fc28690f728d5c2d38331df53b1dd3584dc34d1eb2bd368c22d1762e3e76b90",
+      "previous_text_hash": "04990fa968b984f1c949d41ab4c8800024ff126262b9ce6adf48d268539d0fe1",
+      "candidate_text_hash": "812f7c045639ba6f6faf54c0dca30d0db50be60153c12ca75f9603a56952c1c0",
+      "previous_text": "Activate: Afflict an enemy card here with negative Power equal to this card's Power.",
+      "candidate_text": "Activate: Afflict an enemy here with negative Power equal to this card's Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Lockheed": {
+      "source_hash": "23a0af1d2e65ef406f12924d2a0c83af9ca64288f4b85622df2a02e2e2ac4a64",
+      "previous_text_hash": "bb06611c9bcfbd48acc3507229b724aabf1519d237dbfeb6c7122f6a2f881444",
+      "candidate_text_hash": "b148a5ccb42d330a2b7ec3103919791ee133753b75593f5591586bfc574c2bea",
+      "previous_text": "End of Turn: If you played a 1-Cost card this turn, afflict an enemy card here with -2 Power.",
+      "candidate_text": "End of Turn: If you played a 1-Cost card this turn, afflict an enemy here with -2 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "LukeCage": {
+      "source_hash": "c79f9687de18a118b521168ff17b808fa08ab5a388e44bb2ff1e244128323829",
+      "previous_text_hash": "86b85bf87caf2645c93bcb467917c534aec1ec74e11027be7f8492839f93c1f9",
+      "candidate_text_hash": "d8efc2c85eb96c4606eb8facb8cd17acffbb60b8f1d1ff972d3ee18db9577c1a",
+      "previous_text": "Ongoing: Your front-row cards can't have their Power reduced.",
+      "candidate_text": "Ongoing: Front-row allies can't have their Power reduced.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "MadameWeb": {
+      "source_hash": "0cdb924a1b39aea9278ec6236ba4cbff19180f0ee9d49cec6d2d4d3bcabc1a5f",
+      "previous_text_hash": "68c44952d9c15fe208ec2a70bedbe8288d4e89cf9fecf480aac99ca1b6798165",
+      "candidate_text_hash": "77df433491bda29374149ffd2d4047d75f16fc46f8a75c4b7de3eb8587febf6a",
+      "previous_text": "Ongoing: Each turn, one of your other cards here is Moveable . (your choice)",
+      "candidate_text": "Ongoing: Each turn, another ally here is Moveable . (your choice)",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Magneto": {
+      "source_hash": "1f4ba922d720084918f69966626db6a2d8917e8ee558a6a61465a931226ffdbc",
+      "previous_text_hash": "b80046396fadc32772d561d04a58321d196bdbe5341e06d5de169a61e8a1adcf",
+      "candidate_text_hash": "70d05f22f0f1b09806d454272c1b1a4c7c9c532c5d1cb02963adaef6d9bff2bb",
+      "previous_text": "On Reveal: Move all enemy 3 and 4-Cost cards to this location.",
+      "candidate_text": "On Reveal: Move all 3 and 4-Cost enemies to this location.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Marrow": {
+      "source_hash": "c7653280ae13d92d96f5818b0a59c180ac7c4d7b235efc6f2a3aeed972e1a851",
+      "previous_text_hash": "2a3ca52da848e5ed510376fa426dd702dd89123cf25d267d481b66206f49553a",
+      "candidate_text_hash": "0551421ee33ee96b176c044d1dd4d84273117814dc90e7a1601dcdcd73c7d0fe",
+      "previous_text": "When Discarded or Destroyed: Randomly split -7 Power among enemy cards.",
+      "candidate_text": "When Discarded or Destroyed: Randomly split -7 Power among enemies.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "MarvelBoy": {
+      "source_hash": "779d2eb6ce945bc1e625c3669a3e484a50276defb93822b37e4e5dc2c88008f6",
+      "previous_text_hash": "2be09b126d2e436ced57b5f21678cb195bb1ee7f2b34bef85c74aacec7b7a42c",
+      "candidate_text_hash": "eb2e930d7aaed28a20703a1ce2b9ee9179ba53a25267e444e2f84d0f2eae95b3",
+      "previous_text": "End of Turn: Give 3 of your 1-Cost cards +1 Power.",
+      "candidate_text": "End of Turn: Give +1 Power to 3 different 1-Cost allies.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "MaryJane": {
+      "source_hash": "327cb17b0c7dbaf59049755f705335ad6188c0c364e0554f6ba933951215e239",
+      "previous_text_hash": "8855a82c1c8cbf4ce6f96aa7382ecee983f659cf06108328fb7f74b523c5116e",
+      "candidate_text_hash": "87428ff08f07da94f36093335d9cca80c7bd9377ff9c3ec6f65d9b3f363c2efc",
+      "previous_text": "End of Turn: Give each of your cards that moved this turn +1 Power.",
+      "candidate_text": "End of Turn: Give each ally that moved this turn +1 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Misery": {
+      "source_hash": "35f1e8a118f9706323410abbe198e1defcae374313f611173e0a3a9abb560749",
+      "previous_text_hash": "933b7f02925d613f3caa52463b38225870a31220c4b62f7af1859bf466dbdfed",
+      "candidate_text_hash": "83608640d5fd72ec16383235dc72ae1ced6c1fffbfca540b859d0929a83d26b8",
+      "previous_text": "On Reveal: Repeat the On Reveal abilities of your other cards here, then destroy them.",
+      "candidate_text": "On Reveal: Repeat the On Reveal abilities of other allies here, then destroy them.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Mockingbird": {
+      "source_hash": "bf162f1ac9bd1fefcff7dbc3d87bdd744f6e08727fbb60a8e77feb0d557082b3",
+      "previous_text_hash": "04ac58f5bc2e353043d07f3b104ede197c5365281b3faa1c83bb49de73930c96",
+      "candidate_text_hash": "aa8b83352656f89ee352b0c6f546ad020c573ee2bfb5a5687a3a4e96dcdcf6ac",
+      "previous_text": "Costs 1 less for each of your created cards in play.",
+      "candidate_text": "Costs 1 less for each allied created card.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Moonstone": {
+      "source_hash": "654f4b8fb76b368c6f770df7886b12dab9118de448e6eed63d81768127b73898",
+      "previous_text_hash": "5e787e9dd66ce8200aa8ea96be60619726e04c1bba6cfceb5cb4cfadde03c28b",
+      "candidate_text_hash": "456ac634bd5dbdb37446878d95855aac741aa028c9ec44a1924cf32bb7f48d32",
+      "previous_text": "Ongoing: Has the Ongoing effects of your 3-Cost or less cards here.",
+      "candidate_text": "Ongoing: Has the Ongoing effects of 3-Cost or less allies here.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Namora": {
+      "source_hash": "bacc0d30a4f071bd2fe77688b01c5668ef2bf5abd1ac2f9c838c77a7d2ff744b",
+      "previous_text_hash": "696733d51a31f81240a216de21faac495a392883ff63a2d85c2b7a158d323cc6",
+      "candidate_text_hash": "829c5ff192012c925a867ed8d04faa4b9e07616738672e9804f6280d6d0d585e",
+      "previous_text": "On Reveal: Give +5 Power to each of your cards alone at another location.",
+      "candidate_text": "On Reveal: Give +5 Power to each ally alone at another location.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "NewAvengersTower": {
+      "source_hash": "c4d97936df04fbaafeeb151d239e6385085e3004bbbf8a7a1f63eb44d965bf80",
+      "previous_text_hash": "ad7b31119cf2efa2f9b75fa6b9026f28c8bfcbdece11500c45cf21b5a61f25d5",
+      "candidate_text_hash": "befa621dffea8616ce5c6eca236240c48b16d30db8094c709193959393cfd82f",
+      "previous_text": "! Add the lowest-Cost card from each player’s deck here.",
+      "candidate_text": "After this turn, add the lowest-Cost card from each deck here.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Nova": {
+      "source_hash": "77305eb218e44fa97bf8ff3aa84efd45daa195bdc9e43a07a70358abc165675b",
+      "previous_text_hash": "47b494902015cc59eea502b9ff50c474d3eaaaa8b5c60d58e5db73c03816aeb8",
+      "candidate_text_hash": "cd1f9eba787deeed03e4ccaa4b105d52739f4e079066d1a986bc91bca668da1f",
+      "previous_text": "When Destroyed: Give your cards +1 Power.",
+      "candidate_text": "When Destroyed: Give allies +1 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Odin": {
+      "source_hash": "dc7a19f17bfb78f467e999cc6e07f97baccf5964af0c6a655dca074fca39e10c",
+      "previous_text_hash": "86bf4aa1a49b2eb928bcd274752118cbd829bdc4603bdb2cb93a4444765910a0",
+      "candidate_text_hash": "48b6f9bc2ac7c5a40ea3a02f1d0b7b5b0f357cf918a12a09a877f0727b555431",
+      "previous_text": "On Reveal: Repeat the On Reveal abilities of your other cards here.",
+      "candidate_text": "On Reveal: Repeat the On Reveal abilities of other allies here.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "OnceAndFuture": {
+      "source_hash": "e157c5557bd625dc99080fa903c15fd33e1ba9494e5d8be411a63f3e5d72b9d4",
+      "previous_text_hash": "f89a85de6384f92811705cf9a3b6a0ebdef2a0ba3b103830214278632917fbd7",
+      "candidate_text_hash": "46e5ebba2de85bc875e5689d16e92958fe9a98e0cb721950bbee70684adc4530",
+      "previous_text": "On Reveal: Shuffle your lowest-Power card here into your deck to get +2 Energy next turn.",
+      "candidate_text": "On Reveal: Shuffle the lowest-Power ally here into your deck to get +2 Energy next turn.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Onslaught": {
+      "source_hash": "63a9774415d438faac6d6b27e60967f93b96d214d750ab2b23402860754de7ef",
+      "previous_text_hash": "8f979734d82117325b4b0bf44b156901b1f057cf3babde42f5bff9d76e873bc8",
+      "candidate_text_hash": "be53fd897b1254572b68d99a48917735494bd1fa75012447f30cfa9e61d8dfa0",
+      "previous_text": "Ongoing: Your other Ongoing effects here apply an additional time.",
+      "candidate_text": "Ongoing: Other allies' Ongoing effects here apply an additional time.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Patriot": {
+      "source_hash": "2dba5b65fec82c746476b70776edb254c92b9c7317d6858d5335fb86671dc411",
+      "previous_text_hash": "7e9e58bce5cf7b25a1ac245d091aaf8ec61423a238b576bf4c41aba0d8352da5",
+      "candidate_text_hash": "0ea2be0535b06c2556ef359bfc5097aeaee1c1a3b16dc9e2605a3a79a9c2bd0d",
+      "previous_text": "Ongoing: Your cards with no abilities have +2 Power.",
+      "candidate_text": "Ongoing: Allies with no abilities have +2 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "PizzaSlice": {
+      "source_hash": "9245b7831a15fe242e928dfffe078d423585cca66268fb570a422e5e6a6a93b7",
+      "previous_text_hash": "920d0ba9e35eb205aa4488d3886f847a677ea1d348659ccfbd98b7e49decfca3",
+      "candidate_text_hash": "e48062667c7ad48475a3c089cc388d2d5b0bc51421f884550c4123e1df777637",
+      "previous_text": "On Reveal: Merge this into one of your cards here.",
+      "candidate_text": "On Reveal: Merge this into another ally here.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Polaris": {
+      "source_hash": "6bc827f2b6faf8213c6a03a7b7864068fe23fd28d10677c6b02306bc7d49fe02",
+      "previous_text_hash": "f6c333729156938c2c73fe21f3817fb0d8178f7cfcf5617d9e9cf7e7277e7b5b",
+      "candidate_text_hash": "886d390514684d2ca7b5acdf4e659ac6f925cbf836acc8457f43f2e317b5503e",
+      "previous_text": "On Reveal: Move an enemy 1 or 2-Cost card to this location.",
+      "candidate_text": "On Reveal: Move a 1 or 2-Cost enemy to this location.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Polymorph": {
+      "source_hash": "5f3b8d6c5bc6dbf032d92ec0dd0acbfa98082619685bac0fce28d7d7ef05158f",
+      "previous_text_hash": "db4ea36afb832af354b8d774a24684fdafbe9fa02e281bfe7a3f2bbd7ea6d586",
+      "candidate_text_hash": "b74d6b0fd29673d93c0959cb1a9ffe0179fbe72df8f5889e7ce4fc2653da627d",
+      "previous_text": "On Reveal: Transform your lowest-Power character here into one that costs 1 more.",
+      "candidate_text": "On Reveal: Transform the lowest-Power ally here into one that costs 1 more.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Punisher": {
+      "source_hash": "f80c8c23901b05cec9842c48e76949383c9852bc1d37e132066f996e3ce20788",
+      "previous_text_hash": "102e588459732f70e5ab15d440402663df7ab6ad31ea2e92b02800c6ca5f8ca7",
+      "candidate_text_hash": "4c67352a4623c2046648ad184a4421712ad659a11ff59ce4fdcc67f5c658c7e6",
+      "previous_text": "Ongoing: +1 Power for each enemy card here.",
+      "candidate_text": "Ongoing: +1 Power for each enemy here.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "RealityShot": {
+      "source_hash": "ad43879419ac866c6c9f0ce31feccab05b9c598e36b732829490a125019c1494",
+      "previous_text_hash": "44d0dfb5e25ce94713606fae243a9eab1360787864d6c1aded82a479d4f0fbca",
+      "candidate_text_hash": "9f39a6a40803fcb018abd3a179fbbb28e2c3d7a076bedd8939cf7a04b93129cc",
+      "previous_text": "Make a copy of your other lowest Cost card here.",
+      "candidate_text": "Make a copy of the lowest-Cost other ally here.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "RedGuardian": {
+      "source_hash": "9ba187eba2d574e3a9022f6a869ccc4a31ac4ccf3bee73904ab1a482ae7f8ae4",
+      "previous_text_hash": "0a0b1eaa336e37f2e2ac48a4c31ae7045b212fc08f762121020d14510734f1a0",
+      "candidate_text_hash": "d86eb84ba11c35293eda2428ee253f507150922326f51b259744265ab2feb445",
+      "previous_text": "On Reveal: Afflict the lowest-Power enemy card here with -2 Power and remove its text.",
+      "candidate_text": "On Reveal: Afflict the lowest-Power enemy here with -2 Power and remove its text.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "RedHulkFracturedFrontier": {
+      "source_hash": "1c898e8826f8b96cf5aed6f2d15839ac5b33bb5347df6966e618dc549f9bc117",
+      "previous_text_hash": "193c67f26a4e416f930a02c668e285e2aa66311a62ced039fa46decd59c782fd",
+      "candidate_text_hash": "771e551c9a3de58f6882c86d0b01d68e32d5584af88fff304ce06654f1f4a289",
+      "previous_text": "On Reveal: -1 Power for each enemy card here. Quickdraw: +1 Power instead.",
+      "candidate_text": "On Reveal: -1 Power for each enemy here. Quickdraw: +1 Power instead.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "RedSkull": {
+      "source_hash": "5ba2baaa14f58de0c91c5e9e9a0b0a841f255c417e6f84a5db0c0d524867de43",
+      "previous_text_hash": "529243c96e7ddd9b1a1ee880f49d3ed4f2613c876a9e8cafd02ae76b5d5f014e",
+      "candidate_text_hash": "62141b71ead5f7fee348c78f3be4a516a90fc805c5322fa1f21d3f74e1c363a8",
+      "previous_text": "Ongoing: Enemy cards here have +2 Power.",
+      "candidate_text": "Ongoing: Enemies here have +2 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "RemoteMines": {
+      "source_hash": "0e352217b4c7e3407a967bd3a10bcac53bd28e0760f0a9bcee523cc8041d2c3b",
+      "previous_text_hash": "e9dac227031d60e827e2e71bee5b3327c328a8bf4fb95736ef43133b7a561052",
+      "candidate_text_hash": "22ca6a54479b864a2a33294c6e45219183d81314165e3602755382ca63b180de",
+      "previous_text": "On Reveal: Afflict the 2 highest-Power enemy cards here with -2 Power.",
+      "candidate_text": "On Reveal: Afflict the 2 highest-Power enemies here with -2 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "SPdr": {
+      "source_hash": "b8eac947ab5b5285606c204dc8c3f15f1a55427a20be457b725b58faf138b2a5",
+      "previous_text_hash": "8ccfd23ab3684d7a40a62af8a69f89ae24143f23899e8d611bac0b4e7cd6c798",
+      "candidate_text_hash": "d6211be3f034d220b5cf63f5a13795b2681dee7aeb77e5cc7d5f623d15c8ab57",
+      "previous_text": "On Reveal: Merge this into one of your cards here. It's Moveable next turn.",
+      "candidate_text": "On Reveal: Merge this into another ally here. It's Moveable next turn.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Scorn": {
+      "source_hash": "88a6d95719f3c0fe3a8138cbfa1e26975305869f9bca536d4aac7347a6bc3249",
+      "previous_text_hash": "402b6a2d2faf1a09005f9d0d3cb06dbcd8982beb0415cba10cff0dea6a4d446b",
+      "candidate_text_hash": "2554f9d3ae03a64133990539c32dc9d31d9611fb59fde467695c8fde8740b01e",
+      "previous_text": "When Discarded: Put this back and give +2 Power to itself and one of your cards in play.",
+      "candidate_text": "When Discarded: Put this back and give +2 Power to itself and to an ally.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "ScorpionBrandNewDay": {
+      "source_hash": "3ad1892c7bcb96bc8a1726a39c86d718f93762c5acea3665a36489882648c1e6",
+      "previous_text_hash": "5d7aa05c5f4bb2c2c2aff854da22e85e12b9b16e3a63c4994f69c957989ef9f6",
+      "candidate_text_hash": "85b8017246865b45821faaf98a2ed2aac85061dc38e0073f950a68b38dd22a17",
+      "previous_text": "Ongoing: Double the Power reductions on all enemy cards.",
+      "candidate_text": "Ongoing: Double the Power reductions on all enemies.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Scream": {
+      "source_hash": "e638472d502a32fb8557bbca463d423b15160e818e5c2de84c4313dfe550f6f2",
+      "previous_text_hash": "2630df5160f6b3be2ff33326169efccd2a1394a283ef5cb0dfd11364d9da3e33",
+      "candidate_text_hash": "f57ac07a6cc6dd07ef6ca4e7c25ae7c36d44970ff12c690423d1844d010dac26",
+      "previous_text": "When an enemy card moves, steal 2 Power from it. (once per turn)",
+      "candidate_text": "When an enemy moves, steal 2 Power from it. (once per turn)",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "SeleneHorseman": {
+      "source_hash": "1ba66a5ed1db820f613777d34fae9d6a8c40756e5fe414161625e49dcc31cf32",
+      "previous_text_hash": "d6ddb2a40abbc23dd6b83b572390f213b0e9b97855b659bf2875829bf79e72eb",
+      "candidate_text_hash": "41aec52c52e249e5f142e47c34d94ddbe6d1fc68f3c5ae1a1761bc9f43de1635",
+      "previous_text": "Objective: Have 3 cards with no abilities in play ➤ Steal 5 Power from an enemy card here.",
+      "candidate_text": "Objective: Have 3 allies with no abilities ➤ Steal 5 Power from an enemy here.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Sersi": {
+      "source_hash": "7e22a6bcd691b43d2dd5323b3cea818f6fd601fd372cff59dd7e07fe296d65fc",
+      "previous_text_hash": "727ed774a0d05f87ba90395800ef3ff40f45ca4b788f6d9455894deb4faedd48",
+      "candidate_text_hash": "f5d6cf110223865480c76d5f20a48e762827da2411646b22c22b1a28f64962ba",
+      "previous_text": "On Reveal: Transform your other characters here into random ones that cost 1 more. (if possible)",
+      "candidate_text": "On Reveal: Transform other allies here into random ones that cost 1 more. (if possible)",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Skaar": {
+      "source_hash": "ff0d53a3d522595752b7371cf5b4000b929c1ea090503fa4ac30f6901df87f88",
+      "previous_text_hash": "8e72e2f7a04de973d5e864e93e670e40299b488c66f5ce4b7bd6a8dc63d8dbad",
+      "candidate_text_hash": "e8c2eb1ca2004fc472b11b39248113c351f94b0a1c3f1ce6fa0756c9910c83b7",
+      "previous_text": "Costs 2 less for each of your cards that has 10 or more Power.",
+      "candidate_text": "Costs 2 less for each ally with 10 or more Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "SmithsonianMuseum": {
+      "source_hash": "86466ba1b9e0083faa805292c5b39dc8c9fb920ba3af0ebe0f290e766a12ff69",
+      "previous_text_hash": "12d5dee9d1785a4d8aa1d062563d311e35ba5e22f5d7c7c563c86b928287e211",
+      "candidate_text_hash": "02a67d28dba2592ce4e4b85817912eec82709e3c98126578f23493513a503dfc",
+      "previous_text": "Your cards here have +1 Power for each Ongoing among them.",
+      "candidate_text": "Allies here have +1 Power for each Ongoing among them.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "SoulShot": {
+      "source_hash": "41d3f4e379f9973b3fc983aa8229e89a0283f8f49e96016216695b9c1fd4c0bf",
+      "previous_text_hash": "8bcbffdcebba14534d4ee1c54ea13269bd259d7866c275cde6ef07afbca6dd9a",
+      "candidate_text_hash": "632a2bf040cc4dc899960ec47359be2ef3eb5f224b0156f4ee7109816da92331",
+      "previous_text": "Destroy the weakest enemy card here.",
+      "candidate_text": "Destroy the lowest-Power enemy here.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Spell01Agamotto": {
+      "source_hash": "c85f22e6f2895a2c2a4cd1bf4a74b8c6d9fcadb280660a49ec1c7b7e73af04d8",
+      "previous_text_hash": "f4a0dfe2fd561d8a5629cd41e36d22846038daff23db0c451c9b373398330365",
+      "candidate_text_hash": "9ee61919dbba6e1e6566ba8c37bb001f36aa7542c202890080acdaeb006d6a81",
+      "previous_text": "On Reveal: Afflict an enemy card here with -5 Power and move it right.",
+      "candidate_text": "On Reveal: Afflict an enemy here with -5 Power and move it right.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Spell03Agamotto": {
+      "source_hash": "86b6ef900555968e40bea08d1705aa12f58f95e65f1861966f49529a62813a8e",
+      "previous_text_hash": "302ab318aa4d1784d899f651e3486f6e436592a709b727ade1de54a3c23b4020",
+      "candidate_text_hash": "f1c0af971e52e684e73b5bdda524c4f901f2fce60dbf94b2a8c8799e14e57ef6",
+      "previous_text": "On Reveal: Transform your other cards here into copies of the highest-Power one.",
+      "candidate_text": "On Reveal: Transform allies here into copies of the highest-Power one.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "SpiderMan": {
+      "source_hash": "d5e139fefc1e6b1f46982342723b5b063cb0d0ce880dfc8f0180c6aed710b274",
+      "previous_text_hash": "172b5286f6760a2a4727c893304d533d82f1ed2bbf99803e02b41d45f1e835af",
+      "candidate_text_hash": "ac92c0f53afa338441abdf12cf5daebd85bfbc651983f49cc6aa7cca9854c0fa",
+      "previous_text": "On Reveal: Move to another location and pull an enemy card from here to there.",
+      "candidate_text": "On Reveal: Move to another location and pull an enemy from here to there.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "SpiderMan2099": {
+      "source_hash": "c27d0908ab6c26d5577a7813d0ba825e4ee46a942c0e81911f9ac0d6e38faf1a",
+      "previous_text_hash": "b47218338496a3f22215b52a74fc3fd5baa6b1e478fc185626bce7f57ed942a8",
+      "candidate_text_hash": "0a2321cfaef197a749a6a6686d131f4e1a42b094f60c60da9492d32b918b52b7",
+      "previous_text": "Moveable once. When this moves to a location, afflict an enemy card there with -3 Power.",
+      "candidate_text": "Moveable once. When this moves to a location, afflict an enemy there with -3 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "SpiderManBrandNewDay": {
+      "source_hash": "a83c6a14c1d0d907af88b7ebf58902d62f8668c1d89a656fb7e2f609d46f99dd",
+      "previous_text_hash": "f999ebe1564b5630f91b3f705ffdbcd8d5856b769e6f1c5d6fae2cabdac63af2",
+      "candidate_text_hash": "ec488da4e01714f86d65347404c7b550c83feebd592d35377174480ddb7a6ee7",
+      "previous_text": "Moveable twice. After this moves to a location, give one of your other cards there +1 Power. (even unrevealed ones)",
+      "candidate_text": "Moveable twice. After this moves to a location, give another ally there +1 Power. (even unrevealed ones)",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "SpiderManNoir": {
+      "source_hash": "b05acd12e1abc6bb085d1ed9dabfb368ef0780d6a30d0533301135a1c82934f2",
+      "previous_text_hash": "0ea91a90b758effada9b5fd2ac49cb0f4dc63f33fad160c6f9cb5adcd18cefda",
+      "candidate_text_hash": "0a9354545c7329fdfa353da5371aa441bf42088ecca644186a47b62f28f67244",
+      "previous_text": "On Reveal: Set the top character of your deck's Power to 8. If your other cards in play cost exactly 8 total, add it here. (0/8)",
+      "candidate_text": "On Reveal: Set the top character of your deck's Power to 8. If other allies cost exactly 8 total, add it here. (0/8)",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "SpiderSense": {
+      "source_hash": "cbe838b87d41ec505c908b3c886f83da092bfc1ead281ee53d4eddbab9d4b03d",
+      "previous_text_hash": "00eaa6d0df94f44f932aebfc27e360cdc9e3c067ee8346c889f5de97dc1deb01",
+      "candidate_text_hash": "3faf0e077750515a45a88a1697293261f1ec715059b675ea9bfb56881f487e04",
+      "previous_text": "On Reveal: Give your characters here +3 Power. Costs 1 less for each Moveable card you've played.",
+      "candidate_text": "On Reveal: Give allies here +3 Power. Costs 1 less for each Moveable card you've played.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "SpiderWoman": {
+      "source_hash": "cf6b21b8ab630ad7bf18af6c5dd6fb2cabb858bfda3bc9f44b5ffa1460dd4046",
+      "previous_text_hash": "91b9c6aa9af1ed4b1a7f3ea5164d4177d579ee1f27e0c0f4f26dfbe267146393",
+      "candidate_text_hash": "2d547426cbc2b2c6b8d080e9eb4ddf18fcdc6492ecc60f67234532ac4e41aa25",
+      "previous_text": "On Reveal: Afflict all enemy cards here with -1 Power.",
+      "candidate_text": "On Reveal: Afflict all enemies here with -1 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Starhawk": {
+      "source_hash": "09b1ec616a93c1685625f8dd06ad53e4995dd341048d7686a1bda3884b8fb5b6",
+      "previous_text_hash": "7777130930f77c8fc3177f229b053bb9023b966f0192edb07a5ea261f138e1da",
+      "candidate_text_hash": "db9b710c1a491f9ac99d2db8e565f79117fb92799e06a0882a0d984814959c3d",
+      "previous_text": "On Reveal: +1 Power to your cards at the left location if it's an odd turn, otherwise give to the right location.",
+      "candidate_text": "On Reveal: +1 Power to allies at the left location if it's an odd turn, otherwise give to the right location.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Stegron": {
+      "source_hash": "d959924c9882c99d3d80566c6ec1a77b078e7b8094bb415fa1c9b385f67513bf",
+      "previous_text_hash": "beb88afd619ccf3c4cbb31c19c01de757b38693afd881a835a61e232ec50d10d",
+      "candidate_text_hash": "e75992274cefdef871b8a2596ae723ed9b703afa285415c536c827a1de803056",
+      "previous_text": "On Reveal: Move an enemy card here one location to the right.",
+      "candidate_text": "On Reveal: Move an enemy here one location to the right.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "StrangeSupreme": {
+      "source_hash": "f20b4a2fffef71945879d7331ee29f65bafe023df15c4892c8dcb76ac981e37f",
+      "previous_text_hash": "3835b69829d3306166016678bc3a99e4d496a59836c82aa9499ea9e3366e52c4",
+      "candidate_text_hash": "83f472d04411c99ace0fb33609cd3e73bfbb1729b557655ead1ede5b757d3fc1",
+      "previous_text": "Gains +2 Power from merging. End of Turn: Merge one of your created cards into this.",
+      "candidate_text": "Gains +2 Power from merging. End of Turn: Merge a created ally into this.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "SummoningRitual03Dormammu": {
+      "source_hash": "918443aafd41f45c6d7ac904a0d977eb58d7ff481735235bc8b56df6d01de94b",
+      "previous_text_hash": "42ca2ad7b4c56fcd010df53e675d5e08b856151b9af0e2bc894fb2d7f320e456",
+      "candidate_text_hash": "56476f98eb3d2aaf5de8db82d6d0f2f845b3e56ebcbe3fd384c9d3444afc1814",
+      "previous_text": "On Reveal: Destroy 2 of your characters here to summon Dormammu. (step 3/3)",
+      "candidate_text": "On Reveal: Destroy 2 allies here to summon Dormammu. (step 3/3)",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "SuperSkrull": {
+      "source_hash": "7c5ec052bfe59a63514c4a52aa15fd766c66924821dd56cd79c58886bbe004ac",
+      "previous_text_hash": "1a8fb34cb755f1f2deb40a1520a8b563d86489288c233f7319bb5c2b9d65f02e",
+      "candidate_text_hash": "23f714534d24294e090b973835450d2c3262bfbf05c8a413539c9797a3649fc1",
+      "previous_text": "Ongoing: Has the Ongoing effects of all enemy cards.",
+      "candidate_text": "Ongoing: Has the Ongoing effects of all enemies.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "SuperiorSpiderMan": {
+      "source_hash": "1489df040256e880afbbe93161813fbadbed0cac16f5c66fb099ba6df0892491",
+      "previous_text_hash": "031a3ddfb6dbfd63db9ba2ccbd44ded748c8fb7f6d4bf6ad4f142ede27905484",
+      "candidate_text_hash": "21436af08253ca0eb137c8721c699bb45d336af3eb7e9d4f5cb1769933451d6c",
+      "previous_text": "Start of Turn: +1 Energy if you have any cards with increased Power in play.",
+      "candidate_text": "Start of Turn: +1 Energy if any ally has increased Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "SymbioteSpiderMan": {
+      "source_hash": "b18408d63200deafd657a202027b52fc16d4de924516e04e7eee012e9b772950",
+      "previous_text_hash": "088239d6de52fe026d8784285c2eb095aaa63201e75721c45cd0355a71ea35cb",
+      "candidate_text_hash": "276ba5936893df0ca74bf19b9cc12b3f83bd35ed1a41cd816c1a23b2862a161e",
+      "previous_text": "Activate: Merge your lowest-Cost card here into this. Copy its text like it just revealed.",
+      "candidate_text": "Activate: Merge the lowest-Cost ally here into this. Copy its text like it just revealed.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "TaoMandala": {
+      "source_hash": "97e889ac68c15d26fbd07edfdda10a52a5ca14d43ff409b21697f0433d013c77",
+      "previous_text_hash": "7a2e4dfdce36f30c89354062f74b4915fa1ebaebeeb00cdc0c116be8128f5c18",
+      "candidate_text_hash": "90bbea876e700637c79b2aa780220e4f2b44cf8f315a36e4fc5465ee6f56fab2",
+      "previous_text": "On Reveal: Copy the text of one of your Ongoing cards here onto your other characters here.",
+      "candidate_text": "On Reveal: Copy the text of one of your Ongoing cards here onto other allies here.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "TechnoOrganicVirus": {
+      "source_hash": "83c24cb6315f1aeba2c43ee0c963ad93de41eec0b8ae5f8674ee7d4f2b431d3f",
+      "previous_text_hash": "d179a4bfdc135df6879d4e6033d11ed344757ad4737631aeeef6dbad2647b679",
+      "candidate_text_hash": "1201d038ffe55778742136e365e4826ece91415c2ff1c583dbfba05f86737f50",
+      "previous_text": "On Reveal: Infect your other cards here (replace their text) . Copy this to your hand.",
+      "candidate_text": "On Reveal: Infect allies here (replace their text) . Copy this to your hand.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "TenRings": {
+      "source_hash": "ed823d91e1134e63884d19b8ba9f0335b0cbb0905999fd29905b40df99fb276c",
+      "previous_text_hash": "c327b8fc92e8e34bcc98d5409a50c622e6f479823563d6242ef1d26e4bbcd4b3",
+      "candidate_text_hash": "0206ea3a8db00423e22a1bd1ed6abff71fe85b2152ae9ee275fc849d86c34e4f",
+      "previous_text": "On Reveal: Give one of your other cards here +1 Power.",
+      "candidate_text": "On Reveal: Give another ally here +1 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "TenRingsUpgrade": {
+      "source_hash": "a9dad06000830e0302ab280b8c619c00661aa17f8f6d440a1b027c784ffb886f",
+      "previous_text_hash": "fdc1fc06625d35cca543a2f51b92efe7ca7a634e5d9bc8035690f69d110b4b50",
+      "candidate_text_hash": "0b9c851b5f542af098eecef31e4de8b0bb24a88d0d387957445ecb3a262ce67f",
+      "previous_text": "End of Turn: Give your other cards here +1 Power.",
+      "candidate_text": "End of Turn: Give other allies here +1 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "TheGrandDesign": {
+      "source_hash": "9e84756636f63833988c19a4107a39b808ea4686a43ddca92fa788665d3c0389",
+      "previous_text_hash": "aa9543fb28709f8acc2fd4c4da1ea55b765da321d25a4af4aecd9edf17052d54",
+      "candidate_text_hash": "9114030ab3b592b2c8fadd134b3774d70b7304241d34c02111d2f00ac38a8a37",
+      "previous_text": "Costs 1 less per created card played. On Reveal: Give one of your cards at each other location +5 Power.",
+      "candidate_text": "Costs 1 less per created card played. On Reveal: Give an ally at each other location +5 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "TheThingFirstSteps": {
+      "source_hash": "75f49a710d66993b67c764220f95a20ad984fcb45dcbd7f28cc6001e41ca2f93",
+      "previous_text_hash": "f1445af16e9b8636cdfb916e20ee54fe0f17a3e99ada120b61094e067aabc38e",
+      "candidate_text_hash": "98aabf1c9cb5d6568ffdce4bbd92d17655078062c8ed7ad7544b59d6e174477b",
+      "previous_text": "End of Turn: +2 Power. Once per game, if your side here is full, destroy an enemy card here with less Power.",
+      "candidate_text": "End of Turn: +2 Power. Once per game, if your side here is full, destroy an enemy here with less Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Tombstone": {
+      "source_hash": "ca41a2ead38292ffcf51cc10439573ed1944e9b852f0199a26c0f36cf17c1927",
+      "previous_text_hash": "78cb4d868190890ac0a05b4dfe2fcd9b6147ba74ffd6ebe6c1a4d62e864af85f",
+      "candidate_text_hash": "055003eb6adb238b40cba304978a562f206c4da31910b9bd98396d4a479de545",
+      "previous_text": "On Reveal: Destroy your lowest-Power card at each other location.",
+      "candidate_text": "On Reveal: Destroy the lowest-Power ally at each other location.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Toxin": {
+      "source_hash": "ba9da4e6adf491f85db0744575470cad2ed2e39af6ad77d7caefcdb3c6930e55",
+      "previous_text_hash": "2b62b59b047787cacde2ded8a429cb1994ae0973b07ba09eca69beabff8e17a7",
+      "candidate_text_hash": "77641f61e3ea4fb0cd1b5f3a298ffe9e44e0cd05e9b10371fcf1c67e4097f249",
+      "previous_text": "On Reveal: Return your other cards here to your hand. +2 Power for each returned.",
+      "candidate_text": "On Reveal: Return other allies here to your hand. +2 Power for each returned.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "TyphoidMary": {
+      "source_hash": "b68d5dcee8d6c8ba8eb478dfa01ca165d8838626d6ff571d6aaf3a639e44fc71",
+      "previous_text_hash": "02a9923abfc19783355375a97575f2c317ea70e8d9bdedabab885f34d00cebe2",
+      "candidate_text_hash": "7d63ce8ecd14c5e6684efe6676c97c74be671913865cd8b30b9019ca6da2dcb9",
+      "previous_text": "Ongoing: Your other cards here have -2 Power.",
+      "candidate_text": "Ongoing: Other allies here have -2 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "VampireEnchantress": {
+      "source_hash": "8edb965c589652cb0b61ae392f13fa294a60109974a2e16e850822324faf72c2",
+      "previous_text_hash": "60c79df8cf534e534915b4114a45ee8b573e85d910a60bf61dc3a16a3eaf075d",
+      "candidate_text_hash": "fec7f9dae02790f6c5361e92cc24109e94dba159ba5484598e5579ce772df647",
+      "previous_text": "On Reveal: For each different Cost among your cards in play, steal 1 Power from an enemy card here.",
+      "candidate_text": "On Reveal: For each different Cost among allies, steal 1 Power from an enemy here.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Venom": {
+      "source_hash": "e267db3174f1ccba5606dcc7f1e9fce4e4a1bda49357535aa88f6cfb58469977",
+      "previous_text_hash": "c946f751e79dc3e5225e8392c7717bc42dad7144718ae13b1d30d368a9ed80f0",
+      "candidate_text_hash": "e98ccc86b21d98562811b4d24a4164e50d614659b8df82c9a5f922d959a01df8",
+      "previous_text": "On Reveal: Destroy your other cards here. Add their Power to this card.",
+      "candidate_text": "On Reveal: Destroy other allies here. Add their Power to this card.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Venus": {
+      "source_hash": "674875e7cadf2aa9d2d72448180ba93d054781489286f8334a18d1b3a22e7efe",
+      "previous_text_hash": "74f67162c7b42f427c7bee6d61f210ef3d74673b25865c193cf598f7b047afa9",
+      "candidate_text_hash": "501eed59ccc434baa6afa775e3cb44884aa2774441870cb9ed522df2be35c0b8",
+      "previous_text": "When your cards in play are Empowered , give those cards an additional +1 Power.",
+      "candidate_text": "When allies are Empowered , give them an additional +1 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "VibroShockGauntlets": {
+      "source_hash": "7205a8b775c05409db7e4e74c3ee7c1d7a8b7cb285013c65c8a475eefe1a65c3",
+      "previous_text_hash": "ed6b13bdd3bb31dc10f595194b836fb65c0cb7bf81fd01a0f619b1e69509c92a",
+      "candidate_text_hash": "c28474c659c0ab064ac53440375205c37329d13aeaaddb22160d1789553e106b",
+      "previous_text": "On Reveal: Give your highest-Power card here +2 Power. You get +1 Energy next turn.",
+      "candidate_text": "On Reveal: Give the highest-Power ally here +2 Power. You get +1 Energy next turn.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "VictoriaHand": {
+      "source_hash": "0757e6e9cf20f854c7232458fdca7d17a2cc495e1e20256b5358a227cc976fc4",
+      "previous_text_hash": "13723d5037399b315e197beee66a7bbbc3f8680430d1fb2ecd8d758755fef6ba",
+      "candidate_text_hash": "06aecd0debdeeb6603120925b8b0c3faf357176dea1423561c11ea3585ca361e",
+      "previous_text": "Ongoing: Your cards that were created in your hand have +2 Power.",
+      "candidate_text": "Ongoing: Allies that were created in your hand have +2 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "WebSling": {
+      "source_hash": "c4ede3c95d6fa3f46fdf506de72cd995bb4785784a017b181074e158638d3089",
+      "previous_text_hash": "31cf2bc58ec743fb7a75b942c9101879ce1c3dac0b7b00da0a5b1f54f85b0999",
+      "candidate_text_hash": "2f93d21f4f9b49d5a896ead0c0837c4d3c342cfab61ae6c7ca69a71510344f0b",
+      "previous_text": "On Reveal: Next turn, one of your cards here is Moveable and gets +1 Power when it moves. (your choice)",
+      "candidate_text": "On Reveal: Next turn, an ally here is Moveable and gets +1 Power when it moves. (your choice)",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "Yellowjacket": {
+      "source_hash": "74c037590d98276cb0c6f17f73a2cb20c17e1bc08312cc64728d01cdb0c1fe7d",
+      "previous_text_hash": "ffe5eebcd54f11d288e482b7a9e4b94323a6c935c5bb008589a22525871acfb6",
+      "candidate_text_hash": "fd2847f65413653cf4c52cca153f7d6c085497689a5638572ced19ac3fc54528",
+      "previous_text": "On Reveal: Afflict your other cards here with -1 Power.",
+      "candidate_text": "On Reveal: Afflict other allies here with -1 Power.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    },
+    "ZombieCaptainMarvel": {
+      "source_hash": "21ea7f6bbab027d16757ec28f642c94b83cbfa2ac932ee2efb7325f7e5c8d779",
+      "previous_text_hash": "68cd87392e19a0dbe158413eb55fab03827726a0d8f1706aa85a57cdd5ec5094",
+      "candidate_text_hash": "12579aff7b34cbac7ae64eef1f3dc89b23a419bcf61e91dbc99b1f1f67480dc7",
+      "previous_text": "Activate: Destroy your other cards here to get +3 Power for each. Move to a location you're losing.",
+      "candidate_text": "Activate: Destroy other allies here to get +3 Power for each. Move to a location you're losing.",
+      "reason": "Same named entity; reviewed Snapshot terminology and wording change without a rule change."
+    }
+  }
+}

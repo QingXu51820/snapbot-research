@@ -1,0 +1,254 @@
+{
+  "deck_id": "spectrum-zoo-best",
+  "deck_code": "U3BjdHJtOCxBbnRNbjYsQ2xzc3M4LE1yRm50c3RjQixDcHRuQW1yY0UsUG5zaHI4LEtacjUsSXJuTW43LE9tZ1JkOCxTcXJybEdybEMsQXJtcjUsQmxNcnZsQQ==",
+  "description_language": "en",
+  "ordering_pairs": [
+    {
+      "before": "AntMan",
+      "after": "CaptainAmerica",
+      "reason": "Ant Man benefits immediately from Captain America in a densely developed Ongoing lane."
+    },
+    {
+      "before": "AntMan",
+      "after": "IronMan",
+      "reason": "Iron Man should double a lane that already contains Ant Man and other Ongoing cards."
+    },
+    {
+      "before": "SquirrelGirl",
+      "after": "KaZar",
+      "reason": "Ka-Zar persistently buffs Squirrel Girl and the Squirrel tokens she creates."
+    },
+    {
+      "before": "KaZar",
+      "after": "Spectrum",
+      "reason": "Spectrum should resolve after Ongoing development is already on the board."
+    }
+  ],
+  "priority_on_turns": {
+    "1": [
+      "SquirrelGirl",
+      "AntMan"
+    ],
+    "2": [
+      "Armor",
+      "Colossus"
+    ],
+    "3": [
+      "CaptainAmerica",
+      "MrFantastic",
+      "Punisher"
+    ],
+    "4": [
+      "OmegaRed",
+      "KaZar"
+    ],
+    "5": [
+      "BlueMarvel",
+      "IronMan"
+    ],
+    "6": [
+      "Spectrum"
+    ]
+  },
+  "combo_requirements": {
+    "CaptainAmerica": {
+      "requires_any_in_play": [
+        "AntMan",
+        "Armor",
+        "Colossus",
+        "IronMan"
+      ]
+    },
+    "KaZar": {
+      "requires_any_in_play": [
+        "AntMan",
+        "SquirrelGirl"
+      ]
+    }
+  },
+  "priority_cards": [
+    "Spectrum",
+    "BlueMarvel",
+    "IronMan"
+  ],
+  "play_by_turn": {
+    "SquirrelGirl": 1,
+    "AntMan": 2,
+    "Armor": 3,
+    "Colossus": 3,
+    "CaptainAmerica": 4,
+    "MrFantastic": 4,
+    "Punisher": 4,
+    "KaZar": 5,
+    "OmegaRed": 5,
+    "BlueMarvel": 6,
+    "IronMan": 6,
+    "Spectrum": 6
+  },
+  "placement_rules": {
+    "card_location_preferences": {
+      "MrFantastic": [
+        "center"
+      ],
+      "OmegaRed": [
+        "winning",
+        "center"
+      ],
+      "CaptainAmerica": [
+        "most_ongoing",
+        "fewest_cards"
+      ],
+      "KaZar": [
+        "most_one_cost",
+        "fewest_cards"
+      ],
+      "IronMan": [
+        "most_power",
+        "fewest_cards"
+      ],
+      "Punisher": [
+        "most_enemy_cards",
+        "fewest_cards"
+      ]
+    }
+  },
+  "card_combo_rules": {
+    "AntMan": {
+      "role": "full-lane payoff",
+      "combos": [
+        {
+          "with": [
+            "Armor",
+            "Colossus",
+            "CaptainAmerica",
+            "IronMan"
+          ],
+          "plan": "Build a four-card Ongoing lane and keep it full through the final reveal.",
+          "model_decision": "Prefer a lane with enough legal future space to reach full occupancy."
+        }
+      ]
+    },
+    "SquirrelGirl": {
+      "role": "wide-body setup",
+      "combos": [
+        {
+          "with": [
+            "KaZar",
+            "BlueMarvel"
+          ],
+          "plan": "Create bodies in the other lanes before applying global and one-cost buffs.",
+          "model_decision": "Play early while both other lanes can accept a token and need development."
+        }
+      ]
+    },
+    "CaptainAmerica": {
+      "role": "Ongoing-lane amplifier",
+      "combos": [
+        {
+          "with": [
+            "AntMan",
+            "Armor",
+            "Colossus",
+            "IronMan",
+            "Spectrum"
+          ],
+          "plan": "Cluster Ongoing cards with Captain America, then resolve Spectrum after the cluster exists.",
+          "model_decision": "Place only in the lane with the strongest current or projected Ongoing count."
+        }
+      ]
+    },
+    "MrFantastic": {
+      "role": "cross-lane support",
+      "combos": [
+        {
+          "with": [
+            "OmegaRed",
+            "Spectrum"
+          ],
+          "plan": "Use the center lane to add power to both side lanes and improve the second-lane margin.",
+          "model_decision": "Choose the center unless side-lane capacity or a pending location effect makes an edge lane clearly better."
+        }
+      ]
+    },
+    "KaZar": {
+      "role": "one-cost payoff",
+      "combos": [
+        {
+          "with": [
+            "AntMan",
+            "SquirrelGirl"
+          ],
+          "plan": "Apply Ka-Zar after one-cost bodies are present, accepting dynamic buffs to later one-cost draws.",
+          "model_decision": "Count the visible one-cost cards and projected Squirrel tokens before choosing a lane."
+        }
+      ]
+    },
+    "OmegaRed": {
+      "role": "winning-lane amplifier",
+      "combos": [
+        {
+          "with": [
+            "MrFantastic",
+            "IronMan"
+          ],
+          "plan": "Establish a lane lead, then convert it into power on both other lanes.",
+          "model_decision": "Avoid relying on Omega Red's bonus when the opponent can retake its lane."
+        }
+      ]
+    },
+    "IronMan": {
+      "role": "tall-lane multiplier",
+      "combos": [
+        {
+          "with": [
+            "AntMan",
+            "Armor",
+            "CaptainAmerica",
+            "BlueMarvel",
+            "Spectrum"
+          ],
+          "plan": "Place after the lane already has meaningful power and Ongoing buffs.",
+          "model_decision": "Compare the expected doubled margin with Blue Marvel's cross-lane value."
+        }
+      ]
+    },
+    "BlueMarvel": {
+      "role": "global wide buff",
+      "combos": [
+        {
+          "with": [
+            "SquirrelGirl",
+            "Spectrum"
+          ],
+          "plan": "Buff a wide board before Spectrum turns the Ongoing cards into a final swing.",
+          "model_decision": "Prefer Blue Marvel when several cards and both winning lanes need power."
+        }
+      ]
+    },
+    "Spectrum": {
+      "role": "Ongoing finisher",
+      "combos": [
+        {
+          "with": [
+            "AntMan",
+            "Armor",
+            "Colossus",
+            "CaptainAmerica",
+            "KaZar",
+            "OmegaRed",
+            "IronMan",
+            "BlueMarvel"
+          ],
+          "plan": "Resolve after all affordable Ongoing cards have been played.",
+          "model_decision": "Choose the lane where base Power plus the Ongoing-wide buff flips or locks the most important lane."
+        }
+      ]
+    }
+  },
+  "combo_notes": [
+    "The primary plan is one dense Ongoing lane plus two competitive side lanes.",
+    "Captain America and Spectrum reward Ongoing density, while Ka-Zar and Blue Marvel reward wide boards.",
+    "Do not overinvest in a single already-winning lane when another lane can be flipped.",
+    "Omega Red's bonus is conditional and disappears if its lane loses the lead."
+  ]
+}

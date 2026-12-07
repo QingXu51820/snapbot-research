@@ -1,0 +1,160 @@
+{
+  "deck_id": "venus-kitty-prior-v2",
+  "deck_code": "QWRtV3JsY2tCLEFtcmNDaHZ6RCxFbHNCbGRzdG5FLEpuRnN0ckZyY3RyZEZybnRyMUIsS3R0UHJkQSxNcnZsQjksTmJsNixOY01uckEsTmdodGNyd2xyQyxTcGRySG05LFRobnNGcmN0cmRGcm50cjE3LFZuczU=",
+  "snapshot_version": "97d6a9b1c7826a4a",
+  "description_language": "en",
+  "ordering_pairs": [
+    {
+      "before": "MarvelBoy",
+      "after": "Venus",
+      "reason": "Marvel Boy must empower one-cost cards before a later Venus play can add its extra Power."
+    },
+    {
+      "before": "JaneFosterFracturedFrontier",
+      "after": "Venus",
+      "reason": "Jane Foster is the other permanent-Power enabler that keeps Venus from being blank."
+    },
+    {
+      "before": "Venus",
+      "after": "NicoMinoru",
+      "reason": "Venus is on board before Nico's next-card spell can buff a card."
+    },
+    {
+      "before": "ElsaBloodstone",
+      "after": "KittyPryde",
+      "reason": "Elsa enables the fill bonus before Kitty can fill and return."
+    },
+    {
+      "before": "ElsaBloodstone",
+      "after": "Nightcrawler",
+      "reason": "Elsa is active before Nightcrawler can fill or refill a location."
+    }
+  ],
+  "priority_cards": [
+    "ThanosFracturedFrontier"
+  ],
+  "combo_requirements": {
+    "Venus": {
+      "requires_any_in_play": [
+        "MarvelBoy",
+        "JaneFosterFracturedFrontier"
+      ]
+    }
+  },
+  "nico_spell_priorities": {
+    "1": {
+      "prefer_def_ids": [
+        "AmericaChavez",
+        "JaneFosterFracturedFrontier"
+      ],
+      "prefer_keywords": [
+        "on_reveal"
+      ],
+      "max_base_power_exclusive": 6
+    },
+    "2": {
+      "prefer_def_ids": [
+        "AmericaChavez",
+        "JaneFosterFracturedFrontier"
+      ],
+      "prefer_keywords": [
+        "on_reveal"
+      ],
+      "prefer_low_power": true
+    },
+    "3": {
+      "prefer_def_ids": [
+        "Nightcrawler",
+        "KittyPryde"
+      ],
+      "prefer_low_cost": true
+    },
+    "4": {
+      "prefer_def_ids": [
+        "Venus"
+      ],
+      "prefer_high_power": true
+    },
+    "5": {
+      "prefer_def_ids": [
+        "JaneFosterFracturedFrontier",
+        "ThanosFracturedFrontier"
+      ],
+      "prefer_locations": [
+        "Limbo"
+      ],
+      "prefer_turn": 6,
+      "prefer_losing_locations": true
+    },
+    "6": {
+      "prefer_def_ids": [
+        "JaneFosterFracturedFrontier",
+        "Venus",
+        "ThanosFracturedFrontier"
+      ],
+      "prefer_high_power": true
+    },
+    "7": {
+      "prefer_def_ids": [
+        "KittyPryde",
+        "Nebula",
+        "SpiderHam",
+        "AmericaChavez",
+        "Nightcrawler"
+      ],
+      "prefer_low_cost": true
+    }
+  },
+  "thanos_lane_rules": {
+    "high_value_copy_targets": [
+      "Venus",
+      "MarvelBoy",
+      "JaneFosterFracturedFrontier"
+    ],
+    "soul_avoids_negative_power": true,
+    "reality_copies_lowest_cost_target": true
+  },
+  "play_by_turn": {
+    "ElsaBloodstone": 4
+  },
+  "placement_rules": {
+    "max_stack_advantage": 1,
+    "prefer_losing": true,
+    "preserve_card_choice": true,
+    "location_sensitive_cards": [
+      "ThanosFracturedFrontier"
+    ],
+    "card_location_preferences": {
+      "Nebula": [
+        "negative_power",
+        "losing"
+      ],
+      "AdamWarlock": [
+        "winning"
+      ],
+      "KittyPryde": [
+        "fills",
+        "most_cards"
+      ],
+      "Nightcrawler": [
+        "fills"
+      ]
+    }
+  },
+  "combo_notes": [
+    "Kitty Pryde returns at the start of each turn with +1 Power; replay her after Venus is on board.",
+    "Nebula values hostile locations, especially negative-Power locations where the opponent dislikes playing.",
+    "Marvel Boy and Jane Foster create permanent buffs that trigger Venus.",
+    "Elsa Bloodstone rewards filling a location; Kitty Pryde and Nightcrawler can refill locations.",
+    "Marvel Boy should be played before Venus when both are in the opening hand; Venus is conditional on a permanent-Power enabler already in play.",
+    "Nico's current spell is an explicit observation. Demon favors On Reveal cards below 6 base Power, destroy-and-draw favors reusable low-Power reveals, right-move favors restricted or movement-payoff locations, +2 favors Venus, location replacement favors Limbo on turn 6 or losing locations, copy favors high post-resolution Power, and Nico doubling favors a cheap followed-up card.",
+    "Keep Nico in hand when the displayed spell has no profitable follow-up; it rotates at the start of each turn.",
+    "Nightcrawler's Move is preserved for restricted locations, movement payoffs, or an Elsa full-lane refill.",
+    "Adam Warlock can draw while winning his location; Venus rewards permanent Power increases and should not be treated as a standalone core card.",
+    "Thanos is always a high-priority play when available; lower-cost cards do not replace him merely because they can consume Energy.",
+    "Quickdraw includes the start-of-turn draw and cards drawn during reveal resolution, such as Nico destroying a card to draw two.",
+    "Space Shot makes Thanos moveable next turn. Reality Shot copies the lowest-Cost friendly card in Thanos's location, so the actual lowest-Cost copy target must be high value.",
+    "Soul Shot destroys the lowest-Power enemy in Thanos's location and must avoid negative-Power targets because destroying them benefits the opponent.",
+    "Loaded shots fire in Space, Reality, Time, Mind, Power, Soul order. Load order is random and firing order is fixed."
+  ]
+}

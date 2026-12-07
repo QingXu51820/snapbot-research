@@ -1,0 +1,1064 @@
+"""Automatic collection of missions and refresh-based shop rewards."""
+
+from __future__ import annotations
+
+import ctypes
+from dataclasses import dataclass
+from datetime import datetime, time, timedelta
+from pathlib import Path
+import sys
+import time as time_module
+from typing import Any, Callable
+
+from snapbot.live.bepinex_backend import BridgeError
+from snapbot.live.direct_input import WindowPointerController
+from snapbot.live.input import InputConfig
+from snapbot.live.window import find_snap_window
+
+
+CREDITS_REFRESH_GRACE = timedelta(minutes=1)
+TOKEN_REFRESH_GRACE = timedelta(minutes=5)
+SHOP_REFRESH_HOURS = (3, 11, 19)
+TOKEN_REFRESH_HOURS = (3,)
+
+
+@dataclass(frozen=True)
+class RewardWindow:
+    shop_slot: datetime | None
+    token_slot: datetime | None
+
+
+@dataclass(frozen=True)
+class RewardClaimOptions:
+    missions: bool = False
+    shop: bool = False
+    token: bool = False
+    collection: bool = False
+
+    @property
+    def any(self) -> bool:
+        return self.missions or self.shop or self.token or self.collection
+
+
+@dataclass
+class RewardCollectionReport:
+    events: list[dict[str, Any]]
+
+
+def reward_schedule(
+    now: datetime,
+    *,
+    credits_grace: timedelta = CREDITS_REFRESH_GRACE,
+    token_grace: timedelta = TOKEN_REFRESH_GRACE,
+) -> RewardWindow:
+    """Return the latest refresh slots that have cleared the grace period."""
+
+    local_now = now.astimezone() if now.tzinfo is None else now
+    return RewardWindow(
+        shop_slot=_active_slot(
+            local_now,
+            SHOP_REFRESH_HOURS,
+            grace=credits_grace,
+        ),
+        token_slot=_active_slot(
+            local_now,
+            TOKEN_REFRESH_HOURS,
+            grace=token_grace,
+        ),
+    )
+
+
+def _active_slot(
+    now: datetime,
+    hours: tuple[int, ...],
+    *,
+    grace: timedelta,
+) -> datetime | None:
+    ordered = tuple(sorted(hours))
+    for days_back in (0, 1):
+        day = now.date() - timedelta(days=days_back)
+        for index, hour in enumerate(ordered):
+            slot = datetime.combine(day, time(hour), tzinfo=now.tzinfo)
+            if index + 1 < len(ordered):
+                next_start = datetime.combine(
+                    day,
+                    time(ordered[index + 1]),
+                    tzinfo=now.tzinfo,
+                )
+            else:
+                next_start = datetime.combine(
+                    day + timedelta(days=1),
+                    time(ordered[0]),
+                    tzinfo=now.tzinfo,
+                )
+            if slot + grace <= now < next_start:
+                return slot
+    return None
+
+
+class RewardCollector:
+    """Claim enabled rewards only while SNAP is outside an active match."""
+
+    HOME_BUTTON = (
+        "Canvas-Navigator/Navigator/BottomHUD Container/Button_Play"
+    )
+    SHOP_BUTTON = (
+        "Canvas-Navigator/Navigator/BottomHUD Container/Button_Shop"
+    )
+    COLLECTION_BUTTON = (
+        "PlayScreen_Header/CollectionScoreTrophyRoad/container_collectionscore"
+    )
+    COLLECTION_ROW = (
+        "CollectionScoreRewardView/RewardContainer/RewardsAnchor"
+    )
+    COLLECTION_PREVIEW = "CollectionScoreRewardPreviewView"
+    RECEIVED_REWARD = "RewardReceivedView"
+    CREDITS_TAB = "shop-tab-Credits"
+    CARDS_TAB = "ShopSubSceneTabGroup/ViewPanel/CardsTab"
+    TOKEN_TAB = "cards-shop-tab-TokenPackCardShopModule"
+    MISSION_BACK_BUTTONS = (
+        "MissionScreen",
+        "Footer_BackButton/btn_hex_red",
+    )
+    MISSION_BUTTONS = (
+        "PlayScreen_Header/Missions/btn_mission",
+        "PlayScreen_Header/Missions/btn_missionMini",
+    )
+
+    def __init__(
+        self,
+        bridge,
+        options: RewardClaimOptions,
+        *,
+        stop_file: Path | None = None,
+        pause_file: Path | None = None,
+        now: Callable[[], datetime] | None = None,
+        sleep: Callable[[float], None] = time_module.sleep,
+        poll_interval: float = 0.5,
+        timeout: float = 20.0,
+        on_status: Callable[[str], None] | None = None,
+        click_control: Callable[[int], None] | None = None,
+    ):
+        self.bridge = bridge
+        self.options = options
+        self.stop_file = stop_file
+        self.pause_file = pause_file
+        self.now = now or (lambda: datetime.now().astimezone())
+        self.sleep = sleep
+        self.poll_interval = float(poll_interval)
+        self.timeout = float(timeout)
+        self.on_status = on_status or (lambda _message: None)
+        self.click_control = click_control or self._click_bridge_control
+        self._handled_shop_slot: str | None = None
+        self._handled_token_slot: str | None = None
+
+    def collect(self) -> RewardCollectionReport:
+        report = RewardCollectionReport(events=[])
+        if not self.options.any:
+            return report
+        if self._control_requested() == "stop_requested":
+            self._event(
+                report,
+                "rewards",
+                "stopped",
+                "stop requested",
+            )
+            return report
+
+        if self.options.missions:
+            self._collect_mission_rewards(report)
+
+        if self._control_requested() == "stop_requested":
+            self._event(
+                report,
+                "rewards",
+                "stopped",
+                "stop requested",
+            )
+            return report
+        if self.options.collection:
+            self._collect_collection_rewards(report)
+        window = reward_schedule(self.now())
+        if (
+            self.options.shop
+            and window.shop_slot is not None
+            and window.shop_slot.isoformat() != self._handled_shop_slot
+        ):
+            self._handled_shop_slot = window.shop_slot.isoformat()
+            self._collect_shop_rewards(report, window)
+        if self._control_requested() == "stop_requested":
+            self._event(
+                report,
+                "rewards",
+                "stopped",
+                "stop requested",
+            )
+            return report
+        if (
+            self.options.token
+            and window.token_slot is not None
+            and window.token_slot.isoformat() != self._handled_token_slot
+        ):
+            self._collect_token_reward(report, window)
+        return report
+
+    def _collect_mission_rewards(
+        self,
+        report: RewardCollectionReport,
+    ) -> None:
+        try:
+            self._ensure_home()
+            if not self._click_first(self.MISSION_BUTTONS):
+                self._event(
+                    report,
+                    "missions",
+                    "unavailable",
+                    "mission button not found",
+                )
+                return
+            self._wait_for_path("MissionScreen")
+            claimed = 0
+            unconfirmed = 0
+            attempted: set[int] = set()
+            for _ in range(50):
+                if self._control_requested() == "stop_requested":
+                    self._event(
+                        report,
+                        "missions",
+                        "stopped",
+                        "stop requested",
+                    )
+                    return
+                claims = [
+                    claim
+                    for claim in self.bridge.mission_claims()
+                    if claim.get("claimable", True)
+                    and int(claim["instance_id"]) not in attempted
+                ]
+                claims.sort(
+                    key=lambda claim: (
+                        "ReactiveWeeklyMissionGroupView"
+                        in str(claim.get("path", "")),
+                        str(claim.get("path", "")),
+                    )
+                )
+                if not claims:
+                    break
+                instance_id = int(claims[0]["instance_id"])
+                claim = self._mission_claim(instance_id)
+                if claim is None:
+                    break
+                self._activate_until_gone(
+                    instance_id,
+                    lambda: self._mission_claim(instance_id),
+                )
+                attempted.add(instance_id)
+                if self._wait_until(
+                    lambda: not self._mission_claim_visible(instance_id)
+                ):
+                    claimed += 1
+                else:
+                    unconfirmed += 1
+            if claimed:
+                detail = f"claimed {claimed} rewards"
+                if unconfirmed:
+                    detail += f", {unconfirmed} unconfirmed"
+                self._event(
+                    report,
+                    "missions",
+                    "claimed",
+                    detail,
+                    count=claimed,
+                    unconfirmed=unconfirmed,
+                )
+            elif unconfirmed:
+                self._event(
+                    report,
+                    "missions",
+                    "unconfirmed",
+                    f"{unconfirmed} claim clicks were not confirmed",
+                    count=0,
+                    unconfirmed=unconfirmed,
+                )
+            else:
+                self._event(
+                    report,
+                    "missions",
+                    "unavailable",
+                    "no claimable mission rewards",
+                    count=0,
+                )
+        except (BridgeError, TimeoutError, OSError) as exc:
+            self._event(
+                report,
+                "missions",
+                "failed",
+                f"{type(exc).__name__}: {exc}",
+            )
+        finally:
+            self._return_home()
+
+    def _collect_collection_rewards(
+        self,
+        report: RewardCollectionReport,
+    ) -> None:
+        claimed = 0
+        previews = 0
+        unconfirmed = 0
+        try:
+            self._ensure_home()
+            if not self._click_ui(self.COLLECTION_BUTTON):
+                raise TimeoutError("collection score button not found")
+            self._wait_for_any(
+                (
+                    self.COLLECTION_ROW,
+                    "CollectionScoreOverlay",
+                )
+            )
+
+            claims = self._collection_claims()
+            available = sorted(
+                (
+                    claim
+                    for claim in claims
+                    if claim.get("claimable") and not claim.get("claimed")
+                ),
+                key=lambda claim: int(claim.get("index", 0)),
+            )
+            for claim in available[:40]:
+                if self._control_requested() == "stop_requested":
+                    self._event(
+                        report,
+                        "collection",
+                        "stopped",
+                        "stop requested",
+                        count=claimed,
+                    )
+                    return
+                instance_id = int(claim["instance_id"])
+                self.bridge.click(instance_id)
+                self.sleep(self.poll_interval)
+                outcome = self._settle_collection_reward_popup()
+                if outcome == "claimed":
+                    claimed += 1
+                    continue
+                if outcome == "preview":
+                    previews += 1
+                    continue
+                if self._wait_until(
+                    lambda: self._collection_claim_confirmed(instance_id),
+                    timeout=2.0,
+                ):
+                    claimed += 1
+                else:
+                    unconfirmed += 1
+
+            if claimed:
+                detail = f"claimed {claimed} collection rewards"
+                if previews:
+                    detail += f", closed {previews} reward previews"
+                if unconfirmed:
+                    detail += f", {unconfirmed} no-op reward nodes"
+                self._event(
+                    report,
+                    "collection",
+                    "claimed",
+                    detail,
+                    count=claimed,
+                    previews=previews,
+                    unconfirmed=unconfirmed,
+                )
+            else:
+                self._event(
+                    report,
+                    "collection",
+                    "unavailable",
+                    "no unlocked collection rewards",
+                    count=0,
+                    previews=previews,
+                )
+        except (BridgeError, TimeoutError, OSError) as exc:
+            self._event(
+                report,
+                "collection",
+                "failed",
+                f"{type(exc).__name__}: {exc}",
+                count=claimed,
+            )
+        finally:
+            self._close_collection_reward_popup()
+            self._close_collection_screen()
+            self._return_home()
+
+    def _collection_claims(self) -> list[dict[str, Any]]:
+        read_claims = getattr(self.bridge, "collection_claims", None)
+        if read_claims is None:
+            raise BridgeError(
+                "collection reward state is unavailable; restart SNAP "
+                "to load the updated bridge"
+            )
+        return list(read_claims())
+
+    def _collection_claim_confirmed(self, instance_id: int) -> bool:
+        return any(
+            int(claim["instance_id"]) == instance_id
+            and bool(claim.get("claimed"))
+            for claim in self._collection_claims()
+        )
+
+    def _settle_collection_reward_popup(self) -> str | None:
+        received_claim = False
+        for _ in range(6):
+            if self._control_requested() == "stop_requested":
+                return None
+            rows = self.bridge.ui()
+            received = next(
+                (
+                    row
+                    for row in rows
+                    if row.get("interactable")
+                    and "Canvas-Rewards/RewardPanel" in row["path"]
+                    and self.RECEIVED_REWARD in row["path"]
+                    and "btn_collect" in row["path"]
+                ),
+                None,
+            )
+            if received is not None:
+                self.bridge.click(int(received["instance_id"]))
+                received_claim = True
+                self.sleep(self.poll_interval)
+                continue
+
+            preview = next(
+                (
+                    row
+                    for row in rows
+                    if row.get("interactable")
+                    and "Canvas-Rewards/RewardPanel" in row["path"]
+                    and self.COLLECTION_PREVIEW in row["path"]
+                ),
+                None,
+            )
+            if preview is not None:
+                self._close_collection_reward_popup(rows)
+                return "preview"
+
+            if self._has_blocking_reward_overlay(rows):
+                if not self._close_reward_overlay(rows):
+                    self._dismiss_overlays()
+                self.sleep(self.poll_interval)
+                return "claimed"
+
+            return "claimed" if received_claim else None
+        return None
+
+    @staticmethod
+    def _has_blocking_reward_overlay(
+        rows: list[dict[str, Any]],
+    ) -> bool:
+        markers = (
+            "newcardpopup",
+            "newcardencountered",
+            "cardunlock",
+            "cardrevealoverlay",
+            "vfxdefaultnewcardencountered",
+        )
+        return any(
+            any(marker in str(row.get("path", "")).casefold() for marker in markers)
+            for row in rows
+        )
+
+    def _close_reward_overlay(
+        self,
+        rows: list[dict[str, Any]],
+    ) -> bool:
+        close_markers = (
+            "btn_hex_red",
+            "btn_close",
+            "closebutton",
+            "btn_cancel",
+        )
+        overlay_markers = (
+            "newcardpopup",
+            "newcardencountered",
+            "cardunlock",
+            "cardrevealoverlay",
+            "vfxdefaultnewcardencountered",
+        )
+        target = next(
+            (
+                row
+                for row in rows
+                if row.get("interactable")
+                and any(
+                    marker in str(row.get("path", "")).casefold()
+                    for marker in overlay_markers
+                )
+                and any(
+                    marker in str(row.get("path", "")).casefold()
+                    for marker in close_markers
+                )
+            ),
+            None,
+        )
+        if target is None:
+            return False
+        self.bridge.click(int(target["instance_id"]))
+        return True
+
+    def _close_collection_reward_popup(
+        self,
+        rows: list[dict[str, Any]] | None = None,
+    ) -> bool:
+        for _ in range(4):
+            candidate_rows = rows if rows is not None else self.bridge.ui()
+            rows = None
+            close = next(
+                (
+                    row
+                    for row in candidate_rows
+                    if row.get("interactable")
+                    and "Canvas-Rewards/RewardPanel" in row["path"]
+                    and (
+                        self.COLLECTION_PREVIEW in row["path"]
+                        or self.RECEIVED_REWARD in row["path"]
+                    )
+                    and (
+                        "btn_hex_red" in row["path"]
+                        or "btn_close" in row["path"]
+                    )
+                ),
+                None,
+            )
+            if close is None:
+                return False
+            self.bridge.click(int(close["instance_id"]))
+            self.sleep(self.poll_interval)
+            if self._wait_until(
+                lambda: not any(
+                    "Canvas-Rewards/RewardPanel" in row["path"]
+                    and self.COLLECTION_PREVIEW in row["path"]
+                    for row in self.bridge.ui()
+                ),
+                timeout=2.0,
+            ):
+                return True
+        return False
+
+    def _close_collection_screen(self) -> bool:
+        try:
+            rows = self.bridge.ui()
+        except BridgeError:
+            return False
+        close = next(
+            (
+                row
+                for row in rows
+                if row.get("interactable")
+                and "CollectionScoreOverlay" in row["path"]
+                and "Footer_BackButton/btn_hex_red" in row["path"]
+            ),
+            None,
+        )
+        if close is None:
+            return False
+        try:
+            self.bridge.click(int(close["instance_id"]))
+            self.sleep(self.poll_interval)
+            return True
+        except BridgeError:
+            return False
+
+    def _collect_shop_rewards(
+        self,
+        report: RewardCollectionReport,
+        window: RewardWindow,
+    ) -> None:
+        assert window.shop_slot is not None
+        slot = window.shop_slot.isoformat()
+        try:
+            self._ensure_home()
+            if not self._click_ui(self.SHOP_BUTTON):
+                raise TimeoutError("shop navigation button not found")
+            self._wait_for_path("ShopScreenWithCardShop")
+            if not self._click_ui(self.CREDITS_TAB):
+                raise TimeoutError("credits shop tab not found")
+            self._wait_for_path("shop_section_credits")
+            credit = self._free_credit_row()
+            if credit is None:
+                status = "unavailable"
+                detail = "no free daily credit button"
+            else:
+                balance_before = self._credits_balance()
+                try:
+                    self.bridge.click(int(credit["instance_id"]))
+                except BridgeError:
+                    pass
+                self.sleep(self.poll_interval)
+                self._settle_reward_overlays()
+                confirmed = self._wait_until(
+                    lambda: self._credit_claim_confirmed(balance_before)
+                )
+                if not confirmed:
+                    current = self._free_credit_row()
+                    if current is not None:
+                        self.click_control(int(current["instance_id"]))
+                        self.sleep(self.poll_interval)
+                        self._settle_reward_overlays()
+                        confirmed = self._wait_until(
+                            lambda: self._credit_claim_confirmed(balance_before)
+                        )
+                if confirmed:
+                    status = "claimed"
+                    detail = "free daily credit balance increased"
+                else:
+                    status = "unconfirmed"
+                    detail = "free daily credit balance did not change"
+            if status != "unconfirmed":
+                self._handled_shop_slot = slot
+            self._event(
+                report,
+                "shop",
+                status,
+                detail,
+                slot=slot,
+            )
+        except (BridgeError, TimeoutError, OSError) as exc:
+            self._event(
+                report,
+                "shop",
+                "failed",
+                f"{type(exc).__name__}: {exc}",
+                slot=slot,
+            )
+        finally:
+            self._return_home()
+
+    def _collect_token_reward(
+        self,
+        report: RewardCollectionReport,
+        window: RewardWindow,
+    ) -> None:
+        assert window.token_slot is not None
+        slot = window.token_slot.isoformat()
+        try:
+            self._ensure_home()
+            if not self._click_ui(self.SHOP_BUTTON):
+                raise TimeoutError("shop navigation button not found")
+            self._wait_for_path("ShopScreenWithCardShop")
+            self._click_ui(self.CARDS_TAB)
+            self._click_first((self.TOKEN_TAB,))
+            self._wait_for_path("TokenPackShopModuleView")
+            self._dismiss_overlays()
+            claim = self._token_claim_row()
+            if claim is None:
+                status = "unavailable"
+                detail = "no free token claim button"
+            else:
+                if self._activate_until_gone(
+                    int(claim["instance_id"]),
+                    self._token_claim_row,
+                ):
+                    status = "claimed"
+                    detail = "free token claim removed"
+                else:
+                    status = "unconfirmed"
+                    detail = "free token claim still visible"
+            if status != "unconfirmed":
+                self._handled_token_slot = slot
+            self._event(
+                report,
+                "token",
+                status,
+                detail,
+                slot=slot,
+            )
+        except (BridgeError, TimeoutError, OSError) as exc:
+            self._event(
+                report,
+                "token",
+                "failed",
+                f"{type(exc).__name__}: {exc}",
+                slot=slot,
+            )
+        finally:
+            self._return_home()
+
+    def _ensure_home(self) -> None:
+        if self._control_requested() == "stop_requested":
+            raise TimeoutError("stop requested")
+        try:
+            battle = self.bridge.battle()
+        except BridgeError:
+            battle = None
+        if battle is not None and not battle.finished:
+            raise TimeoutError("match is still active")
+        if battle is not None and battle.finished:
+            from snapbot.live.bepinex_backend import advance_match_result
+
+            advance_match_result(
+                self.bridge,
+                timeout=self.timeout,
+                settle_grace=3.0,
+                sleep=self.sleep,
+            )
+        self._close_collection_reward_popup()
+        self._close_collection_screen()
+        rows = self.bridge.ui()
+        if any(
+            any(fragment in row["path"] for fragment in self.MISSION_BUTTONS)
+            for row in rows
+        ):
+            return
+        if self._click_all(self.MISSION_BACK_BUTTONS):
+            self._wait_for_any(self.MISSION_BUTTONS)
+            return
+        if not self._click_ui(self.HOME_BUTTON):
+            raise TimeoutError("home navigation button not found")
+        self._wait_for_any(self.MISSION_BUTTONS)
+
+    def _return_home(self) -> None:
+        try:
+            if self.stop_file is not None and self.stop_file.exists():
+                return
+            self._close_collection_reward_popup()
+            if self._close_collection_screen():
+                self.sleep(self.poll_interval)
+            if self._click_all(self.MISSION_BACK_BUTTONS):
+                self._wait_for_any(self.MISSION_BUTTONS)
+                return
+            if not self._click_ui(self.HOME_BUTTON):
+                return
+            self._wait_for_any(self.MISSION_BUTTONS)
+        except (BridgeError, TimeoutError, OSError):
+            return
+
+    def _click_first(self, fragments: tuple[str, ...]) -> bool:
+        row = next(
+            (
+                candidate
+                for candidate in self.bridge.ui()
+                if candidate.get("interactable")
+                and any(
+                    fragment in str(candidate.get("path", ""))
+                    for fragment in fragments
+                )
+            ),
+            None,
+        )
+        if row is None:
+            return False
+        self.bridge.click(int(row["instance_id"]))
+        return True
+
+    def _click_all(self, fragments: tuple[str, ...]) -> bool:
+        row = self._find_row(fragments)
+        if row is None:
+            return False
+        self.bridge.click(int(row["instance_id"]))
+        return True
+
+    def _activate(self, instance_id: int) -> str:
+        scroll_to = getattr(self.bridge, "scroll_to", None)
+        if scroll_to is not None:
+            try:
+                scroll_to(int(instance_id))
+                self.sleep(0.2)
+            except BridgeError:
+                pass
+        click_pointer = getattr(self.bridge, "click_pointer", None)
+        if click_pointer is not None:
+            return click_pointer(int(instance_id))
+        return self.bridge.click(int(instance_id))
+
+    def _click_bridge_control(self, instance_id: int) -> None:
+        button_screen = getattr(self.bridge, "button_screen", None)
+        if button_screen is None:
+            raise OSError("bridge cannot locate shop controls")
+        point = button_screen(int(instance_id))
+        window = find_snap_window()
+        if window is None:
+            raise OSError("SNAP window not found")
+        client_width, client_height = _client_size(
+            window.hwnd
+        )
+        screen_width = float(point["screen_width"])
+        screen_height = float(point["screen_height"])
+        x = round(float(point["x"]) * client_width / screen_width)
+        y = round(
+            (screen_height - float(point["y"]))
+            * client_height
+            / screen_height
+        )
+        pointer = WindowPointerController(
+            hwnd=window.hwnd,
+            config=InputConfig(
+                steps=4,
+                duration_range=(0.08, 0.12),
+                settle_range=(0.25, 0.35),
+                jitter=0.0,
+            )
+        )
+        pointer.click_client(
+            (x, y),
+            client_size=(client_width, client_height),
+        )
+
+    def _activate_until_gone(
+        self,
+        instance_id: int,
+        finder: Callable[[], dict[str, Any] | None],
+    ) -> bool:
+        self._activate(int(instance_id))
+        self.sleep(self.poll_interval)
+        self._settle_reward_overlays()
+        if self._wait_until(lambda: finder() is None, timeout=2.0):
+            return True
+
+        self._dismiss_overlays()
+        current = finder()
+        if current is None:
+            return True
+        self.bridge.click(int(current["instance_id"]))
+        self.sleep(self.poll_interval)
+        self._settle_reward_overlays()
+        return self._wait_until(lambda: finder() is None, timeout=4.0)
+
+    def _find_row(
+        self,
+        fragments: tuple[str, ...],
+    ) -> dict[str, Any] | None:
+        return next(
+            (
+                row
+                for row in self.bridge.ui()
+                if row.get("interactable")
+                and all(
+                    fragment in str(row.get("path", ""))
+                    for fragment in fragments
+                )
+            ),
+            None,
+        )
+
+    def _free_credit_row(self) -> dict[str, Any] | None:
+        return next(
+            (
+                row
+                for row in self.bridge.ui()
+                if row.get("interactable")
+                and "shop_section_credits" in row["path"]
+                and "shop_cell_credits" in row["path"]
+                and _free_label(str(row.get("label", "")))
+            ),
+            None,
+        )
+
+    def _credits_balance(self) -> int | None:
+        try:
+            row = next(
+                (
+                    row
+                    for row in self.bridge.ui()
+                    if "container_credits" in row["path"]
+                ),
+                None,
+            )
+        except BridgeError:
+            return None
+        if row is None:
+            return None
+        label = str(row.get("label", "")).replace(",", "").strip()
+        try:
+            return int(label)
+        except ValueError:
+            return None
+
+    def _credit_claim_confirmed(self, balance_before: int | None) -> bool:
+        if self._free_credit_row() is None:
+            return True
+        balance_after = self._credits_balance()
+        return (
+            balance_before is not None
+            and balance_after is not None
+            and balance_after > balance_before
+        )
+
+    def _token_claim_row(self) -> dict[str, Any] | None:
+        return next(
+            (
+                row
+                for row in self.bridge.ui()
+                if row.get("interactable")
+                and "TokenPackShopModuleItemView" in row["path"]
+                and "CurrencyButtonContainer" in row["path"]
+                and _claim_label(str(row.get("label", "")))
+            ),
+            None,
+        )
+
+    def _mission_claim_visible(self, instance_id: int) -> bool:
+        return self._mission_claim(instance_id) is not None
+
+    def _mission_claim(self, instance_id: int) -> dict[str, Any] | None:
+        try:
+            return next(
+                (
+                    claim
+                    for claim in self.bridge.mission_claims()
+                    if int(claim["instance_id"]) == instance_id
+                    and claim.get("claimable", True)
+                ),
+                None,
+            )
+        except BridgeError:
+            return {
+                "instance_id": instance_id,
+                "claimable": True,
+            }
+
+    def _click_ui(self, fragment: str) -> bool:
+        click_ui = getattr(self.bridge, "click_ui", None)
+        if click_ui is None:
+            return self._click_first((fragment,))
+        try:
+            click_ui(fragment)
+            return True
+        except BridgeError:
+            return self._click_first((fragment,))
+
+    def _wait_for_path(self, fragment: str) -> None:
+        self._wait_for_any((fragment,))
+
+    def _wait_for_any(self, fragments: tuple[str, ...]) -> None:
+        deadline = time_module.monotonic() + self.timeout
+        while time_module.monotonic() <= deadline:
+            if self._control_requested() == "stop_requested":
+                raise TimeoutError("stop requested")
+            rows = self.bridge.ui()
+            if any(
+                any(fragment in str(row.get("path", "")) for fragment in fragments)
+                for row in rows
+            ):
+                return
+            self.sleep(self.poll_interval)
+        raise TimeoutError(
+            "timed out waiting for UI " + ", ".join(fragments)
+        )
+
+    def _wait_until(
+        self,
+        predicate: Callable[[], bool],
+        *,
+        timeout: float = 5.0,
+    ) -> bool:
+        deadline = time_module.monotonic() + min(timeout, self.timeout)
+        while time_module.monotonic() <= deadline:
+            if predicate():
+                return True
+            if self._control_requested() == "stop_requested":
+                return False
+            self.sleep(self.poll_interval)
+        return predicate()
+
+    def _settle_reward_overlays(self) -> None:
+        for _ in range(8):
+            if self._control_requested() == "stop_requested":
+                return
+            rows = self.bridge.ui()
+            target = next(
+                (
+                    row
+                    for row in rows
+                    if row.get("interactable")
+                    and (
+                        (
+                            "Canvas-Rewards/RewardPanel" in row["path"]
+                            and "btn_collect" in row["path"]
+                        )
+                        or (
+                            "ClaimRewardsCell_Won" in row["path"]
+                            and "btn_claim" in row["path"]
+                        )
+                        or "TapToSkipButton" in row["path"]
+                    )
+                ),
+                None,
+            )
+            if target is None:
+                return
+            self.bridge.click(int(target["instance_id"]))
+            self.sleep(self.poll_interval)
+
+    def _dismiss_overlays(self) -> None:
+        dismiss = getattr(self.bridge, "dismiss_overlays", None)
+        if dismiss is None:
+            return
+        try:
+            dismiss()
+        except BridgeError:
+            return
+
+    def _control_requested(self) -> str | None:
+        if self.stop_file is not None and self.stop_file.exists():
+            return "stop_requested"
+        if self.pause_file is not None:
+            while self.pause_file.exists():
+                if self.stop_file is not None and self.stop_file.exists():
+                    return "stop_requested"
+                self.sleep(self.poll_interval)
+        return None
+
+    def _event(
+        self,
+        report: RewardCollectionReport,
+        kind: str,
+        status: str,
+        detail: str,
+        **extra: Any,
+    ) -> None:
+        event = {
+            "kind": kind,
+            "status": status,
+            "detail": detail,
+            **extra,
+        }
+        report.events.append(event)
+        self.on_status(
+            f"reward {kind}: {status} ({detail})"
+        )
+
+
+def _claim_label(value: str) -> bool:
+    return _normalized_label(value).rstrip("!！") in {
+        "claim",
+        "领取",
+    }
+
+
+def _free_label(value: str) -> bool:
+    return _normalized_label(value) in {
+        "free",
+        "claim",
+        "免费",
+        "领取",
+    }
+
+
+def _normalized_label(value: str) -> str:
+    return " ".join(value.replace("\\n", " ").split()).casefold()
+
+
+def _client_size(hwnd: int) -> tuple[int, int]:
+    if sys.platform != "win32":
+        raise OSError("SNAP window pointer requires Windows")
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    rect = wintypes.RECT()
+    if not user32.GetClientRect(hwnd, ctypes.byref(rect)):
+        raise OSError("could not read SNAP client bounds")
+    return (
+        int(rect.right - rect.left),
+        int(rect.bottom - rect.top),
+    )

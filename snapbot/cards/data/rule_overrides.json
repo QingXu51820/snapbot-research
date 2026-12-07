@@ -1,0 +1,580 @@
+{
+  "ApocalypseCelestialsChosen": {
+    "source_hash": "46870843477f446c26e479dbf42cfb42b22fc4b4b4d85ccb455ae90fa8a6d007",
+    "effects": [
+      {
+        "triggers": [
+          {
+            "event": "on_reveal",
+            "effects": [
+              {
+                "op": "swap_lowest_front_row_card_with_deck"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "Attuma": {
+    "source_hash": "5780eeab0fd3cc769c55996ec4fbd9978e2663a339cc9ee70e17fe651671cea4",
+    "effects": [
+      {
+        "triggers": [
+          {
+            "event": "end_of_turn",
+            "effects": [
+              {
+                "op": "destroy",
+                "target": "your_card_here_less_power_random"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "Beast": {
+    "source_hash": "7ea09325708ab5c82e6ed77379723fbde8b790e4fe9abd4c26ed1a60139a8ae0",
+    "effects": [
+      {
+        "triggers": [
+          {
+            "event": "on_reveal",
+            "effects": [
+              {
+                "op": "beast_return_other_revealed_here_next_turn_cost",
+                "amount": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "Caiera": {
+    "source_hash": "d6594a71432971966a1aefb35f40b732a1c2271947f04477a16b36366c89f0d5",
+    "effects": [
+      {
+        "statics": [
+          {
+            "op": "protect_cost_1_6"
+          }
+        ]
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "Cannonball": {
+    "source_hash": "9590b1f9dbd1a1415d2a9b4a79822fc409b44c33307c3f7adb15f6ffbe0bb78b",
+    "effects": [
+      {
+        "triggers": [
+          {
+            "event": "on_reveal",
+            "effects": [
+              {
+                "op": "move_highest_enemy_here_or_destroy"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "CaptainCarter": {
+    "source_hash": "ad242e8cf567f1e95eb90eb3a26912615c93c19538d1d222b1e2ca13bc633536",
+    "effects": [
+      {
+        "statics": [
+          {
+            "op": "add_power_to_back_row_here",
+            "exclude_self": true
+          }
+        ]
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "CastleDoomstadt": {
+    "source_hash": "3bcdd2450dc54470d3060d15a0564c91c217be3aafce263ff1ce6a3d96c20e9e",
+    "effects": [
+      {
+        "effects": [
+          {
+            "op": "location_scheduled_effect",
+            "turn": 4,
+            "effects": [
+              {
+                "op": "gain_energy_each",
+                "amount": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "Cerebro": {
+    "source_hash": "22a3cb83c2961aa0f3a746017a6c4ec156f9e2fc6fa11b287ccce400a2ea863e",
+    "effects": [
+      {
+        "statics": [
+          {
+            "op": "aura_highest_power_cards",
+            "amount": 3
+          }
+        ]
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "ColonelAmerica": {
+    "source_hash": "be5371b44d47c760d897ac45fd7aec52a7d54198f83587cd5bb1318a8f504fbb",
+    "effects": [
+      {
+        "statics": [
+          {
+            "op": "buff_other_here_per_discard_turn",
+            "amount": 1
+          }
+        ]
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "CosmicGhostRider": {
+    "source_hash": "a90b554a9525f11f3c5f86d829bdec740b17aa953cfdc0b07bfa3684783199b7",
+    "effects": [
+      {
+        "triggers": [
+          {
+            "event": "on_reveal",
+            "effects": [
+              {
+                "op": "silence_first_front_enemy_cards_here",
+                "count": 2
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "ElderDragonOfTheMoon": {
+    "source_hash": "fbf36a1250cb987f71b590d066b904b67b71c0159d92ba077d3dddffd5d35889",
+    "effects": [
+      {
+        "statics": [
+          {
+            "op": "cost_reduction_per_increased_power_ally",
+            "amount": 1
+          }
+        ]
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "Fantomex": {
+    "source_hash": "666d0a3fd821d6e92de9a47d9c88806cde11c1035ba0360966d004a343023c92",
+    "effects": [
+      {
+        "triggers": [
+          {
+            "event": "activate",
+            "condition": {
+              "op": "owner_has_discarded_and_destroyed"
+            },
+            "effects": [
+              {
+                "op": "afflict_front_row_enemies_all_locations",
+                "amount": -2
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "FinFangFoom": {
+    "source_hash": "b93bc1658345eef2a4be642f42abaeae2c46a9feacc8e7d7a42220bf196d7eb1",
+    "effects": [
+      {
+        "triggers": [
+          {
+            "event": "on_reveal",
+            "effects": [
+              {
+                "op": "gain_power_of_random_front_enemy_here"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "Gambit": {
+    "source_hash": "298efbbf515ebf14f7abd071f0f70a5ca0379ab944be68b6ce97dc58fb1100ee",
+    "effects": [
+      {
+        "triggers": [
+          {
+            "event": "on_reveal",
+            "effects": [
+              {
+                "op": "discard_to_destroy_random_enemy"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "HandCompound": {
+    "source_hash": "b392d8f9bcb5803d48c0c636e63fcf98f12ca2299a7da36786f9a8a8d6727d8f",
+    "effects": [
+      {
+        "passive": true
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "JotunheimFoundry": {
+    "source_hash": "1d7c6ee73f3eb89a8419056743b2a449d5db34b2f18e3693758c2cd22507c9a7",
+    "effects": [
+      {
+        "effects": [
+          {
+            "op": "location_when_card_played_here",
+            "effects": [
+              {
+                "op": "set_power",
+                "target": "trigger_card",
+                "amount": 6
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "KnightsVow": {
+    "source_hash": "d432183abe5e05f865f8c0b6336c991708f9c0632644b7e6eeeec1b72dd1d76b",
+    "effects": [
+      {
+        "triggers": [
+          {
+            "event": "on_reveal",
+            "effects": [
+              {
+                "op": "knights_vow_hand_adjust",
+                "cost_delta": -1,
+                "power": 3
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "Lancelot": {
+    "source_hash": "38bf7cb67d8dd764800a9305705870f0450f1ce9d50d4f8c397d0680c0a89898",
+    "effects": [
+      {
+        "statics": [
+          {
+            "op": "aura_filtered_cards",
+            "owner": "your",
+            "increased_power": true,
+            "exclude_self": true,
+            "amount": 1
+          }
+        ]
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "NidavellirStarforge": {
+    "source_hash": "6d53c56d9bed64671032eb9e2948ef295401698cb9f3b2d755d44c99eb4b43c6",
+    "effects": [
+      {
+        "effects": [
+          {
+            "op": "location_draw_on_reveal_each"
+          }
+        ]
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "Prodigy": {
+    "source_hash": "0973da8a6e5f85848190d68fdd54991618f7afde35f3fe02fb5fc613ebf4da58",
+    "effects": [
+      {
+        "triggers": [
+          {
+            "event": "on_reveal",
+            "condition": {
+              "op": "self_in_back_row"
+            },
+            "effects": [
+              {
+                "op": "copy_and_activate_card_in_front"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "Sandstorm": {
+    "source_hash": "906398eab27395c1779647442358b3773a025a5a64ae15063c38855542cd8a46",
+    "effects": [
+      {
+        "triggers": [
+          {
+            "event": "on_reveal",
+            "effects": [
+              {
+                "op": "add_rocks_buffed_per_front_characters",
+                "count": 2,
+                "amount": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "ShangChi": {
+    "source_hash": "1b2e9fd8904432b100b6049e1ecb0b5a99d64d74b535b2e4d59fb9ddb77ef26d",
+    "effects": [
+      {
+        "triggers": [
+          {
+            "event": "on_reveal",
+            "effects": [
+              {
+                "op": "destroy",
+                "target": "enemy_card_here_min_power",
+                "min_power": 10
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "UltronMindStone": {
+    "source_hash": "f496e5c862dd792fe5e31cfb2c25264d3750ae39b3c05e4c152644fe11c7491a",
+    "effects": [
+      {
+        "statics": [
+          {
+            "op": "repeat_on_reveal_here"
+          }
+        ]
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "UltronSpaceStone": {
+    "source_hash": "0a0c26a35e5b8b7db0d929d5f1d84d4a2ef7109b159ca6a3119a8d9868e6043b",
+    "effects": [
+      {
+        "triggers": [
+          {
+            "event": "on_reveal",
+            "effects": [
+              {
+                "op": "move_lowest_enemy_here_to_named_card",
+                "card_def_id": "InfinityUltron"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "WeaponXWolverine": {
+    "source_hash": "0f2aa5b51bd44d68e634d54ab87c005e3a7a597c9ddf5c8478921fda4e426b9e",
+    "effects": [
+      {
+        "triggers": [
+          {
+            "event": "after_any_card_destroyed",
+            "condition": {
+              "op": "destroyed_own_other_card"
+            },
+            "effects": [
+              {
+                "op": "weapon_x_wolverine_rage"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "YashidaBase": {
+    "source_hash": "148cead5859daf946826b17ecb907a8def7b6563d6eb9d8d50c9a83e35bb3d0c",
+    "effects": [
+      {
+        "passive": true
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "ZombieMisterFantastic": {
+    "source_hash": "df44726b1603ca77748e32d98eab9eb6d407a8d4e7b0fd54f1162ca9c00c0bc4",
+    "effects": [
+      {
+        "triggers": [
+          {
+            "event": "on_reveal",
+            "effects": [
+              {
+                "op": "grow_zombie_horde",
+                "amount": 2
+              }
+            ]
+          },
+          {
+            "event": "activate",
+            "effects": [
+              {
+                "op": "buff_random_created_cards",
+                "count": 4,
+                "amount": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "ZombieSentry": {
+    "source_hash": "91f7d190cd7c7551a38f27a196a966b209f1769e50a9c5d7416c6bcaa6c5ba2e",
+    "effects": [
+      {
+        "triggers": [
+          {
+            "event": "on_reveal",
+            "effects": [
+              {
+                "op": "grow_zombie_horde_per_right_location",
+                "amount": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  },
+  "ZombieVenom": {
+    "source_hash": "3f2738a911d38e4b2eae0fad753030eeae29b737dcffdeccc485de66d33fa550",
+    "effects": [
+      {
+        "triggers": [
+          {
+            "event": "on_reveal",
+            "effects": [
+              {
+                "op": "destroy_first_other_here"
+              }
+            ]
+          },
+          {
+            "event": "after_any_card_destroyed",
+            "condition": {
+              "op": "destroyed_own_other_card"
+            },
+            "effects": [
+              {
+                "op": "grow_zombie_horde",
+                "amount": 3
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "test_refs": [
+      "tests/test_ranked_catalog_840.py::test_each_candidate_repair_has_named_behavior"
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "name": "SnapComplete ranked-infinite week",
+  "card_def_ids": [
+    "Blade",
+    "BuckyBarnes",
+    "Carnage",
+    "Fantomex",
+    "Gambit",
+    "Hood",
+    "Killmonger",
+    "Marrow",
+    "Rogue",
+    "ShadowKing",
+    "WildChild",
+    "ZombieCaptainMarvel"
+  ],
+  "source": "snapcomplete",
+  "snapshot_version": "ae34b162122f8054",
+  "mode": "ranked-infinite",
+  "period": "week",
+  "min_games": 250,
+  "matches": 260,
+  "win_rate": 61.53846153846154,
+  "cube_rate": 0.4461538461538462,
+  "selection_rank": 1
+}

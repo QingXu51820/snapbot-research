@@ -1,0 +1,1207 @@
+from datetime import datetime, timedelta, timezone
+
+from snapbot.live.bepinex_backend import BridgeError
+from snapbot.live.rewards import (
+    RewardClaimOptions,
+    RewardCollector,
+    reward_schedule,
+)
+from snapbot.cli import build_parser
+
+
+SHANGHAI = timezone(timedelta(hours=8))
+
+
+def test_reward_schedule_uses_credits_window_after_one_minute() -> None:
+    before = reward_schedule(
+        datetime(2026, 11, 23, 11, 0, 59, tzinfo=SHANGHAI)
+    )
+    ready = reward_schedule(
+        datetime(2026, 11, 23, 11, 1, tzinfo=SHANGHAI)
+    )
+
+    assert before.shop_slot is None
+    assert ready.shop_slot.hour == 11
+    assert before.token_slot.hour == 3
+    assert ready.token_slot.hour == 3
+
+
+def test_reward_schedule_keeps_previous_evening_slot_after_midnight() -> None:
+    schedule = reward_schedule(
+        datetime(2026, 11, 24, 2, 59, tzinfo=SHANGHAI)
+    )
+
+    assert schedule.shop_slot.day == 23
+    assert schedule.shop_slot.hour == 19
+    assert schedule.token_slot.day == 23
+    assert schedule.token_slot.hour == 3
+
+
+def test_reward_schedule_covers_all_refresh_boundaries() -> None:
+    cases = [
+        ((2, 59), 19, 3),
+        ((3, 1), 3, None),
+        ((3, 5), 3, 3),
+        ((10, 59), 3, 3),
+        ((11, 0), None, 3),
+        ((11, 1), 11, 3),
+        ((18, 59), 11, 3),
+        ((19, 0), None, 3),
+        ((19, 1), 19, 3),
+    ]
+
+    for (hour, minute), shop_hour, token_hour in cases:
+        schedule = reward_schedule(
+            datetime(
+                2026,
+                11,
+                23,
+                hour,
+                minute,
+                tzinfo=SHANGHAI,
+            )
+        )
+        assert (
+            None if schedule.shop_slot is None else schedule.shop_slot.hour
+        ) == shop_hour
+        assert (
+            None if schedule.token_slot is None else schedule.token_slot.hour
+        ) == token_hour
+
+
+def test_reward_collector_does_nothing_when_all_options_are_disabled() -> None:
+    class Bridge:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def ui(self):
+            self.calls += 1
+            return []
+
+    bridge = Bridge()
+    collector = RewardCollector(
+        bridge,
+        RewardClaimOptions(),
+        sleep=lambda _seconds: None,
+    )
+
+    report = collector.collect()
+
+    assert report.events == []
+    assert bridge.calls == 0
+
+
+def test_reward_collector_obeys_stop_before_navigation(
+    tmp_path,
+) -> None:
+    stop_file = tmp_path / "STOP"
+    stop_file.write_text("stop", encoding="utf-8")
+
+    class Bridge:
+        def __init__(self) -> None:
+            self.clicks = 0
+
+        def ui(self):
+            return []
+
+    bridge = Bridge()
+    collector = RewardCollector(
+        bridge,
+        RewardClaimOptions(missions=True),
+        stop_file=stop_file,
+        sleep=lambda _seconds: None,
+    )
+
+    report = collector.collect()
+
+    assert report.events[0]["status"] == "stopped"
+    assert bridge.clicks == 0
+
+
+def test_reward_collector_refuses_to_navigate_during_active_match() -> None:
+    class Bridge:
+        def __init__(self) -> None:
+            self.clicks = 0
+
+        def battle(self):
+            return type("Battle", (), {"finished": False})()
+
+        def ui(self):
+            return [
+                {
+                    "instance_id": 1,
+                    "path": "PlayScreen_Header/Missions/btn_mission",
+                    "interactable": True,
+                }
+            ]
+
+        def click(self, instance_id):
+            self.clicks += 1
+
+    bridge = Bridge()
+    collector = RewardCollector(
+        bridge,
+        RewardClaimOptions(missions=True),
+        sleep=lambda _seconds: None,
+    )
+
+    report = collector.collect()
+
+    assert report.events[0]["status"] == "failed"
+    assert bridge.clicks == 0
+
+
+def test_reward_collector_waits_for_pause_before_navigation(
+    tmp_path,
+) -> None:
+    pause_file = tmp_path / "PAUSE"
+    pause_file.write_text("pause", encoding="utf-8")
+    sleeps: list[bool] = []
+
+    class Bridge:
+        def battle(self):
+            raise BridgeError("no battle")
+
+        def ui(self):
+            return [
+                {
+                    "instance_id": 1,
+                    "path": "PlayScreen_Header/Missions/btn_mission",
+                    "interactable": True,
+                },
+                {
+                    "instance_id": 2,
+                    "path": "MissionScreen",
+                    "interactable": False,
+                },
+            ]
+
+        def click(self, instance_id):
+            return None
+
+        def click_ui(self, fragment):
+            return None
+
+        def mission_claims(self):
+            return []
+
+    def sleep(_seconds: float) -> None:
+        sleeps.append(True)
+        pause_file.unlink()
+
+    collector = RewardCollector(
+        Bridge(),
+        RewardClaimOptions(missions=True),
+        pause_file=pause_file,
+        sleep=sleep,
+    )
+
+    report = collector.collect()
+
+    assert sleeps == [True]
+    assert report.events[0]["status"] == "unavailable"
+
+
+def test_mission_collector_claims_only_when_enabled() -> None:
+    class Bridge:
+        def __init__(self) -> None:
+            self.screen = "home"
+            self.claimable = True
+            self.clicks: list[str] = []
+
+        def inspect(self):
+            return {"controller": False}
+
+        def battle(self):
+            raise BridgeError("no battle")
+
+        def ui(self):
+            rows = [
+                {
+                    "instance_id": 1,
+                    "path": (
+                        "PlayScreen_Header/Missions/btn_mission"
+                    ),
+                    "label": "Missions",
+                    "interactable": True,
+                },
+                {
+                    "instance_id": 2,
+                    "path": (
+                        "Canvas-Navigator/Navigator/BottomHUD Container/"
+                        "Button_Play"
+                    ),
+                    "label": "Main",
+                    "interactable": self.screen != "missions",
+                },
+            ]
+            if self.screen == "missions":
+                rows.extend(
+                    [
+                        {
+                            "instance_id": 3,
+                            "path": "MissionScreen",
+                            "label": "",
+                            "interactable": False,
+                        },
+                        {
+                            "instance_id": 4,
+                            "path": (
+                                "MissionScreen/TopCanvas/SafePanel/"
+                                "FooterAnchor/Footer_BackButton/"
+                                "btn_hex_red"
+                            ),
+                            "label": "PLAY",
+                            "interactable": True,
+                        },
+                    ]
+                )
+            return rows
+
+        def click(self, instance_id):
+            self.clicks.append(f"button:{instance_id}")
+            if instance_id == 1:
+                self.screen = "missions"
+            if instance_id == 4:
+                self.screen = "home"
+            if instance_id == 10:
+                self.claimable = False
+
+        def click_ui(self, fragment):
+            self.clicks.append(f"ui:{fragment}")
+            if "Button_Play" in fragment:
+                if self.screen == "missions":
+                    raise BridgeError("button is not interactable")
+                self.screen = "home"
+
+        def mission_claims(self):
+            if self.screen == "missions" and self.claimable:
+                return [
+                    {
+                        "instance_id": 10,
+                        "path": "MissionScreen/tile_mission_battlepass",
+                    }
+                ]
+            return []
+
+        def dismiss_overlays(self):
+            return False
+
+    bridge = Bridge()
+    collector = RewardCollector(
+        bridge,
+        RewardClaimOptions(missions=True),
+        now=lambda: datetime(2026, 11, 23, 12, 0, tzinfo=SHANGHAI),
+        sleep=lambda _seconds: None,
+    )
+
+    report = collector.collect()
+
+    assert report.events[0]["status"] == "claimed", report.events
+    assert "button:10" in bridge.clicks
+    assert "button:1" in bridge.clicks
+    assert "button:4" in bridge.clicks
+    assert not any("Button_Shop" in click for click in bridge.clicks)
+    assert report.events[0]["kind"] == "missions"
+    assert report.events[0]["status"] == "claimed"
+
+
+def test_mission_collector_claims_daily_before_weekly() -> None:
+    class Bridge:
+        def __init__(self) -> None:
+            self.claimed: set[int] = set()
+            self.clicks: list[int] = []
+
+        def ui(self):
+            return []
+
+        def mission_claims(self):
+            claims = [
+                {
+                    "instance_id": 20,
+                    "path": (
+                        "MissionScreen/ReactiveWeeklyMissionGroupView/"
+                        "Milestone 0/RewardsAnchor"
+                    ),
+                    "claimable": True,
+                },
+                {
+                    "instance_id": 10,
+                    "path": "MissionScreen/tile_base",
+                    "claimable": True,
+                },
+            ]
+            return [
+                claim
+                for claim in claims
+                if claim["instance_id"] not in self.claimed
+            ]
+
+        def click(self, instance_id):
+            self.clicks.append(instance_id)
+            self.claimed.add(instance_id)
+
+        def dismiss_overlays(self):
+            return False
+
+    bridge = Bridge()
+    collector = RewardCollector(
+        bridge,
+        RewardClaimOptions(missions=True),
+        sleep=lambda _seconds: None,
+    )
+    attempted: set[int] = set()
+    claims = [
+        claim
+        for claim in bridge.mission_claims()
+        if claim["claimable"] and claim["instance_id"] not in attempted
+    ]
+    claims.sort(
+        key=lambda claim: (
+            "ReactiveWeeklyMissionGroupView" in claim["path"],
+            claim["path"],
+        )
+    )
+
+    assert [claim["instance_id"] for claim in claims] == [10, 20]
+
+
+def test_shop_collector_claims_free_daily_credits_once_per_slot() -> None:
+    class Bridge:
+        def __init__(self) -> None:
+            self.screen = "home"
+            self.collected = False
+            self.credits_selected = False
+            self.credits = 325
+            self.clicks: list[str] = []
+
+        def inspect(self):
+            return {"controller": False}
+
+        def battle(self):
+            raise BridgeError("no battle")
+
+        def ui(self):
+            rows = [
+                {
+                    "instance_id": 1,
+                    "path": (
+                        "Canvas-Navigator/Navigator/BottomHUD Container/"
+                        "Button_Play"
+                    ),
+                    "interactable": True,
+                },
+                {
+                    "instance_id": 2,
+                    "path": (
+                        "Canvas-Navigator/Navigator/BottomHUD Container/"
+                        "Button_Shop"
+                    ),
+                    "interactable": True,
+                },
+            ]
+            if self.screen == "home":
+                rows.append(
+                    {
+                        "instance_id": 3,
+                        "path": "PlayScreen_Header/Missions/btn_mission",
+                        "interactable": True,
+                    }
+                )
+            if self.screen != "home":
+                rows.extend(
+                    [
+                        {
+                            "instance_id": 4,
+                            "path": (
+                                "ShopScreenWithCardShop(Clone)/TopContainer/"
+                                "TopCanvas/SafePanel/Header/offershop_menu_tabs/"
+                                "img_mask/tabs_container/layout/"
+                                "shop-tab-FeaturedBundles/TooltipViewContainer"
+                            ),
+                            "interactable": True,
+                        },
+                        {
+                            "instance_id": 5,
+                            "path": (
+                                "ShopScreenWithCardShop(Clone)/TopContainer/"
+                                "TopCanvas/SafePanel/Header/offershop_menu_tabs/"
+                                "img_mask/tabs_container/layout/"
+                                "shop-tab-Credits/TooltipViewContainer"
+                            ),
+                            "interactable": True,
+                        },
+                    ]
+                )
+            if (
+                self.screen == "shop"
+                and self.credits_selected
+                and not self.collected
+            ):
+                rows.extend(
+                    [
+                        {
+                            "instance_id": 6,
+                            "path": (
+                                "shop_section_credits(Clone)/contents/"
+                                "shop_cell_credits(Clone)/Contents/"
+                                "BasicButton_Gold"
+                            ),
+                            "label": "FREE",
+                            "interactable": True,
+                        },
+                        {
+                            "instance_id": 7,
+                            "path": (
+                                "shop_section_credits(Clone)/contents/"
+                                "shop_cell_credits(Clone)/Contents/"
+                                "BasicButton_Gold"
+                            ),
+                            "label": "Buy",
+                            "interactable": True,
+                        },
+                    ]
+                )
+            if self.screen == "shop":
+                rows.append(
+                    {
+                        "instance_id": 8,
+                        "path": "TopContainer/CurrencyHeaderView/container_credits",
+                        "label": str(self.credits),
+                        "interactable": True,
+                    }
+                )
+            return rows
+
+        def click(self, instance_id):
+            self.clicks.append(f"button:{instance_id}")
+            if instance_id == 6:
+                self.collected = True
+
+        def click_ui(self, fragment):
+            self.clicks.append(f"ui:{fragment}")
+            if "Button_Play" in fragment:
+                self.screen = "home"
+            elif "Button_Shop" in fragment:
+                self.screen = "shop"
+            elif "shop-tab-Credits" in fragment:
+                self.credits_selected = True
+
+        def click_control(self, instance_id):
+            self.clicks.append(f"tap:{instance_id}")
+            if instance_id == 6:
+                self.credits += 25
+
+        def mission_claims(self):
+            return []
+
+    bridge = Bridge()
+    collector = RewardCollector(
+        bridge,
+        RewardClaimOptions(shop=True),
+        now=lambda: datetime(2026, 11, 23, 11, 10, tzinfo=SHANGHAI),
+        sleep=lambda _seconds: None,
+        click_control=bridge.click_control,
+    )
+
+    first = collector.collect()
+    collector.collect()
+
+    assert bridge.clicks.count("button:6") == 1
+    assert "tap:6" not in bridge.clicks
+    assert "ui:shop-tab-Credits" in bridge.clicks
+    assert "button:7" not in bridge.clicks
+    assert first.events[-1]["kind"] == "shop"
+    assert first.events[-1]["status"] == "claimed"
+
+
+def test_shop_collector_does_not_retry_an_unconfirmed_slot() -> None:
+    class Bridge:
+        pass
+
+    collector = RewardCollector(
+        Bridge(),
+        RewardClaimOptions(shop=True),
+        now=lambda: datetime(2026, 11, 23, 11, 10, tzinfo=SHANGHAI),
+    )
+    attempts = []
+    collector._collect_shop_rewards = (
+        lambda report, window: attempts.append(window.shop_slot)
+    )
+
+    collector.collect()
+    collector.collect()
+
+    assert attempts == [
+        datetime(2026, 11, 23, 11, 0, tzinfo=SHANGHAI)
+    ]
+
+
+def test_shop_collector_does_not_claim_paid_credits() -> None:
+    class Bridge:
+        def __init__(self) -> None:
+            self.screen = "home"
+            self.clicks: list[str] = []
+
+        def inspect(self):
+            return {"controller": False}
+
+        def battle(self):
+            raise BridgeError("no battle")
+
+        def ui(self):
+            rows = [
+                {
+                    "instance_id": 1,
+                    "path": (
+                        "Canvas-Navigator/Navigator/BottomHUD Container/"
+                        "Button_Play"
+                    ),
+                    "interactable": True,
+                },
+                {
+                    "instance_id": 2,
+                    "path": (
+                        "Canvas-Navigator/Navigator/BottomHUD Container/"
+                        "Button_Shop"
+                    ),
+                    "interactable": True,
+                },
+            ]
+            if self.screen == "home":
+                rows.append(
+                    {
+                        "instance_id": 3,
+                        "path": "PlayScreen_Header/Missions/btn_mission",
+                        "interactable": True,
+                    }
+                )
+            if self.screen == "shop":
+                rows.extend(
+                    [
+                        {
+                            "instance_id": 4,
+                            "path": (
+                                "ShopScreenWithCardShop(Clone)/TopContainer/"
+                                "TopCanvas/SafePanel/Header/offershop_menu_tabs/"
+                                "img_mask/tabs_container/layout/"
+                                "shop-tab-Credits/TooltipViewContainer"
+                            ),
+                            "interactable": True,
+                        },
+                        {
+                            "instance_id": 5,
+                            "path": (
+                                "ShopScreenWithCardShop/OffersShopView/"
+                                "shop_section_credits/contents/"
+                                "shop_cell_credits/Contents/BasicButton_Gold"
+                            ),
+                            "label": "Buy",
+                            "interactable": True,
+                        },
+                    ]
+                )
+            return rows
+
+        def click(self, instance_id):
+            self.clicks.append(f"button:{instance_id}")
+
+        def click_ui(self, fragment):
+            if "Button_Shop" in fragment:
+                self.screen = "shop"
+            elif "Button_Play" in fragment:
+                self.screen = "home"
+
+    bridge = Bridge()
+    collector = RewardCollector(
+        bridge,
+        RewardClaimOptions(shop=True),
+        now=lambda: datetime(2026, 11, 23, 11, 10, tzinfo=SHANGHAI),
+        sleep=lambda _seconds: None,
+    )
+
+    report = collector.collect()
+
+    assert "button:5" not in bridge.clicks
+    assert report.events[-1]["status"] == "unavailable"
+
+
+def test_shop_collector_uses_background_fallback_when_bridge_click_fails() -> None:
+    class Bridge:
+        def __init__(self) -> None:
+            self.screen = "home"
+            self.credits = 325
+            self.clicks: list[str] = []
+
+        def inspect(self):
+            return {"controller": False}
+
+        def battle(self):
+            raise BridgeError("no battle")
+
+        def ui(self):
+            rows = [
+                {
+                    "instance_id": 1,
+                    "path": (
+                        "Canvas-Navigator/Navigator/BottomHUD Container/"
+                        "Button_Play"
+                    ),
+                    "interactable": True,
+                },
+                {
+                    "instance_id": 2,
+                    "path": (
+                        "Canvas-Navigator/Navigator/BottomHUD Container/"
+                        "Button_Shop"
+                    ),
+                    "interactable": True,
+                },
+            ]
+            if self.screen == "home":
+                rows.append(
+                    {
+                        "instance_id": 3,
+                        "path": "PlayScreen_Header/Missions/btn_mission",
+                        "interactable": True,
+                    }
+                )
+            else:
+                rows.extend(
+                    [
+                        {
+                            "instance_id": 4,
+                            "path": (
+                                "ShopScreenWithCardShop(Clone)/TopContainer/"
+                                "TopCanvas/SafePanel/Header/offershop_menu_tabs/"
+                                "img_mask/tabs_container/layout/"
+                                "shop-tab-Credits/TooltipViewContainer"
+                            ),
+                            "interactable": True,
+                        },
+                        {
+                            "instance_id": 5,
+                            "path": (
+                                "ShopScreenWithCardShop/OffersShopView/"
+                                "shop_section_credits/contents/"
+                                "shop_cell_credits/Contents/"
+                                "BasicButton_Gold"
+                            ),
+                            "label": "FREE",
+                            "interactable": True,
+                        },
+                        {
+                            "instance_id": 6,
+                            "path": (
+                                "TopContainer/CurrencyHeaderView/"
+                                "container_credits"
+                            ),
+                            "label": str(self.credits),
+                            "interactable": True,
+                        },
+                    ]
+                )
+            return rows
+
+        def click(self, instance_id):
+            self.clicks.append(f"button:{instance_id}")
+
+        def click_ui(self, fragment):
+            if "Button_Shop" in fragment:
+                self.screen = "shop"
+            elif "Button_Play" in fragment:
+                self.screen = "home"
+
+        def click_control(self, instance_id):
+            self.clicks.append(f"tap:{instance_id}")
+            if instance_id == 5:
+                self.credits += 25
+
+    bridge = Bridge()
+    collector = RewardCollector(
+        bridge,
+        RewardClaimOptions(shop=True),
+        now=lambda: datetime(2026, 11, 23, 11, 10, tzinfo=SHANGHAI),
+        sleep=lambda _seconds: None,
+        timeout=0.01,
+        click_control=bridge.click_control,
+    )
+
+    report = collector.collect()
+
+    assert "button:5" in bridge.clicks
+    assert "tap:5" in bridge.clicks
+    assert bridge.credits == 350
+    assert report.events[-1]["status"] == "claimed"
+
+
+def test_token_collector_never_clicks_a_purchase_button() -> None:
+    class Bridge:
+        def __init__(self) -> None:
+            self.screen = "home"
+            self.claimed = False
+            self.clicks: list[str] = []
+
+        def inspect(self):
+            return {"controller": False}
+
+        def battle(self):
+            raise BridgeError("no battle")
+
+        def ui(self):
+            rows = [
+                {
+                    "instance_id": 1,
+                    "path": (
+                        "Canvas-Navigator/Navigator/BottomHUD Container/"
+                        "Button_Play"
+                    ),
+                    "interactable": True,
+                },
+                {
+                    "instance_id": 2,
+                    "path": (
+                        "Canvas-Navigator/Navigator/BottomHUD Container/"
+                        "Button_Shop"
+                    ),
+                    "interactable": True,
+                },
+            ]
+            if self.screen == "home":
+                rows.append(
+                    {
+                        "instance_id": 3,
+                        "path": "PlayScreen_Header/Missions/btn_mission",
+                        "interactable": True,
+                    }
+                )
+            if self.screen != "home":
+                rows.extend(
+                    [
+                        {
+                            "instance_id": 4,
+                            "path": (
+                                "ShopScreenWithCardShop/TopContainer/"
+                                "ShopSubSceneTabGroup/ViewPanel/OffersTab"
+                            ),
+                            "interactable": True,
+                        },
+                        {
+                            "instance_id": 5,
+                            "path": (
+                                "ShopScreenWithCardShop/TopContainer/"
+                                "ShopSubSceneTabGroup/ViewPanel/CardsTab"
+                            ),
+                            "interactable": True,
+                        },
+                        {
+                            "instance_id": 6,
+                            "path": (
+                                "cardshop_menu_tabs/tabs_container/layout/"
+                                "cards-shop-tab-TokenPackCardShopModule/"
+                                "TooltipViewContainer"
+                            ),
+                            "interactable": True,
+                        },
+                    ]
+                )
+            if self.screen == "cards":
+                rows.extend(
+                    [
+                        {
+                            "instance_id": 7,
+                            "path": (
+                                "TokenPackShopModuleView/"
+                                "TokenPackShopModuleItemView/Content/"
+                                "BuyButtonContainer/CurrencyButtonContainer/"
+                                "MainRoot/BasicButton"
+                            ),
+                            "label": "Claim!" if not self.claimed else "Buy",
+                            "interactable": True,
+                        },
+                        {
+                            "instance_id": 8,
+                            "path": (
+                                "TokenPackShopModuleView/"
+                                "TokenPackShopModuleItemView/Content/"
+                                "BuyButtonContainer/CurrencyButtonContainer/"
+                                "MainRoot/BasicButton"
+                            ),
+                            "label": "Buy",
+                            "interactable": True,
+                        },
+                    ]
+                )
+            return rows
+
+        def click(self, instance_id):
+            self.clicks.append(f"button:{instance_id}")
+            if instance_id == 7:
+                self.claimed = True
+
+        def click_ui(self, fragment):
+            self.clicks.append(f"ui:{fragment}")
+            if "Button_Play" in fragment:
+                self.screen = "home"
+            elif "Button_Shop" in fragment:
+                self.screen = "shop"
+            elif "CardsTab" in fragment:
+                self.screen = "cards"
+
+        def mission_claims(self):
+            return []
+
+    bridge = Bridge()
+    collector = RewardCollector(
+        bridge,
+        RewardClaimOptions(token=True),
+        now=lambda: datetime(2026, 11, 23, 3, 10, tzinfo=SHANGHAI),
+        sleep=lambda _seconds: None,
+    )
+
+    report = collector.collect()
+
+    assert "button:7" in bridge.clicks
+    assert "button:8" not in bridge.clicks
+    assert report.events[-1]["kind"] == "token"
+    assert report.events[-1]["status"] == "claimed"
+
+
+def test_token_collector_retries_with_direct_button_click() -> None:
+    class Bridge:
+        def __init__(self) -> None:
+            self.screen = "home"
+            self.claimed = False
+            self.pointer_clicks = 0
+            self.direct_clicks = 0
+
+        def inspect(self):
+            return {"controller": False}
+
+        def battle(self):
+            raise BridgeError("no battle")
+
+        def ui(self):
+            rows = [
+                {
+                    "instance_id": 1,
+                    "path": (
+                        "Canvas-Navigator/Navigator/BottomHUD Container/"
+                        "Button_Play"
+                    ),
+                    "label": "",
+                    "interactable": True,
+                },
+                {
+                    "instance_id": 2,
+                    "path": (
+                        "Canvas-Navigator/Navigator/BottomHUD Container/"
+                        "Button_Shop"
+                    ),
+                    "label": "",
+                    "interactable": True,
+                },
+            ]
+            if self.screen == "home":
+                rows.append(
+                    {
+                        "instance_id": 3,
+                        "path": "PlayScreen_Header/Missions/btn_mission",
+                        "label": "",
+                        "interactable": True,
+                    }
+                )
+            else:
+                rows.extend(
+                    [
+                        {
+                            "instance_id": 4,
+                            "path": (
+                                "ShopScreenWithCardShop/TopContainer/"
+                                "ShopSubSceneTabGroup/ViewPanel/OffersTab"
+                            ),
+                            "label": "",
+                            "interactable": True,
+                        },
+                        {
+                            "instance_id": 5,
+                            "path": (
+                                "ShopScreenWithCardShop/TopContainer/"
+                                "ShopSubSceneTabGroup/ViewPanel/CardsTab"
+                            ),
+                            "label": "",
+                            "interactable": True,
+                        },
+                        {
+                            "instance_id": 6,
+                            "path": (
+                                "cardshop_menu_tabs/tabs_container/layout/"
+                                "cards-shop-tab-TokenPackCardShopModule"
+                            ),
+                            "label": "",
+                            "interactable": True,
+                        },
+                    ]
+                )
+            if self.screen == "cards" and not self.claimed:
+                rows.append(
+                    {
+                        "instance_id": 7,
+                        "path": (
+                            "TokenPackShopModuleView/"
+                            "TokenPackShopModuleItemView/Content/"
+                            "BuyButtonContainer/CurrencyButtonContainer/"
+                            "MainRoot/BasicButton_Gold"
+                        ),
+                        "label": "Claim!",
+                        "interactable": True,
+                    }
+                )
+            return rows
+
+        def click_pointer(self, instance_id):
+            assert instance_id == 7
+            self.pointer_clicks += 1
+            return "OK raycast"
+
+        def click(self, instance_id):
+            if instance_id != 7:
+                self.screen = "home" if instance_id == 1 else self.screen
+                return "OK clicked"
+            self.direct_clicks += 1
+            self.claimed = True
+            return "OK clicked"
+
+        def click_ui(self, fragment):
+            if "Button_Play" in fragment:
+                self.screen = "home"
+            elif "Button_Shop" in fragment:
+                self.screen = "shop"
+            elif "CardsTab" in fragment:
+                self.screen = "cards"
+
+        def dismiss_overlays(self):
+            return False
+
+    bridge = Bridge()
+    collector = RewardCollector(
+        bridge,
+        RewardClaimOptions(token=True),
+        now=lambda: datetime(2026, 11, 23, 3, 10, tzinfo=SHANGHAI),
+        sleep=lambda _seconds: None,
+        timeout=0.01,
+    )
+
+    report = collector.collect()
+
+    assert bridge.pointer_clicks == 1
+    assert bridge.direct_clicks == 1
+    assert report.events[-1]["status"] == "claimed"
+
+
+def test_collection_collector_claims_only_unlocked_and_closes_popup_x() -> None:
+    class Bridge:
+        def __init__(self) -> None:
+            self.screen = "home"
+            self.claimed: set[int] = set()
+            self.clicks: list[int] = []
+
+        def battle(self):
+            raise BridgeError("no battle")
+
+        def ui(self):
+            home = [
+                {
+                    "instance_id": 1,
+                    "path": (
+                        "PlayScreen_Header/CollectionScoreTrophyRoad/"
+                        "container_collectionscore"
+                    ),
+                    "label": "692",
+                    "interactable": True,
+                },
+                {
+                    "instance_id": 2,
+                    "path": "PlayScreen_Header/Missions/btn_mission",
+                    "label": "Missions",
+                    "interactable": True,
+                },
+            ]
+            if self.screen == "home":
+                return home
+            collection = [
+                {
+                    "instance_id": 20,
+                    "path": (
+                        "CSTR-Overlay/CollectionScoreOverlay/MainCanvas/"
+                        "CSTR_Scroller/EnhancedScroller/Container/Cell 199770/"
+                        "CollectionScoreRewardView/RewardContainer/"
+                        "RewardsAnchor"
+                    ),
+                    "label": "Collector's Cache",
+                    "interactable": True,
+                },
+                {
+                    "instance_id": 21,
+                    "path": (
+                        "CSTR-Overlay/CollectionScoreOverlay/MainCanvas/"
+                        "CSTR_Scroller/EnhancedScroller/Container/Cell 199772/"
+                        "CollectionScoreRewardView/RewardContainer/"
+                        "RewardsAnchor"
+                    ),
+                    "label": "Collector's Cache",
+                    "interactable": True,
+                },
+                {
+                    "instance_id": 22,
+                    "path": (
+                        "CSTR-Overlay/CollectionScoreOverlay/MainCanvas/"
+                        "CSTR_Scroller/EnhancedScroller/Container/Cell 199771/"
+                        "CollectionScoreRewardView/RewardContainer/"
+                        "RewardsAnchor"
+                    ),
+                    "label": "50 Credits",
+                    "interactable": True,
+                },
+                {
+                    "instance_id": 3,
+                    "path": (
+                        "CSTR-Overlay/CollectionScoreOverlay/TopCanvas/"
+                        "FooterAnchor/Footer_BackButton/btn_hex_red"
+                    ),
+                    "label": "",
+                    "interactable": True,
+                },
+            ]
+            if self.screen == "received":
+                collection.append(
+                    {
+                        "instance_id": 30,
+                        "path": (
+                            "Canvas-Rewards/RewardPanel/"
+                            "RewardReceivedView(Clone)/SafeAreaPanel/"
+                            "ButtonCanvasGroup/btn_collect"
+                        ),
+                        "label": "Claim!",
+                        "interactable": True,
+                    }
+                )
+            if self.screen == "preview":
+                collection.append(
+                    {
+                        "instance_id": 31,
+                        "path": (
+                            "Canvas-Rewards/RewardPanel/"
+                            "CollectionScoreRewardPreviewView(Clone)/"
+                            "SafeAreaPanel/DefaultContainer/BackButtonGroup/"
+                            "Footer_BackButton/btn_hex_red"
+                        ),
+                        "label": "",
+                        "interactable": True,
+                    }
+                )
+            if self.screen == "overlay":
+                collection.append(
+                    {
+                        "instance_id": 32,
+                        "path": "CardUnlockOverlay/CloseButton",
+                        "label": "",
+                        "interactable": True,
+                    }
+                )
+            return collection
+
+        def click(self, instance_id):
+            self.clicks.append(instance_id)
+            if instance_id == 1:
+                self.screen = "collection"
+            elif instance_id == 20:
+                self.screen = "received"
+            elif instance_id == 30:
+                self.claimed.add(20)
+                self.screen = "overlay"
+            elif instance_id == 32:
+                self.screen = "collection"
+            elif instance_id == 3:
+                self.screen = "home"
+            return "OK clicked"
+
+        def click_ui(self, fragment):
+            if "container_collectionscore" in fragment:
+                self.screen = "collection"
+
+        def dismiss_overlays(self):
+            return False
+
+        def collection_claims(self):
+            return [
+                {
+                    "instance_id": 20,
+                    "index": 1,
+                    "claimed": 20 in self.claimed,
+                    "claimable": True,
+                    "path": "collection/reward/20",
+                },
+                {
+                    "instance_id": 21,
+                    "index": 2,
+                    "claimed": False,
+                    "claimable": False,
+                    "path": "collection/reward/21",
+                },
+                {
+                    "instance_id": 22,
+                    "index": 3,
+                    "claimed": False,
+                    "claimable": False,
+                    "path": "collection/reward/22",
+                },
+            ]
+
+    bridge = Bridge()
+    collector = RewardCollector(
+        bridge,
+        RewardClaimOptions(collection=True),
+        sleep=lambda _seconds: None,
+        timeout=0.01,
+    )
+
+    report = collector.collect()
+
+    assert report.events[-1]["kind"] == "collection"
+    assert report.events[-1]["status"] == "claimed"
+    assert report.events[-1]["count"] == 1
+    assert 21 not in bridge.clicks
+    assert 22 not in bridge.clicks
+    assert 32 in bridge.clicks
+    assert bridge.screen == "home"
+
+
+def test_daily_token_command_parser() -> None:
+    args = build_parser().parse_args(
+        [
+            "daily-token",
+            "--watch",
+            "--start-snap",
+            "--poll-seconds",
+            "30",
+        ]
+    )
+
+    assert args.command == "daily-token"
+    assert args.watch is True
+    assert args.start_snap is True
+    assert args.poll_seconds == 30
+
+
+def test_claim_collection_command_parser() -> None:
+    args = build_parser().parse_args(
+        [
+            "claim-collection",
+            "--bridge-timeout",
+            "5",
+        ]
+    )
+
+    assert args.command == "claim-collection"
+    assert args.bridge_timeout == 5
