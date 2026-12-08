@@ -99,6 +99,18 @@ def test_mode_menu_exposes_home_ranked_battle() -> None:
     assert not ranked.accepts_league("ConquestProvingGrounds")
 
 
+def test_mode_menu_exposes_grand_arena() -> None:
+    grand_arena = next(
+        mode for mode in LIVE_MODES if mode.key == "grand-arena"
+    )
+
+    assert grand_arena.label == "大竞技场"
+    assert grand_arena.navigation == "grand-arena"
+    assert grand_arena.accepts_league("ChampionArena")
+    assert grand_arena.accepts_league("ChampionArena_Dec26_BlackPanther")
+    assert not grand_arena.accepts_league("RankedIntermediate")
+
+
 def test_mode_menu_exposes_named_conquest_ticket_tiers() -> None:
     by_key = {mode.key: mode for mode in LIVE_MODES}
 
@@ -400,6 +412,104 @@ def test_bridge_control_starts_home_ranked_battle() -> None:
         for click in bridge.clicks
         if isinstance(click, str)
     )
+
+
+def test_bridge_control_starts_grand_arena_from_game_modes() -> None:
+    class GrandArenaBridge:
+        def __init__(self) -> None:
+            self.stage = 0
+            self.clicks = []
+
+        def ui(self):
+            if self.stage == 0:
+                return [
+                    {
+                        "instance_id": 10,
+                        "path": "Canvas-Navigator/Button_GameModes",
+                        "label": "Game Modes",
+                        "interactable": True,
+                    }
+                ]
+            if self.stage == 1:
+                return [
+                    {
+                        "instance_id": 20,
+                        "path": (
+                            "GameModeScreen/ModesScrollView/Root/Content/"
+                            "ChampionArena_GameModeButtonRoot(Clone)"
+                        ),
+                        "label": "Grand Arena",
+                        "interactable": True,
+                    }
+                ]
+            if self.stage == 2:
+                return [
+                    {
+                        "instance_id": 21,
+                        "path": (
+                            "GameModeScreen/ChampionArenaModeView(Clone)/"
+                            "Root/container_PlayMatchPanelAnchor/"
+                            "container_matchStart/btn_start"
+                        ),
+                        "label": "Play",
+                        "interactable": True,
+                    }
+                ]
+            return []
+
+        def click(self, instance_id):
+            self.clicks.append(instance_id)
+            if instance_id == 21:
+                self.stage = 3
+
+        def click_matching(self, fragment):
+            self.clicks.append(fragment)
+            if fragment == "Button_GameModes":
+                self.stage = 1
+            elif "ChampionArena_GameModeButtonRoot" in fragment:
+                self.stage = 2
+
+        def battle(self):
+            return BridgeBattleState(
+                1,
+                1,
+                False,
+                1,
+                "ChampionArena_Dec26_BlackPanther",
+                [],
+                [],
+            )
+
+    class Source:
+        def __init__(self) -> None:
+            self.items = [
+                GameObservation("menu", 1, LivePhase.MENU),
+                GameObservation("match", 2, LivePhase.IN_MATCH),
+            ]
+
+        def observe(self):
+            return self.items.pop(0)
+
+    bridge = GrandArenaBridge()
+    center = LiveControlCenter(
+        source=Source(),
+        bridge=bridge,
+        policy=None,
+        poll_interval=0,
+        sleep=lambda _seconds: None,
+    )
+    grand_arena = next(
+        mode for mode in LIVE_MODES if mode.key == "grand-arena"
+    )
+
+    observation = center.start_mode(grand_arena)
+
+    assert observation.phase == LivePhase.IN_MATCH
+    assert bridge.clicks == [
+        "Button_GameModes",
+        "ChampionArena_GameModeButtonRoot",
+        21,
+    ]
 
 
 def test_observation_conversion_preserves_hand_and_locations() -> None:
@@ -3182,3 +3292,70 @@ def test_recovery_selects_proving_grounds_from_other_conquest_tier() -> None:
 
     assert center.recover_mode_navigation()
     assert bridge.tier == 0
+
+
+def test_recovery_navigates_to_grand_arena_without_entering_conquest() -> None:
+    class GrandArenaBridge:
+        def __init__(self) -> None:
+            self.stage = 0
+            self.clicks = []
+
+        def ui(self):
+            if self.stage == 0:
+                return [
+                    {
+                        "instance_id": 50,
+                        "path": "Canvas-Navigator/Button_GameModes",
+                        "label": "Game Modes",
+                        "interactable": True,
+                    }
+                ]
+            if self.stage == 1:
+                return [
+                    {
+                        "instance_id": 51,
+                        "path": (
+                            "GameModeScreen/ChampionArena_GameModeButtonRoot"
+                            "(Clone)"
+                        ),
+                        "label": "Grand Arena",
+                        "interactable": True,
+                    }
+                ]
+            return [
+                {
+                    "instance_id": 52,
+                    "path": (
+                        "GameModeScreen/ChampionArenaModeView(Clone)/Root/"
+                        "container_PlayMatchPanelAnchor/"
+                        "container_matchStart/btn_start"
+                    ),
+                    "label": "Play",
+                    "interactable": True,
+                }
+            ]
+
+        def click_matching(self, fragment):
+            self.clicks.append(fragment)
+            if fragment == "Button_GameModes":
+                self.stage = 1
+            elif "ChampionArena_GameModeButtonRoot" in fragment:
+                self.stage = 2
+
+    bridge = GrandArenaBridge()
+    center = LiveControlCenter(
+        source=object(),
+        bridge=bridge,
+        policy=None,
+        poll_interval=0,
+        sleep=lambda _seconds: None,
+    )
+    center._target_mode = next(
+        mode for mode in LIVE_MODES if mode.key == "grand-arena"
+    )
+
+    assert center.recover_mode_navigation()
+    assert bridge.clicks == [
+        "Button_GameModes",
+        "ChampionArena_GameModeButtonRoot",
+    ]

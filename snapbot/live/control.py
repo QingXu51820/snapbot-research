@@ -31,6 +31,11 @@ TRANSIENT_PLAY_FAILURES = (
 CONQUEST_FREE_ENTRY = "btn_enter"
 CONQUEST_TICKET_ENTRY = "BasicButton_Tickets"
 CONQUEST_GOLD_PURCHASE = "BasicButton_Gold"
+GRAND_ARENA_ENTRY = "ChampionArena_GameModeButtonRoot"
+GRAND_ARENA_START = (
+    "ChampionArenaModeView(Clone)/Root/"
+    "container_PlayMatchPanelAnchor/container_matchStart/btn_start"
+)
 
 
 class MatchmakingUnavailable(RuntimeError):
@@ -90,6 +95,19 @@ LIVE_MODES = (
         ),
         navigation="ranked",
         league_prefix="Ranked",
+    ),
+    LiveModePreset(
+        key="grand-arena",
+        label="大竞技场",
+        league_def_id="ChampionArena",
+        start_buttons=(
+            "game_modes_button",
+            "grand_arena_mode",
+            "start_match",
+            "confirm_deck",
+        ),
+        navigation="grand-arena",
+        league_prefix="ChampionArena",
     ),
     LiveModePreset(
         key="conquest-silver",
@@ -1006,7 +1024,69 @@ class LiveControlCenter:
             )
         if mode.navigation == "ranked":
             return self._start_ranked_bridge_mode(mode, rows)
+        if mode.navigation == "grand-arena":
+            return self._start_grand_arena_bridge_mode(mode, rows)
         return self._start_conquest_bridge_mode(mode, rows)
+
+    def _start_grand_arena_bridge_mode(
+        self,
+        mode: LiveModePreset,
+        rows: Sequence[dict[str, Any]],
+    ) -> GameObservation:
+        if any("MatchLoadViewController" in row["path"] for row in rows):
+            return self.wait_for_in_match(
+                mode,
+                timeout=MATCH_START_TIMEOUT,
+            )
+
+        start_button = self._grand_arena_start_button(rows)
+        if start_button is None:
+            paths = "\n".join(row["path"] for row in rows)
+            if GRAND_ARENA_ENTRY not in paths:
+                self._click_path_when_visible(
+                    "Button_GameModes",
+                    timeout=30.0,
+                )
+                self._click_path_when_visible(
+                    GRAND_ARENA_ENTRY,
+                    timeout=30.0,
+                )
+            else:
+                self._click_path_when_visible(
+                    GRAND_ARENA_ENTRY,
+                    timeout=30.0,
+                )
+
+            deadline = time.monotonic() + 45.0
+            while time.monotonic() <= deadline:
+                self._raise_if_stop_requested()
+                rows = self.bridge.ui()
+                start_button = self._grand_arena_start_button(rows)
+                if start_button is not None:
+                    break
+                self.sleep(self.poll_interval)
+        if start_button is None:
+            raise TimeoutError("timed out selecting Grand Arena")
+
+        self.bridge.click(int(start_button["instance_id"]))
+        return self.wait_for_in_match(
+            mode,
+            timeout=MATCH_START_TIMEOUT,
+        )
+
+    @staticmethod
+    def _grand_arena_start_button(
+        rows: Sequence[dict[str, Any]],
+    ) -> dict[str, Any] | None:
+        return next(
+            (
+                row
+                for row in rows
+                if GRAND_ARENA_START in row["path"]
+                and row["interactable"]
+            ),
+            None,
+        )
 
     def _start_conquest_bridge_mode(
         self,
@@ -1274,6 +1354,26 @@ class LiveControlCenter:
                     >= START_BUTTON_RETRY_SECONDS
                     and (
                         start_button := self._ranked_start_button(rows)
+                    )
+                    is not None
+                    and not any(
+                        "MatchLoadViewController" in row["path"]
+                        for row in rows
+                    )
+                ):
+                    try:
+                        self.bridge.click(
+                            int(start_button["instance_id"])
+                        )
+                        last_start_attempt = time.monotonic()
+                    except Exception:
+                        pass
+                elif (
+                    mode.navigation == "grand-arena"
+                    and time.monotonic() - last_start_attempt
+                    >= START_BUTTON_RETRY_SECONDS
+                    and (
+                        start_button := self._grand_arena_start_button(rows)
                     )
                     is not None
                     and not any(
@@ -1621,7 +1721,8 @@ class LiveControlCenter:
 
         recovery_mode = self._target_mode or LIVE_MODES[0]
         if (
-            self._conquest_carousel_visible(rows)
+            recovery_mode.navigation == "conquest"
+            and self._conquest_carousel_visible(rows)
             and self._enter_available_conquest_tier(
                 recovery_mode.conquest_tier
             )
@@ -1651,12 +1752,26 @@ class LiveControlCenter:
             changed = True
             self.sleep(self.poll_interval)
 
-        fragments = (
-            ("Button_Play",)
-            if self._target_mode is not None
+        if (
+            self._target_mode is not None
             and self._target_mode.navigation == "ranked"
-            else ("Button_Play", "Button_GameModes", "btn_conquestbattle")
-        )
+        ):
+            fragments = ("Button_Play",)
+        elif (
+            self._target_mode is not None
+            and self._target_mode.navigation == "grand-arena"
+        ):
+            fragments = (
+                "Button_Play",
+                "Button_GameModes",
+                GRAND_ARENA_ENTRY,
+            )
+        else:
+            fragments = (
+                "Button_Play",
+                "Button_GameModes",
+                "btn_conquestbattle",
+            )
         for fragment in fragments:
             if not any(
                 fragment in row["path"] and row["interactable"]

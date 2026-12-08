@@ -76,6 +76,10 @@ MODE_READY_MARKERS = (
     "PlayConquest/btn_start",
     "EnterConquest/ActionButtonsAnchor/btn_enter",
     "btn_conquestbattle",
+    (
+        "ChampionArenaModeView(Clone)/Root/"
+        "container_PlayMatchPanelAnchor/container_matchStart/btn_start"
+    ),
     "PlayScreen_Bottom/btn_start",
 )
 
