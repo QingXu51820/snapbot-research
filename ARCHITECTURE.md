@@ -1,78 +1,106 @@
-# Architecture
+# 项目架构
 
-## Layers
+## 一、代码分层
 
-| Layer | Package | Responsibility |
-| --- | --- | --- |
-| Collection | `snapbot.collectors` | Poll client state files, archive raw snapshots, reconstruct episodes, calibrate rules. |
-| Cards | `snapbot.cards` | Card/location DSL (`implemented.json`, `locations.json`) and coverage reporting. |
-| Engine | `snapbot.engine` | Match state, power maths, trigger/effect interpreter, turn resolution, env API, parallel self-play. |
-| Baselines | `snapbot.agents` | Random and greedy scripted opponents. |
-| Learning | `snapbot.ml` | Canonical action space, tensorizer, entity transformer, IL, PPO + league, evaluation. |
-| Live | `snapbot.live` | Window geometry, human-like input, safety envelope, shadow/assist/semi/auto controller. |
+| 层 | 包 | 主要职责 |
+|---|---|---|
+| 数据采集 | `snapbot.collectors` | 读取客户端状态文件、解析对局、生成 Episode |
+| 卡牌数据 | `snapbot.cards` | 卡牌和地点 DSL、注册表、覆盖率 |
+| 模拟引擎 | `snapbot.engine` | 回合、能量、地点、卡牌触发和结算 |
+| 基线智能体 | `snapbot.agents` | 随机、贪心、组合策略 |
+| 机器学习 | `snapbot.ml` | Tensorizer、模型、IL、PPO、联赛、评估 |
+| 策略知识 | `snapbot.knowledge` | 卡牌协同、地点判断、记忆和策略特征 |
+| 实机层 | `snapbot.live` | BepInEx 桥接、状态观察、动作执行、安全和奖励 |
+| 外部接口 | `snapbot.mcp` | MCP 工具和本地服务 |
 
-## Data contracts
+## 二、统一数据契约
 
-- `snapbot.types.Snapshot` — raw file capture (name, timestamp, sha256, schema version, payload).
-- `snapbot.types.MatchState` — normalized visibility-aware state returned by the recorder.
-- `snapbot.engine.env.SnapEnv.observation()` — the engine and the live client both
-  produce this dict; it is always **from the acting player's perspective**
-  (`board[0]`/`lane_power[0]` are ours).
-- `snapbot.types.Action` — `play(card_eid, location) | end_turn | snap | retreat`.
-- Canonical action index — `hand_slot * 3 + location`, then `36 end_turn`,
-  `37 snap`, `38 retreat` (`snapbot.ml.actions`).
-- Card DSL — `{card_def_id, cost, power, keywords, triggers[{event, condition, effects}], statics}`.
+### 观察
 
-## Engine decisions (and how they get corrected)
+`SnapEnv.observation()` 和实机观察都从当前行动玩家视角生成：
 
-Everything below is a *documented default* pending calibration against real matches:
+- `board[0]` 和 `lane_power[0]` 表示自己；
+- 隐藏的对手手牌只提供数量和统计，不暴露具体卡牌；
+- 地点包含已揭示、热区、未揭示和特殊语义；
+- 历史事件包含出牌、移动、强化、摧毁、抽牌和回合切换。
 
-| Assumption | Where | Calibration signal |
-| --- | --- | --- |
-| 3-card opening hand, +1 draw per turn | `RuleSpec.initial_hand/draw_per_turn` | `CardsDrawn` turn numbers |
-| Energy = min(turn, 6) | `RuleSpec.max_energy` | playable costs per turn |
-| Locations reveal on turns 1/2/3 | `rules.start_turn` | `LocationDefIdsAtEndOfGame` + `StatUpdates` |
-| Cards reveal at end of turn in priority order (priority player first, alternating) | `rules.reveal_order` | replay conformance on On Reveal ordering |
-| Priority = higher total power | `rules.resolve_turn` | turn-by-turn `StatUpdates` |
-| Stake = 2^snaps, max 8 | `MatchState.current_stake` | `FinalCubeValue` + `_turnsOnStakesRaiseRequested` |
-| Retreat loses `ceil(stake/2)` | `MatchState.compute_result` | `FinalCubeValue` + `Conceded` |
-| Lane capacity 4; tie location won by nobody | `LANE_CAPACITY`, `lane_winner` | replay conformance |
+### 动作
 
-The recorder stores the raw bytes, so any disagreement is reproducible and
-becomes a regression test rather than a silent guess.
+标准动作：
 
-## Trigger/effect model
+- `play(card_eid, location)`；
+- `end_turn`；
+- `snap`；
+- `retreat`。
 
-Events: `game_start`, `on_reveal`, `after_you_play`, `when_card_moved_here`,
-`on_self_moved`, `on_destroyed`, `on_discarded`, `end_of_turn`.
+模型输出 39 个候选索引：
 
-Effects are declarative ops (`modify_power`, `destroy`, `destroy_other_here`,
-`discard`, `move`, `add_to_hand`, `copy_hand`, `add_to_other_locations`,
-`replace_location`, `remove_abilities`, `buff_random_other_cards`,
-`shuffle_into_opponent_deck`, `banish`, `arm_watch_here`, `arm_next_card`,
-`regenerate`, `add_copy_to_old_location`, `opening_hand`, `draw_on_turn`).
-Statics are recomputed from scratch on demand (`conditional_power`,
-`per_hand_card`, `per_enemy_card_here`, auras, `double_location_power`,
-`doubles_ongoing_here`, `protect_destroy_here`, `immovable`,
-`block_on_reveal_here`, `lock_location_here`) with an Onslaught multiplier.
+- 0–35：手牌槽 × 三个地点；
+- 36：结束回合；
+- 37：Snap；
+- 38：撤退。
 
-The DSL validator test asserts that every op/condition/static referenced by the
-JSON exists in Python, so an unimplemented card cannot silently enter training.
+非法动作始终通过 mask 排除。实机收到的合法动作集合是最终权威。
 
-## Observation/action space for learning
+## 三、模型输入
 
-- Tokens: our hand, both boards, plus one token per hidden opponent hand card.
-- Global features: turn, energy, stake, priority, snap availability, hand/deck
-  counts, opponent counts, lane diff, revealed locations, result flags.
-- Candidates: 36 (hand slot × lane) + end turn + snap + retreat, scored by
-  `dot(state, candidate)` with masked log-softmax; illegal actions are masked.
-- Unseen cards map to the padding embedding and rely on numeric features; the
-  planned upgrade is effect-text embeddings for generalisation.
+- 卡牌 token；
+- 地点 token；
+- 全局状态特征；
+- 每个候选动作的组合特征；
+- 卡牌与地点兼容度；
+- 当前策略 profile 和历史事件特征。
 
-## Known gaps
+模型根据 checkpoint 的 `vocab.json` 使用冻结索引。即使没有完整卡牌目录，
+卡牌编号也不会被重新排序。
 
-- The conformance harness exists but has only been exercised on synthetic data;
-  real recorded matches are needed to tune `RuleSpec` and card effects.
-- Priority/reveal-order and cube maths are uncalibrated defaults.
-- No deck-selection/meta bandit; the default deck is a fixed 12-card legal deck.
-- No websocket/EasyHook layer (phase 3 optional); the live agent is UI-only.
+## 四、训练流程
+
+```text
+合成对局 / 真实对局
+        ↓
+IL 数据集
+        ↓
+行为克隆
+        ↓
+PPO 自对弈和联赛
+        ↓
+确定性评估
+        ↓
+配对晋级门禁
+        ↓
+发布模型包
+```
+
+训练通过不等于模型晋级。晋级至少需要：
+
+- 对贪心对手达到 50% 胜率；
+- 平均魔方收益为正；
+- 足够大的评估样本；
+- 与当前冠军进行配对比较；
+- 没有明显 Benchmark 回退。
+
+## 五、实机流程
+
+```text
+BepInEx 插件
+    ↓ TCP 127.0.0.1:51888
+Python 实机层
+    ↓
+当前界面和战斗状态
+    ↓
+规则过滤 + 模型 + 策略
+    ↓
+桥接点击/出牌/结束回合
+```
+
+优先使用 UI 路径和实例 ID。坐标布局只作为旧路径和备用输入方案。
+
+## 六、目录
+
+- `snapbot`：Python 包；
+- `tests`：完整确定性测试；
+- `tools`：训练、打包和评估脚本；
+- `models`：模型下载脚本；
+- `runs`：运行时数据，不提交；
+- `data`：用户提供的目录数据，不提交。

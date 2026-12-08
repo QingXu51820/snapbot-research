@@ -135,6 +135,7 @@ class PolicyAgent:
         model,
         *,
         registry: Registry | None = None,
+        vocab: CardVocab | None = None,
         device: str = "cpu",
         deterministic: bool = True,
         name: str = "policy",
@@ -143,7 +144,7 @@ class PolicyAgent:
     ):
         self.model = model
         self.registry = registry or default_registry()
-        self.vocab = CardVocab(self.registry)
+        self.vocab = vocab or CardVocab(self.registry)
         self.device = device
         self.deterministic = deterministic
         self.name = name
@@ -421,6 +422,7 @@ class GrowthAwareAgent:
         model,
         *,
         registry: Registry | None = None,
+        vocab: CardVocab | None = None,
         strategy=None,
         device: str = "cpu",
         profiles: StrategyProfiles | None = None,
@@ -436,7 +438,7 @@ class GrowthAwareAgent:
         self.strategy = strategy
         self.device = device
         self.profiles = profiles or StrategyProfiles.build(self.registry)
-        self.vocab = CardVocab(self.registry)
+        self.vocab = vocab or CardVocab(self.registry)
         self.policy_weight = float(policy_weight)
         self.cube_weight = float(cube_weight)
         self.power_weight = float(power_weight)

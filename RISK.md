@@ -1,47 +1,60 @@
-# Risk, safety and ToS
+# 风险、安全和游戏服务条款
 
-## What the risk actually is
+## 一、实际风险
 
-Automating Marvel Snap violates Second Dinner's Terms of Service. Likely
-consequences range from action against a single match to permanent account
-termination. Use a dedicated test account and begin with passive operation.
+自动操作 MARVEL SNAP 很可能违反 Second Dinner 的服务条款。可能后果包括：
 
-Factors that increase detection risk, roughly in order:
+- 单局被判定异常；
+- 警告；
+- 临时封禁；
+- 永久封禁账号；
+- 其他账号资产损失。
 
-1. **Action injection / protocol hooking** (planned phase 3 optional): by far
-   the most detectable because requests can be replayed or crafted.
-2. **Superhuman timing**: instant responses, sub-second think times, dozens of
-   matches per hour, playing through breaks.
-3. **Mechanical input**: identical drag paths, pixel-perfect clicks, constant
-   intervals between actions (UI automation without the safety envelope).
-4. **UI-level automation with human pacing** (current default): the client
-   generates every request itself; risk is lower but not zero.
+风险通常与以下行为相关：
 
-## What is implemented to reduce it
+1. 直接注入、协议重放或修改客户端；
+2. 超出人类速度的连续操作；
+3. 固定拖拽轨迹、像素级点击和固定间隔；
+4. 长时间不间断运行。
 
-- `SafetyEnvelope`: minimum action interval, actions/minute cap, games/hour cap,
-  forced break after a streak of consecutive games.
-- Human-like input: per-gesture duration sampling, Bezier drag paths, positional
-  jitter, variable settle delays.
-- Kill switch: press **F12** or create `runs/STOP`; the agent checks before every
-  action.
-- Deployment ladder: `shadow` (log only) → `assist` (suggestions) → `semi`
-  (card plays only, human confirms snap/retreat) → `auto`.
-- Dry-run by default: `snapbot live` sends no input unless `--live` is passed.
+目前实机层通过 BepInEx 读取 UI 并执行操作，风险不为零。任何安全间隔、随机化
+或“像人一样的移动”都不能保证避免检测。
 
-## What is *not* guaranteed
+## 二、已有的保护
 
-- No claim that detection can be avoided; server-side behavioural analysis may
-  still flag the account.
-- The safety numbers are guesses, not tuned against real telemetry.
-- Running `auto` on a valuable account is a deliberate choice to accept this
-  risk.
+- 动作最小间隔；
+- 每分钟动作上限；
+- 每小时对局上限；
+- 连续对局后的强制休息；
+- 人类化拖拽曲线和抖动；
+- `F12` 或 `runs\STOP` 停止；
+- `runs\PAUSE` 暂停；
+- `shadow`、`assist`、`semi`、`auto` 分级模式；
+- 默认不开启在线学习；
+- 模型晋级和可用性检查。
 
-## Recommended operating rules
+安全数值只是一层保护，不是规避检测的保证。
 
-- Stay in `shadow`/`assist` until offline evaluation is good and the layout is
-  calibrated.
-- If switching to `semi`/`auto`, cap sessions (the defaults are ~10 games/hour,
-  5 consecutive games), then review logs in `runs/`.
-- Keep the kill switch reachable and test it once before a session.
-- Never run two agents on the same machine simultaneously.
+## 三、推荐使用顺序
+
+1. 先用离线模拟器评估；
+2. 再使用 `shadow` 只观察不操作；
+3. 确认状态和动作解析正确后使用 `assist`；
+4. 使用 `semi` 检查 Snap 和撤退；
+5. 最后才考虑受控的 `auto`。
+
+即使切换到 `auto`，也建议：
+
+- 单次只运行少量对局；
+- 使用专门测试账号；
+- 保持控制台可见；
+- 确认 STOP/PAUSE 有效；
+- 不在横竖屏、缩放或窗口尺寸变化过程中运行。
+
+## 四、不能保证的内容
+
+- 不能保证账号安全；
+- 不能保证服务端行为分析不会识别；
+- 不能保证模拟器结果等于实机结果；
+- 不能保证当前 UI 路径在游戏更新后仍有效；
+- 不能保证未晋级的通用模型有稳定胜率。

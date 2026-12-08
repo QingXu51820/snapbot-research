@@ -6,6 +6,8 @@ engine workers, and in the live client process.
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Any, Mapping
 
 import numpy as np
@@ -45,15 +47,47 @@ class CardVocab:
     def __len__(self) -> int:
         return len(self.index) + len(self.location_index) + 1
 
+    @classmethod
+    def from_file(
+        cls,
+        path: Path,
+        *,
+        registry: Registry | None = None,
+    ) -> "CardVocab":
+        """Load the frozen card/location indices used by a checkpoint."""
+
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+        card_index = payload.get("card_index")
+        location_index = payload.get("location_index")
+        if not isinstance(card_index, Mapping) or not isinstance(
+            location_index,
+            Mapping,
+        ):
+            raise ValueError(f"invalid vocabulary file: {path}")
+        vocab = cls(registry)
+        vocab.index = {
+            str(key): int(value)
+            for key, value in card_index.items()
+        }
+        vocab.location_index = {
+            str(key): int(value)
+            for key, value in location_index.items()
+        }
+        return vocab
+
     def get(self, def_id: str | None) -> int:
         if not def_id:
             return 0
+        if str(def_id) in self.index:
+            return self.index[str(def_id)]
         key = normalise_id(def_id)
         return self.index.get(key, 0)
 
     def get_location(self, def_id: str | None) -> int:
         if not def_id:
             return 0
+        if str(def_id) in self.location_index:
+            return self.location_index[str(def_id)]
         return self.location_index.get(normalise_id(def_id), 0)
 
 

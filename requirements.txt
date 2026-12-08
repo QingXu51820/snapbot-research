@@ -2,6 +2,6 @@ numpy>=1.26
 pytest>=8.0
 mcp>=1.30,<2
 openai-agents==0.24.0
-# Training (install the CUDA 12.8 build on the RTX 5060 machine):
+# 训练依赖。RTX 50 系列建议使用 CUDA 12.8：
 #   pip install --index-url https://download.pytorch.org/whl/cu128 torch
 torch>=2.6

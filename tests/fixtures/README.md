@@ -1,9 +1,6 @@
-# Test fixtures
+# 测试夹具
 
-These small deck and strategy files exercise deck loading and the real strategy
-decision path without requiring a player-specific `runs/` directory.
+这里的少量卡组和策略文件用于测试卡组加载和真实策略决策路径，使测试不依赖
+个人电脑上的 `runs` 目录。
 
-They contain no captures, account state, checkpoints, or candidate model data.
-The fixtures are project-authored configuration data and are covered by the
-repository's Apache-2.0 licence only to the extent the publisher owns rights in
-the represented card identifiers and rule descriptions.
+这些文件不包含真实对局、账号状态、模型或候选快照。

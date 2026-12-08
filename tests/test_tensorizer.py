@@ -44,6 +44,19 @@ def test_encode_shapes():
     assert encoded["legal_mask"].any()
 
 
+def test_vocab_can_be_loaded_from_a_frozen_file(tmp_path) -> None:
+    path = tmp_path / "vocab.json"
+    path.write_text(
+        '{"card_index":{"Hulk":205},"location_index":{"Ruins":773}}',
+        encoding="utf-8",
+    )
+
+    vocab = CardVocab.from_file(path, registry=REGISTRY)
+
+    assert vocab.get("Hulk") == 205
+    assert vocab.get_location("Ruins") == 773
+
+
 def test_legal_mask_matches_engine_actions():
     env = make_env(seed=4)
     observation = env.observation()

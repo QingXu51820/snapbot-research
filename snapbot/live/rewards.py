@@ -579,7 +579,7 @@ class RewardCollector:
         try:
             self._ensure_home()
             if not self._click_ui(self.SHOP_BUTTON):
-                raise TimeoutError("shop navigation button not found")
+                raise TimeoutError("未找到商店按钮，请回到游戏主界面")
             self._wait_for_path("ShopScreenWithCardShop")
             if not self._click_ui(self.CREDITS_TAB):
                 raise TimeoutError("credits shop tab not found")
@@ -644,7 +644,7 @@ class RewardCollector:
         try:
             self._ensure_home()
             if not self._click_ui(self.SHOP_BUTTON):
-                raise TimeoutError("shop navigation button not found")
+                raise TimeoutError("未找到商店按钮，请回到游戏主界面")
             self._wait_for_path("ShopScreenWithCardShop")
             self._click_ui(self.CARDS_TAB)
             self._click_first((self.TOKEN_TAB,))
@@ -692,7 +692,7 @@ class RewardCollector:
         except BridgeError:
             battle = None
         if battle is not None and not battle.finished:
-            raise TimeoutError("match is still active")
+            raise TimeoutError("当前对局尚未结束，无法领取奖励")
         if battle is not None and battle.finished:
             from snapbot.live.bepinex_backend import advance_match_result
 
@@ -714,7 +714,9 @@ class RewardCollector:
             self._wait_for_any(self.MISSION_BUTTONS)
             return
         if not self._click_ui(self.HOME_BUTTON):
-            raise TimeoutError("home navigation button not found")
+            raise TimeoutError(
+                "未找到返回主界面的按钮；请回到游戏主界面并重启游戏"
+            )
         self._wait_for_any(self.MISSION_BUTTONS)
 
     def _return_home(self) -> None:

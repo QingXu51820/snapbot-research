@@ -1,233 +1,121 @@
-# Generalist Base Model Training
+# 通用模型训练
 
-This pipeline trains one policy that can play an arbitrary deck from the
-active catalogue. It does not require a fixed 12-card deck or a
-hand-written strategy for every card.
+通用模型的目标是用一个策略处理调用方选择的合法十二卡卡组，而不是每个卡组
+单独训练一个模型。
 
-## Generalist Base v2
+## 一、与固定卡组模型的区别
 
-Version 2 incorporates the revised location judgments and the live
-SnapComplete active-location set.
+| 项目 | 固定卡组模型 | 通用模型 |
+|---|---|---|
+| 输入卡组 | 固定 12 卡 | 调用方选择 |
+| 每张卡的专用策略 | 可编写 | 主要依赖模型和共享 profile |
+| 训练对手 | 可以是固定卡组 | 需要多种卡组和覆盖卡池 |
+| 首局可用性 | 更容易验证 | 更依赖目录和模型质量 |
+| 风险 | 过拟合单一卡组 | 泛化不足、平均表现偏弱 |
 
-- SnapComplete reported 189 active lifecycle records.
-- 188 resolve to executable engine locations.
-- The synthetic `RevealOn1` UI state is excluded.
-- Training samples only the 188 executable active locations.
-- Evaluation separately checks the active pool and the full 249-location
-  robustness panel.
+## 二、当前已发布模型
 
-Location semantics are data, not model-name branches. The bundled
-`strategy_overrides.json` describes priorities, fill hazards, turn windows,
-repeat versus one-shot generation, hand pressure, random hand pulls, movement
-destinations, enemy requirements, ongoing-rewrite risk, future collapse, and
-uncertainty.
+`generalist-base-v2`：
 
-The dynamic observation now includes:
+- 模型卡实体：607；
+- 可进入卡组的卡牌：514；
+- 地点实体：249；
+- 训练卡组：167；
+- 评估卡组：96；
+- 已知三个阶段总决策约 38 万；
+- 已检查的跨种子评估胜率约 46.75%–48.19%；
+- 未通过冠军晋级门禁。
 
-- current and remaining turns;
-- hand total Power, average cost, core pieces, cheap/fodder cards, On Reveal
-  cards, destroyed payoffs, Ongoing cards, and resource generators;
-- active, hot, revealed, and unknown location state;
-- own and enemy occupancy;
-- adjacent location reward/risk and predicted movement destinations;
-- candidate-level card/location compatibility for Vormir, Brooklyn Bridge,
-  Bifrost, Strange Academy, Cloning Vats, Gamma Lab, Quantum Tunnel, and the
-  other encoded semantics.
+因此它是“可加载、可研究”的候选，不是强无敌模型。
 
-The complete v2 run used:
+## 三、训练前提
 
-1. 1,000 expert episodes and 21,876 BC decisions;
-2. IL to 64.32% Top-1 and 86.3% Top-3;
-3. Power: 8,448 matches and 113,527 decisions;
-4. Allocation: 8,256 matches and 111,626 decisions;
-5. Cube: 12,032 matches and 161,343 decisions.
+需要：
 
-Power and Allocation passed their stage gates. Cube passed its 800-match
-quality gate at 48.24% wins and -0.280 Cube EV. A 12,032-reset audit confirms
-the 188-location initial pool is uniform with chi-square 190.79 against a
-300.8 critical value.
+- 完整且有权限使用的目录；
+- 514 张可进入卡组的可执行卡牌；
+- 完整地点语义；
+- 多卡组训练和留出卡组评估；
+- 足够显存和磁盘；
+- 确定性评估脚本。
 
-Independent 1,000-match evaluations:
+只使用内置小型规则集可以做烟测，但不能复现完整通用模型结果。
 
-| Panel | Seed | Win rate | Mean Cube EV |
-|---|---:|---:|---:|
-| Active locations | 20261212 | 48.19% | -0.313 |
-| Active locations | 20261214 | 46.75% | -0.394 |
-| Full 249-location robustness | 20261213 | 47.33% | -0.366 |
-
-The packaged artifact is `runs/models/generalist-base-v2`. It is usable and
-deck-agnostic, but not a champion replacement because cross-seed performance
-does not meet the 50% win / positive-Cube promotion gate.
-
-## Scope
-
-The active SnapComplete catalogue supplies:
-
-- 607 model card entities, including 93 generated cards and tokens;
-- 514 cards legal in a 12-card deck;
-- 249 locations.
-
-The model vocabulary contains every card and location entity. Deck sampling
-uses 167 training decks:
-
-- SnapComplete meta decks from the training split;
-- deterministic all-card coverage decks, so every one of the 514 deckable
-  cards is sampled;
-- three independently shuffled coverage contexts.
-
-Evaluation uses a separate 96-deck panel built from the meta holdout split and
-new coverage contexts. Evaluation seeds are fixed across an entire run.
-
-Card semantics come from compiled effects and automatically derived
-`StrategyProfiles`. The generalist pipeline does not add a hand-written
-strategy file per card.
-
-## Observation And Actions
-
-`encode_observation` supplies, for every location:
-
-- the location token and effect-derived features;
-- own lane Power;
-- enemy lane Power;
-- lane Power difference.
-
-The canonical 39-action layout remains stable. Cards from generated effects,
-duplicate definitions, or hands beyond the fixed 12 slots receive dynamic
-overflow-play candidates. Pending choices, moves, and activates also use
-dynamic candidate slots.
-
-## Training Pipeline
-
-Generate match-grouped imitation data:
+## 四、基础训练命令
 
 ```powershell
-.\.venv\Scripts\python.exe -m snapbot.cli dataset `
+.\.venv\Scripts\python.exe -m snapbot.cli train-ppo `
   --generalist `
-  --expert-episodes 1000 `
-  --record-both-seats `
-  --out runs\generalist-v1\bc-v3.npz `
-  --seed 20261202
-```
-
-Train the initial generalist policy:
-
-```powershell
-.\.venv\Scripts\python.exe -m snapbot.cli train-il `
-  --generalist `
-  --dataset runs\generalist-v1\bc-v3.npz `
-  --out runs\generalist-v1\il-v3 `
-  --epochs 15 `
-  --batch-size 256 `
+  --out runs\generalist\cube-v1 `
+  --catalog-root data\catalog `
+  --curriculum-stage cube `
   --device cuda
 ```
 
-Measure the deck-wide Greedy baseline:
+如果从已有阶段恢复：
 
 ```powershell
-.\.venv\Scripts\python.exe -m tools.evaluate_stage_baseline `
+.\.venv\Scripts\python.exe -m snapbot.cli train-ppo `
   --generalist `
+  --out runs\generalist\cube-v2 `
+  --resume runs\generalist\allocation-v1\latest.pt `
   --catalog-root data\catalog `
-  --out runs\generalist-v1\power-baseline.json `
-  --matches 1000 `
-  --stage power
+  --curriculum-stage cube `
+  --device cuda
 ```
 
-Train Power, Allocation, and Cube using `train-ppo --generalist`. Each later
-stage resumes from the passed previous-stage checkpoint. `--resume` enforces
-the previous stage gate.
+注意：恢复时必须满足上一阶段门禁；不能通过直接改 `--curriculum-stage`
+绕过门禁。
 
-Evaluate independently against Greedy without changing the fixed training
-panel:
+## 五、观察和特征
 
-```powershell
-.\.venv\Scripts\python.exe -m tools.evaluate_generalist `
-  --checkpoint runs\generalist-v1\cube-v1\latest.pt `
-  --catalog-root data\catalog `
-  --matches 1000 `
-  --seed 20261212 `
-  --device cuda `
-  --out runs\generalist-v1\cube-v1\eval-greedy-1000-seed-20261212.json
-```
+通用模型需要从双方视角理解：
 
-Package the checkpoint, vocabulary, gate, and evidence:
+- 手牌总力量、平均费用、核心卡和低费卡；
+- On Reveal、Ongoing、Destroy、Activate 等标签；
+- 已揭示、未揭示和特殊地点；
+- 地点占用和剩余槽位；
+- 卡牌与地点的兼容度；
+- 移动、生成、手牌抽取和未来塌缩风险；
+- 当前回合、总回合、能量、Snap 和优先级。
 
-```powershell
-.\.venv\Scripts\python.exe -m tools.package_generalist_model `
-  --checkpoint runs\generalist-v1\cube-v1\latest.pt `
-  --catalog-root data\catalog `
-  --evaluation runs\generalist-v1\cube-v1\eval-greedy-1000-seed-20261212.json `
-  --evaluation runs\generalist-v1\cube-v1\eval-greedy-1000-seed-20261213.json `
-  --out runs\models\generalist-base-v1
-```
+不应把对手隐藏手牌的具体卡牌泄露给模型。
 
-## Generalist Bootstrap Gate
+## 六、卡组采样
 
-The fixed-deck +5% Power gate is not appropriate for the first deck-agnostic
-model. `--generalist` uses a separate fail-closed bootstrap gate:
+训练集应同时包含：
 
-- at least 99% of training cards are actually played;
-- every catalogue location is sampled without non-uniform drift;
-- Power does not regress more than 2% from Greedy and Power per Energy does
-  not regress;
-- Allocation gains at least 1.5 points of two-lane win rate, improves
-  allocation potential, limits overkill regression, and preserves Power;
-- Cube reaches at least 40% win rate and at least -0.36 mean Cube EV over at
-  least 800 deterministic evaluation matches.
+- 当前环境中的常见卡组；
+- 覆盖全部可进入卡组卡牌的确定性卡组；
+- 不同曲线和不同 win-condition 的组合；
+- 多个随机种子的覆盖上下文。
 
-## Completed Run
+评估集必须保留独立卡组，不得直接复用训练对手池作为唯一证据。
 
-Imitation data: 22,329 samples from 1,000 matches.
+## 七、评估
 
-IL validation:
+至少检查：
 
-- Top-1: 63.98%;
-- Top-3: 85.6%.
+- 多随机种子胜率；
+- 平均魔方收益；
+- 不同卡组的子集结果；
+- 不同座位；
+- 完整地点集和当前活动地点集；
+- 高费用卡和低费用卡使用率；
+- 未知卡和未知地点的回退行为。
 
-Stage evidence:
+通用模型至少 50% 胜率且魔方收益为正，并经过配对比较后，才可称为晋级模型。
 
-| Stage | Decisions | Matches | Key result |
-|---|---:|---:|---|
-| Power | 113,438 | 8,448 | 35.73 Power, 2.036 Power/Energy |
-| Allocation | 141,145 | 10,496 | 30.63% two-lane win, 10.44 overkill |
-| Cube | 288,205 | 21,376 | 46.1% win, -0.345 Cube EV |
+## 八、公开包的运行方式
 
-Final action-conditioned projections:
+下载 `generalist-base-v2` 后，启动器会把没有专属模型的第一项卡组匹配给通用
+模型。新版本会使用模型包里的 `vocab.json` 保持索引一致。
 
-| Target | MAE | Explained variance |
-|---|---:|---:|
-| Post-play Power | 3.80 | 0.536 |
-| Final Power | 8.34 | 0.191 |
-| Final allocation | 0.527 | - |
-| Terminal Cube | 0.867 | - |
+如果缺少完整目录：
 
-Cross-seed held-out evaluation, 1,000 matches per seed:
+- 模型可以加载；
+- 已知卡牌可以运行；
+- 未实现卡牌只能依赖数值回退；
+- 复杂卡牌效果可能与真实游戏不同。
 
-| Seed | Win rate | Mean Cube EV |
-|---|---:|---:|
-| 20261212 | 47.81% | -0.309 |
-| 20261213 | 46.16% | -0.339 |
-
-## Artifact And Limitations
-
-The packaged artifact is `runs/models/generalist-base-v1`.
-
-- It recognizes all 607 card entities and all 249 locations.
-- It can receive any legal 12-card deck from the active catalogue.
-- It is a base candidate, not a replacement for a promoted specialist.
-- The two independent panels remain below the 50% champion-promotion target,
-  so `model.json` sets `promotion_passed=false`.
-- The artifact is nevertheless technically usable: `usable=true`,
-  `live_use_allowed=true`, and `performance_warning` records the quality gap.
-- A caller-provided deck remains required for live execution; the model does
-  not invent or select an account's deck.
-
-## Engine Fixes Required By Generalist Training
-
-Arbitrary deck combinations exposed and fixed four runtime failures:
-
-- Blink no longer tries to move a previous play that changed controller.
-- Dynamic overflow actions encode hands beyond 12 cards and distinguish
-  duplicate definitions by entity id.
-- Multiple back-row Captain Carter effects use a recursion-bounded Power path.
-- Full-hand Guardians and Thief's Tools generation no-ops instead of sampling
-  a negative count.
+需要完整效果时，请提供合法 `data/catalog`。

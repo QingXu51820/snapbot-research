@@ -5,6 +5,8 @@ from types import SimpleNamespace
 from snapbot.cli import (
     _build_autoplay_policy,
     _default_deck_strategy_path,
+    _load_live_catalog,
+    _load_model_vocab,
     build_parser,
 )
 from snapbot.cards import default_registry
@@ -30,6 +32,33 @@ from snapbot.ml.policy_agent import (
     PolicyAgent,
     RetreatGuardAgent,
 )
+
+
+def test_live_catalog_falls_back_to_bundled_rules(tmp_path: Path) -> None:
+    registry, snapshot = _load_live_catalog(tmp_path / "missing-catalog")
+
+    assert snapshot is None
+    assert registry.try_card("Hulk") is not None
+
+
+def test_model_vocabulary_loads_frozen_indices(tmp_path: Path) -> None:
+    model_dir = tmp_path / "model"
+    model_dir.mkdir()
+    (model_dir / "vocab.json").write_text(
+        json.dumps(
+            {
+                "card_index": {"Hulk": 205},
+                "location_index": {"Ruins": 773},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    vocab = _load_model_vocab(model_dir, default_registry())
+
+    assert vocab is not None
+    assert vocab.get("Hulk") == 205
+    assert vocab.get_location("Ruins") == 773
 
 
 def test_autoplay_restarts_after_matchmaking_failure(tmp_path: Path) -> None:

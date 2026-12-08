@@ -1,184 +1,198 @@
-# Power -> Allocation -> Cube Training
+# “力量 → 分配 → 魔方”训练课程
 
-The Spectrum Zoo curriculum trains three goals in order and never advances on
-an update schedule alone.
+这是固定卡组的高质量训练流程。训练按三个阶段进行，阶段门禁不通过时不能只靠
+增加回合数自动进入下一阶段。
 
-## Preconditions
+## 一、适用场景
 
-The active catalogue must pass the full training gate:
+适合：
+
+- 已经固定一副 12 卡卡组；
+- 有可执行完整目录；
+- 希望逐阶段提升进攻、两路分配和 Snap/Retreat 决策；
+- 需要可复现的 checkpoint 和晋级证据。
+
+不适合：
+
+- 第一次验证环境；
+- 没有完整 `data/catalog`；
+- 只想观看模型能否加载。
+
+首次安装请先按主 README 的合成数据流程做烟测。
+
+## 二、前置检查
+
+### 1. 检查目录
 
 ```powershell
 .\.venv\Scripts\python.exe -m snapbot.cli catalog-audit `
   --root data\catalog
-.\.venv\Scripts\python.exe -m tools.build_strategy_profiles
 ```
 
-The expected catalogue report is 841 entities, 841 compiled, 841 parsed, 841
-tested and zero unresolved entities. `runs\strategy-profiles.manifest.json`
-must report 592 Ranked card/skill entities, 249 locations and zero invalid
-rules.
+必须确认：
 
-## Fixed Baseline
+- 卡组 12 张卡均存在；
+- 卡牌效果均可执行；
+- 目录不是候选快照；
+- 没有未解析规则；
+- 训练门禁的 blocker 为空。
+
+### 2. 检查卡组
 
 ```powershell
-.\.venv\Scripts\python.exe -m tools.evaluate_stage_baseline `
-  --deck runs\spectrum-zoo.deck.json `
-  --catalog-root runs\spectrum-zoo.catalog `
-  --out runs\curriculum\power-baseline.json `
-  --matches 1000 `
-  --stage power
+Get-Content runs\strong-guy.deck.json
 ```
 
-## Stage A: Power
+卡组必须：
+
+- 正好 12 张；
+- 没有重复 ID；
+- 每个 ID 都能被当前目录执行；
+- 与实际游戏客户端中的卡组一致。
+
+### 3. 检查策略
+
+策略文件应与卡组 `model_id` 一致。基础放置、地形、Snap 和撤退规则由
+`snapbot\live\data\base-game.strategy.json` 继承，卡组文件只写该卡组特有规则。
+
+## 三、阶段 A：力量
+
+目标：先学会把能量转换成总力量和战力效率，不训练 Snap/撤退。
+
+建议命令：
 
 ```powershell
 .\.venv\Scripts\python.exe -m snapbot.cli train-ppo `
   --out runs\curriculum\power `
   --fresh-init `
-  --deck runs\spectrum-zoo.deck.json `
-  --deck-strategy runs\spectrum-zoo.strategy.json `
-  --catalog-root runs\spectrum-zoo.catalog `
-  --opponent-pool snapcomplete-meta `
-  --curriculum-stage power `
-  --curriculum-baseline runs\curriculum\power-baseline.json `
-  --updates 16 --matches 512 --parallel-envs 16 `
-  --epochs 4 --minibatch 128 --device cuda
-```
-
-Stage A permits only play/end-turn decisions on the learner side and disables
-snap/retreat. `stage_gate.json` must show at least 80,000 decisions, 8,000
-matches, a 5% final-power gain, a 5% power-per-energy gain, zero parser
-failures, and complete uniform location coverage.
-
-## Stage B: Allocation
-
-Resume from `runs\curriculum\power\stage-power.pt` only when its stage gate has
-advanced. Use the same command with:
-
-```text
---out runs\curriculum\allocation
---resume runs\curriculum\power\stage-power.pt
---curriculum-stage allocation
---curriculum-baseline runs\curriculum\power\power_metrics.json
-```
-
-The gate requires a three-point two-lane win-rate gain, a five-point
-allocation-overkill improvement, and no more than a two-percent total-power
-regression.
-
-### Live-state DAgger data
-
-The live champion can collect allocation data without authorizing online
-promotion. The shadow checkpoint never controls input:
-
-```powershell
-.\.venv\Scripts\python.exe -m snapbot.cli autoplay `
-  --mode ranked `
-  --deck-config runs\spectrum-zoo.deck.json `
-  --model-id spectrum-zoo-v7-il `
-  --checkpoint runs\models\spectrum-zoo-v7-il\best.pt `
-  --deck-strategy runs\spectrum-zoo.strategy.json `
-  --shadow-checkpoint runs\curriculum\power\stage-power.pt `
-  --shadow-strategy runs\spectrum-zoo.strategy.json `
-  --teacher-strategy runs\spectrum-zoo.strategy.json `
-  --no-online-learning
-```
-
-Each accepted decision records the executed v7 action, the shadow candidate
-action, the teacher action, every legal candidate, visible before/after state,
-and model/deck/catalogue hashes. Rejected attempts remain in the log but are
-excluded from training.
-
-Build match-grouped teacher-labelled BC/DAgger samples with:
-
-```powershell
-.\.venv\Scripts\python.exe -m tools.live_matches_to_dataset `
-  --matches runs\autoplay `
-  --catalog-root runs\spectrum-zoo.catalog `
-  --deck runs\spectrum-zoo.deck.json `
-  --label-source teacher `
-  --out runs\curriculum\live-allocation-dagger.npz `
-  --report runs\curriculum\live-allocation-dagger-report.json
-```
-
-Use the resulting file as `--bc-dataset` during simulated Stage-B PPO. The
-default BC coefficient is `0.2`; start from `0.1` when live labels are noisy.
-The trainer excludes illegal labels before sampling and keeps match groups
-disjoint during IL validation.
-
-Historical matches from a shared autoplay directory can be restricted to one
-model without mixing model histories:
-
-```powershell
-.\.venv\Scripts\python.exe -m tools.live_matches_to_dataset `
-  --matches runs\autoplay `
+  --deck runs\my-deck.json `
+  --deck-strategy runs\my-deck.strategy.json `
   --catalog-root data\catalog `
-  --deck runs\strong-guy.deck.json `
-  --model-id strong-guy `
-  --label-source teacher `
-  --out runs\strong-guy-extended\live-teacher.npz `
-  --report runs\strong-guy-extended\live-teacher-report.json
+  --curriculum-stage power `
+  --updates 16 `
+  --matches 512 `
+  --parallel-envs 16 `
+  --epochs 4 `
+  --minibatch 128 `
+  --device cuda
 ```
 
-Teacher-labelled live states can be appended to simulated BC data for Stage C.
-Preserve losing matches; the terminal reward remains attached to each sample,
-and the trainer continues to validate legal labels before choosing a minibatch.
+重点指标：
 
-## Stage C: Cubes
+- 总力量；
+- 每点能量的力量；
+- 出牌覆盖率；
+- 地点采样；
+- 解析失败数。
 
-Resume from the passed allocation stage with:
+阶段门禁至少要求样本量充分、力量有提升、地点覆盖完整且没有解析失败。只运行
+几局时出现 `advance=false` 是正常现象。
 
-```text
---out runs\curriculum\cube
---resume runs\curriculum\allocation\stage-allocation.pt
---curriculum-stage cube
+## 四、阶段 B：两路分配
+
+目标：从“总力量更高”转向“稳定赢两路”，降低无效溢出。
+
+```powershell
+.\.venv\Scripts\python.exe -m snapbot.cli train-ppo `
+  --out runs\curriculum\allocation `
+  --resume runs\curriculum\power\stage-power.pt `
+  --deck runs\my-deck.json `
+  --deck-strategy runs\my-deck.strategy.json `
+  --catalog-root data\catalog `
+  --curriculum-stage allocation `
+  --curriculum-baseline runs\curriculum\power\power_metrics.json `
+  --updates 16 `
+  --matches 512 `
+  --parallel-envs 16 `
+  --device cuda
 ```
 
-Stage C enables the full legal action set. It requires at least 120,000
-learner decisions, 12,000 matches, at least 50% paired evaluation win rate and
-positive mean cube EV. The final 800-game pure/package champion gate remains
-mandatory.
+重点指标：
 
-## Artifacts
+- 两路胜率；
+- 第二路差值；
+- 溢出力量；
+- 力量回退。
 
-Each run writes:
+只有上一阶段 `advance=true` 且本阶段满足门禁时，才继续下一阶段。
 
-- `power_metrics.json`, `allocation_metrics.json` or `cube_metrics.json`
-- `location_sampling.json`
-- `stage_gate.json`
-- `metrics.json`, `deck_stats.json`, `opponent_stats.json` and `league.json`
-- `stage-<name>.pt`, `latest.pt` and schema-v2 update checkpoints
+## 五、阶段 C：魔方决策
 
-Checkpoints include actor, privileged critic, both optimizers, league state,
-runtime RNG, complete configuration, deck/profile/catalogue hashes, metrics
-history and the last stage gate.
+目标：在已有出牌能力上学习 Snap、Retreat 和长期魔方收益。
 
-## Post-play Power projection
+```powershell
+.\.venv\Scripts\python.exe -m snapbot.cli train-ppo `
+  --out runs\curriculum\cube `
+  --resume runs\curriculum\allocation\stage-allocation.pt `
+  --deck runs\my-deck.json `
+  --deck-strategy runs\my-deck.strategy.json `
+  --catalog-root data\catalog `
+  --curriculum-stage cube `
+  --curriculum-baseline runs\curriculum\allocation\allocation_metrics.json `
+  --updates 16 `
+  --matches 512 `
+  --parallel-envs 16 `
+  --device cuda
+```
 
-Every actor forward can now score all legal candidates with
-`SnapPolicy.predict_candidate_power`. The head is trained on the selected
-action's own total Power after the real environment transition. PPO reports
-`post_play_power_samples`, `post_play_power_mae` and
-`post_play_power_ev` with each update.
+重点指标：
 
-`PolicyAgent.project_candidate_power` exposes the estimates in inference code.
-`ProjectedPowerAgent` keeps the base policy's card choice and only uses the
-projection to choose among the same card's legal lane actions. This mode is
-available to the evaluation tool as `projected-pure`, `projected-guided` or
-`projected-hybrid`; it is not enabled by default because a weak projection can
-degrade Energy conversion.
+- 平均魔方收益；
+- 胜率；
+- 撤退率；
+- 错误撤退；
+- 对手撤退；
+- 不同随机种子的稳定性。
 
-## Strong Guy candidate
+训练胜率不能代替固定评估。晋级必须与旧冠军使用配对评估，并同时满足胜率和
+魔方收益要求。
 
-The fixed deck assets are `runs\strong-guy.deck.json` and
-`runs\strong-guy.strategy.json`; the guide is `docs\strong-guy-guide.md`.
-The Power-stage model is stored under `runs\models\strong-guy`.
+## 六、评估与晋级
 
-Its guided 1000-match Stage-A evaluation scored 51.055 total Power, 3.197
-Power per Energy, 53.50% wins and +0.069 mean cubes. The pure model scored
-48.126 total Power, 3.147 Power per Energy, 49.54% wins and -0.009 mean cubes.
-It remains a Power-stage candidate until allocation and Cube training are
-completed and the final promotion gates pass.
+至少执行：
 
-The v7-IL live package is not replaced by any curriculum checkpoint until the
-final paired pure and package gates pass.
+```powershell
+.\.venv\Scripts\python.exe -m snapbot.cli eval `
+  --checkpoint runs\curriculum\cube\stage-cube.pt `
+  --opponent greedy `
+  --matches 800 `
+  --device cuda
+```
+
+晋级原则：
+
+- 对固定贪心对手胜率至少 50%；
+- 平均魔方收益为正；
+- 配对置信区间支持提升；
+- 同时评估卡组两侧和不同座位；
+- 评估集与训练对手池分离；
+- 不允许只根据一局或一次更新晋级。
+
+## 七、监督脚本
+
+```powershell
+.\.venv\Scripts\python.exe `
+  tools\rl_supervisor\supervise.py `
+  --metrics runs\curriculum\cube\metrics.json
+```
+
+脚本可能返回：
+
+- `continue`
+- `reduce_learning_rate`
+- `increase_exploration`
+- `rollback`
+- `stop_for_diagnosis`
+- `collect_more_data`
+
+它只调整学习率、采样量、epoch 和探索率，不会自动修改动作空间、奖励函数、
+网络结构、卡组或安全边界。
+
+## 八、常见失败
+
+- 目录未通过门禁：先补规则和测试，不要开始 PPO。
+- 短烟测未晋级：样本不足，属正常。
+- 值损失尖峰且魔方收益差：回滚并诊断。
+- 熵持续坍缩：适度提高探索。
+- 评估没提升但覆盖率上升：不能视为模型变强。
+- 在线更新后变差：停止在线更新，回到已离线晋级的 checkpoint。

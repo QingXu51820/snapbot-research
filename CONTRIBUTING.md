@@ -1,16 +1,37 @@
-# Contributing
+# 参与开发
 
-1. Create a virtual environment and install `.[dev,ml]`.
-2. Run the tests before submitting changes.
-3. Add deterministic tests for rule, tensorizer, training, or live-control
-   changes.
-4. Do not add game captures, account state, downloaded catalogue snapshots,
-   model checkpoints, compiled binaries, or secrets.
-5. Clearly identify any code derived from another project and confirm that its
-   licence permits reuse.
-
-Run the main verification command:
+## 一、准备环境
 
 ```powershell
-python -m pytest -q
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev,ml,live]"
 ```
+
+## 二、提交前测试
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+涉及实机流程时，还必须使用真实 SNAP 和 BepInEx 桥接验证，而不是只运行单元测试。
+
+## 三、提交内容要求
+
+- 新卡牌和地点必须有确定性测试；
+- 动作解析和训练路径必须保留合法动作掩码；
+- 改动放置逻辑时，测试必须进入真实决策路径；
+- 新模型必须包含模型卡、评估证据和失败范围；
+- 修改文档时优先使用中文；
+- 不得提交录像、账号状态、完整第三方目录、checkpoint、EXE 或 DLL。
+
+## 四、数据来源
+
+只提交你有权再分发的内容。来自其他网站的数据、反编译产物和游戏资源应先确认
+许可证和服务条款。无法确认时，只提交导入代码和最小测试样本。
+
+## 五、代码风格
+
+- 保持现有模块边界；
+- 避免把卡牌特例硬编码到通用 RL 层；
+- 优先修复共享规则层，而不是在每个调用点补一个例外；
+- 新增功能必须说明失败时如何停止或回退。

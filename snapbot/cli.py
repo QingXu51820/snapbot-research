@@ -86,7 +86,6 @@ def cmd_coverage(args: argparse.Namespace) -> int:
 
 
 def cmd_catalog_audit(args: argparse.Namespace) -> int:
-    from snapbot.catalog import CatalogStore
     from snapbot.cards import Registry
     from snapbot.ml.gate import behavior_test_blockers, runtime_execution_blockers
 
@@ -958,7 +957,6 @@ def cmd_live(args: argparse.Namespace) -> int:
 def cmd_live_control(args: argparse.Namespace) -> int:
     import ctypes
 
-    from snapbot.catalog import CatalogStore
     from snapbot.live.bepinex_backend import (
         BepInExBridgeClient,
         BepInExObservationSource,
@@ -981,12 +979,14 @@ def cmd_live_control(args: argparse.Namespace) -> int:
         print(f"unknown game mode: {mode_key}", file=sys.stderr)
         return 2
 
-    store = CatalogStore(Path(args.catalog_root))
-    snapshot = store.load_current()
+    registry, snapshot = _load_live_catalog(Path(args.catalog_root))
     if snapshot is None:
-        print("no active SnapComplete catalogue snapshot", file=sys.stderr)
-        return 2
-    registry = default_registry().from_snapshot(snapshot)
+        print(
+            "未找到完整卡牌目录，使用仓库内置规则继续启动；"
+            "部分新卡牌或特殊地点可能无法被完整识别。",
+            file=sys.stderr,
+            flush=True,
+        )
 
     device = resolve_device(args.device)
     checkpoint = Path(args.checkpoint)
@@ -994,6 +994,7 @@ def cmd_live_control(args: argparse.Namespace) -> int:
         print(f"checkpoint not found: {checkpoint}", file=sys.stderr)
         return 2
     model = SnapPolicy.load(checkpoint).to(device)
+    vocab = _load_model_vocab(checkpoint.parent, registry)
     strategy_path = (
         Path(args.deck_strategy)
         if args.deck_strategy
@@ -1007,6 +1008,7 @@ def cmd_live_control(args: argparse.Namespace) -> int:
     policy = PolicyAgent(
         model,
         registry=registry,
+        vocab=vocab,
         device=device,
         deterministic=True,
         name="live-model",
@@ -1087,10 +1089,33 @@ def cmd_live_control(args: argparse.Namespace) -> int:
     return 0 if sessions and all(item["ok"] for item in sessions) else 2
 
 
+def _load_live_catalog(catalog_root: Path):
+    """Load a full catalogue when present, otherwise use bundled rules."""
+
+    from snapbot.catalog import CatalogStore
+
+    snapshot = CatalogStore(Path(catalog_root)).load_current()
+    if snapshot is None:
+        return default_registry(), None
+    return default_registry().from_snapshot(snapshot), snapshot
+
+
+def _load_model_vocab(model_dir: Path, registry):
+    """Load a checkpoint's frozen vocabulary when the package provides one."""
+
+    from snapbot.ml.tensorizer import CardVocab
+
+    path = Path(model_dir) / "vocab.json"
+    if not path.is_file():
+        return None
+    return CardVocab.from_file(path, registry=registry)
+
+
 def _build_autoplay_policy(
     model,
     *,
     registry,
+    vocab=None,
     strategy,
     device: str,
     policy_manifest: dict,
@@ -1104,6 +1129,7 @@ def _build_autoplay_policy(
         policy = ConfidenceHybridAgent(
             model,
             registry=registry,
+            vocab=vocab,
             strategy=strategy,
             device=device,
             margin=float(policy_manifest.get("model_override_margin", 0.5)),
@@ -1156,6 +1182,7 @@ def _build_autoplay_policy(
                 policy,
                 model,
                 registry=registry,
+                vocab=vocab,
                 strategy=strategy,
                 device=device,
                 **growth_config,
@@ -1169,6 +1196,7 @@ def _build_autoplay_policy(
         PolicyAgent(
             model,
             registry=registry,
+            vocab=vocab,
             device=device,
             deterministic=not online_learning,
             name="autoplay-model",
@@ -1280,9 +1308,11 @@ def _load_task_binding_policy(
             f"model {binding.model_id!r}"
         )
     model = SnapPolicy.load(checkpoint).to(device)
+    vocab = _load_model_vocab(model_dir, registry)
     return _build_autoplay_policy(
         model,
         registry=registry,
+        vocab=vocab,
         strategy=strategy,
         device=device,
         policy_manifest=(
@@ -1305,7 +1335,6 @@ def cmd_autoplay(args: argparse.Namespace) -> int:
     import time
 
     from snapbot.agent.config import DeckConfig
-    from snapbot.catalog import CatalogStore
     from snapbot.live.autoplay import AutoplaySupervisor
     from snapbot.live.bepinex_backend import (
         BepInExBridgeClient,
@@ -1361,11 +1390,14 @@ def cmd_autoplay(args: argparse.Namespace) -> int:
             )
             return 2
 
-    store = CatalogStore(Path(args.catalog_root))
-    snapshot = store.load_current()
+    registry, snapshot = _load_live_catalog(Path(args.catalog_root))
     if snapshot is None:
-        print("no active SnapComplete catalogue snapshot", file=sys.stderr)
-        return 2
+        print(
+            "未找到完整卡牌目录，使用仓库内置规则继续启动；"
+            "部分新卡牌或特殊地点可能无法被完整识别。",
+            file=sys.stderr,
+            flush=True,
+        )
     deck_path = Path(args.deck_config)
     deck_config = DeckConfig.load(deck_path)
     model_id = args.model_id or deck_config.model_id or deck_path.stem
@@ -1382,7 +1414,6 @@ def cmd_autoplay(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 2
-    registry = default_registry().from_snapshot(snapshot)
     online_checkpoint = (
         Path(args.online_checkpoint)
         if args.online_checkpoint
@@ -1403,6 +1434,7 @@ def cmd_autoplay(args: argparse.Namespace) -> int:
 
     device = resolve_device(args.device)
     model = SnapPolicy.load(checkpoint).to(device)
+    vocab = _load_model_vocab(model_dir, registry)
     strategy_path = (
         Path(args.deck_strategy)
         if args.deck_strategy
@@ -1488,6 +1520,7 @@ def cmd_autoplay(args: argparse.Namespace) -> int:
     policy = _build_autoplay_policy(
         model,
         registry=registry,
+        vocab=vocab,
         strategy=strategy,
         device=device,
         policy_manifest=policy_manifest,
@@ -1570,6 +1603,11 @@ def cmd_autoplay(args: argparse.Namespace) -> int:
         PolicyAgent(
             SnapPolicy.load(shadow_checkpoint).to(device),
             registry=registry,
+            vocab=(
+                _load_model_vocab(shadow_checkpoint.parent, registry)
+                if shadow_checkpoint is not None
+                else None
+            ),
             device=device,
             deterministic=True,
             name="shadow-allocation-candidate",

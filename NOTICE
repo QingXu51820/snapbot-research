@@ -1,12 +1,10 @@
 Snapbot Research
 Copyright 2026 QingXu51820
 
-This product includes software developed by third parties. Runtime
-dependencies retain their own licenses, including NumPy (BSD-3-Clause),
-PyTorch (BSD-style), MCP Python SDK (MIT), OpenAI Agents SDK (Apache-2.0),
-and pytest (MIT).
+本项目包含第三方开源依赖。运行时依赖保留各自许可证，包括 NumPy
+（BSD-3-Clause）、PyTorch（BSD 风格）、MCP Python SDK（MIT）、
+OpenAI Agents SDK（Apache-2.0）和 pytest（MIT）。
 
-Marvel Snap, Marvel characters, card names, card text, and related
-trademarks and copyrights belong to their respective owners. This project is
-an unofficial research and interoperability project and is not affiliated
-with or endorsed by Second Dinner, Marvel, or Nuverse.
+MARVEL SNAP、Marvel 角色、卡牌名称、卡牌文本及相关商标和版权归各自
+权利人所有。本项目为非官方研究和互操作项目，与 Second Dinner、
+Marvel、Nuverse 没有隶属或授权关系。

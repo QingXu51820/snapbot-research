@@ -25,6 +25,7 @@ class ConfidenceHybridAgent:
         model,
         *,
         registry,
+        vocab: CardVocab | None = None,
         strategy: DeckStrategy,
         device: str,
         margin: float,
@@ -43,7 +44,7 @@ class ConfidenceHybridAgent:
             registry=registry,
             profiles=self.profiles,
         )
-        self.vocab = CardVocab(registry)
+        self.vocab = vocab or CardVocab(registry)
         self.device = device
         self.margin = margin
         self.lane_only = lane_only

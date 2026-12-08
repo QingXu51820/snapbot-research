@@ -1,20 +1,23 @@
-# Data and trademark notice
+# 数据和商标说明
 
-The Apache-2.0 licence applies to original source code and documentation in
-this repository.
+Apache-2.0 只适用于本项目发布者拥有权利的原创代码、文档和模型权重。
 
-It does not grant rights to Marvel Snap artwork, proprietary game binaries,
-third-party website databases, player records, or content owned by another
-party. Card and location names, numerical values, and game text remain subject
-to their owners' rights.
+它不授予以下内容的再分发权：
 
-The repository intentionally excludes:
+- MARVEL SNAP 游戏二进制；
+- 卡图、图标和其他美术资源；
+- 游戏商标和角色名称；
+- 第三方网站数据库；
+- 玩家对局、账号和个人信息；
+- 第三方网站抓取页面或完整快照。
 
-- raw `GameState.json` and `AccountState.json` captures;
-- player-specific recordings and identifiers;
-- SnapComplete snapshots and generated site assets;
-- decompiled game methods and address dumps;
-- trained checkpoints produced from private recordings.
+仓库有意排除：
 
-Users are responsible for ensuring that the game data they import and the
-models they train or distribute may lawfully be used in their jurisdiction.
+- `runs` 中的真实对局和模型；
+- `GameState.json`、`AccountState.json`；
+- SnapComplete 快照和生成资源；
+- 反编译方法、地址和反汇编结果；
+- 私有训练集。
+
+仓库中少量卡牌名称、数值和说明仅用于兼容和测试。其权利仍归原权利人所有。
+下载和使用者需要自行确认所在地法律、游戏条款和数据来源许可。
