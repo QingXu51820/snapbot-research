@@ -112,7 +112,7 @@ python -m venv .venv
 ## 四、下载现成模型
 
 模型不直接放在 Git 历史中，而是放在
-[模型发布页](https://github.com/QingXu51820/snapbot-research/releases/tag/models-v1.0.1)。
+[模型发布页](https://github.com/QingXu51820/snapbot-research/releases/tag/models-v1.0.2)。
 
 安装两个模型：
 

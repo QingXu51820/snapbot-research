@@ -5,7 +5,7 @@ Git 历史。
 
 发布页：
 
-[Snapbot 模型包 v1.0.1](https://github.com/QingXu51820/snapbot-research/releases/tag/models-v1.0.1)
+[Snapbot 模型包 v1.0.2](https://github.com/QingXu51820/snapbot-research/releases/tag/models-v1.0.2)
 
 ## 一、两个模型的区别
 

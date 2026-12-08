@@ -6,7 +6,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$baseUrl = "https://github.com/QingXu51820/snapbot-research/releases/download/models-v1.0.1"
+$baseUrl = "https://github.com/QingXu51820/snapbot-research/releases/download/models-v1.0.2"
 $packages = [ordered]@{
     "generalist-base-v2" = [ordered]@{
         File = "generalist-base-v2-model-v1.zip"
@@ -14,7 +14,7 @@ $packages = [ordered]@{
     }
     "strong-guy" = [ordered]@{
         File = "strong-guy-model-v1.zip"
-        Sha256 = "8B752F5258F121FE1ED08899C9AEFD2DF75E6EBA8B4E634075D147DBD752149F"
+        Sha256 = "EC1B01BC8971D9DBB9B28D5C961863C51D4353425E561D0EAE69B16D55D0A94C"
     }
 }
 
