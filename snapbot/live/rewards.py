@@ -316,42 +316,83 @@ class RewardCollector:
                 )
             )
 
-            claims = self._collection_claims()
-            available = sorted(
-                (
-                    claim
-                    for claim in claims
-                    if claim.get("claimable") and not claim.get("claimed")
-                ),
-                key=lambda claim: int(claim.get("index", 0)),
-            )
-            for claim in available[:40]:
-                if self._control_requested() == "stop_requested":
-                    self._event(
-                        report,
-                        "collection",
-                        "stopped",
-                        "stop requested",
-                        count=claimed,
+            attempted: set[int] = set()
+            targets = getattr(self.bridge, "collection_targets", None)
+            scroll = getattr(self.bridge, "collection_scroll", None)
+            if targets is not None and scroll is not None:
+                available = sorted(
+                    (
+                        target
+                        for target in targets()
+                        if target.get("claimable")
+                        and not target.get("claimed")
+                    ),
+                    key=lambda target: int(target.get("index", 0)),
+                )
+                for target in available:
+                    if self._control_requested() == "stop_requested":
+                        break
+                    index = int(target.get("index", 0))
+                    scroll(int(target["data_index"]))
+                    self.sleep(0.35)
+                    claim = next(
+                        (
+                            item
+                            for item in self._collection_claims()
+                            if int(item.get("index", 0)) == index
+                            and item.get("claimable")
+                            and not item.get("claimed")
+                        ),
+                        None,
                     )
-                    return
-                instance_id = int(claim["instance_id"])
-                self.bridge.click(instance_id)
-                self.sleep(self.poll_interval)
-                outcome = self._settle_collection_reward_popup()
-                if outcome == "claimed":
-                    claimed += 1
-                    continue
-                if outcome == "preview":
-                    previews += 1
-                    continue
-                if self._wait_until(
-                    lambda: self._collection_claim_confirmed(instance_id),
-                    timeout=2.0,
-                ):
-                    claimed += 1
-                else:
-                    unconfirmed += 1
+                    if claim is None:
+                        continue
+                    attempted.add(index)
+                    outcome = self._claim_collection_node(
+                        claim,
+                        ensure_visible=False,
+                    )
+                    if outcome == "stale":
+                        refreshed = next(
+                            (
+                                item
+                                for item in self._collection_claims()
+                                if int(item.get("index", 0)) == index
+                                and item.get("claimable")
+                                and not item.get("claimed")
+                            ),
+                            None,
+                        )
+                        if refreshed is not None:
+                            outcome = self._claim_collection_node(
+                                refreshed,
+                                ensure_visible=False,
+                            )
+                    if outcome == "claimed":
+                        claimed += 1
+                    elif outcome == "preview":
+                        previews += 1
+                    else:
+                        unconfirmed += 1
+            else:
+                window_claimed, window_previews, window_unconfirmed = (
+                    self._claim_collection_window(attempted)
+                )
+                claimed += window_claimed
+                previews += window_previews
+                unconfirmed += window_unconfirmed
+
+            if self._control_requested() == "stop_requested":
+                self._event(
+                    report,
+                    "collection",
+                    "stopped",
+                    "stop requested",
+                    count=claimed,
+                )
+                return
+
+            self._drain_collection_reward_popups()
 
             if claimed:
                 detail = f"claimed {claimed} collection rewards"
@@ -390,6 +431,91 @@ class RewardCollector:
             self._close_collection_screen()
             self._return_home()
 
+    def _drain_collection_reward_popups(
+        self,
+        *,
+        timeout: float = 10.0,
+    ) -> None:
+        deadline = time_module.monotonic() + timeout
+        quiet_since: float | None = None
+        while time_module.monotonic() < deadline:
+            if self._control_requested() == "stop_requested":
+                return
+            outcome = self._settle_collection_reward_popup()
+            if outcome is not None:
+                quiet_since = None
+                continue
+            now = time_module.monotonic()
+            if quiet_since is None:
+                quiet_since = now
+            elif now - quiet_since >= 2.0:
+                return
+            self.sleep(self.poll_interval)
+
+    def _claim_collection_window(
+        self,
+        attempted: set[int],
+    ) -> tuple[int, int, int]:
+        claimed = 0
+        previews = 0
+        unconfirmed = 0
+        while True:
+            if self._control_requested() == "stop_requested":
+                return claimed, previews, unconfirmed
+            claims = sorted(
+                (
+                    claim
+                    for claim in self._collection_claims()
+                    if claim.get("claimable") and not claim.get("claimed")
+                ),
+                key=lambda claim: int(claim.get("index", 0)),
+            )
+            claim = next(
+                (
+                    item
+                    for item in claims
+                    if int(item.get("index", 0)) not in attempted
+                ),
+                None,
+            )
+            if claim is None:
+                return claimed, previews, unconfirmed
+            attempted.add(int(claim.get("index", 0)))
+            outcome = self._claim_collection_node(claim)
+            if outcome == "claimed":
+                claimed += 1
+                continue
+            if outcome == "preview":
+                previews += 1
+                continue
+            unconfirmed += 1
+
+    def _claim_collection_node(
+        self,
+        claim: dict[str, Any],
+        *,
+        ensure_visible: bool = True,
+    ) -> str:
+        index = int(claim.get("index", 0))
+        try:
+            instance_id = int(claim["instance_id"])
+            if ensure_visible:
+                self._activate(instance_id)
+            else:
+                self.bridge.click(instance_id)
+        except BridgeError:
+            return "stale"
+        self.sleep(self.poll_interval)
+        outcome = self._settle_collection_reward_popup()
+        if outcome is not None:
+            return outcome
+        if self._wait_until(
+            lambda: self._collection_claim_confirmed(index),
+            timeout=2.0,
+        ):
+            return "claimed"
+        return "unconfirmed"
+
     def _collection_claims(self) -> list[dict[str, Any]]:
         read_claims = getattr(self.bridge, "collection_claims", None)
         if read_claims is None:
@@ -399,9 +525,9 @@ class RewardCollector:
             )
         return list(read_claims())
 
-    def _collection_claim_confirmed(self, instance_id: int) -> bool:
+    def _collection_claim_confirmed(self, index: int) -> bool:
         return any(
-            int(claim["instance_id"]) == instance_id
+            int(claim.get("index", 0)) == index
             and bool(claim.get("claimed"))
             for claim in self._collection_claims()
         )
@@ -579,7 +705,7 @@ class RewardCollector:
         try:
             self._ensure_home()
             if not self._click_ui(self.SHOP_BUTTON):
-                raise TimeoutError("未找到商店按钮，请回到游戏主界面")
+                raise TimeoutError("shop navigation button not found")
             self._wait_for_path("ShopScreenWithCardShop")
             if not self._click_ui(self.CREDITS_TAB):
                 raise TimeoutError("credits shop tab not found")
@@ -644,7 +770,7 @@ class RewardCollector:
         try:
             self._ensure_home()
             if not self._click_ui(self.SHOP_BUTTON):
-                raise TimeoutError("未找到商店按钮，请回到游戏主界面")
+                raise TimeoutError("shop navigation button not found")
             self._wait_for_path("ShopScreenWithCardShop")
             self._click_ui(self.CARDS_TAB)
             self._click_first((self.TOKEN_TAB,))
@@ -692,7 +818,7 @@ class RewardCollector:
         except BridgeError:
             battle = None
         if battle is not None and not battle.finished:
-            raise TimeoutError("当前对局尚未结束，无法领取奖励")
+            raise TimeoutError("match is still active")
         if battle is not None and battle.finished:
             from snapbot.live.bepinex_backend import advance_match_result
 
@@ -714,9 +840,7 @@ class RewardCollector:
             self._wait_for_any(self.MISSION_BUTTONS)
             return
         if not self._click_ui(self.HOME_BUTTON):
-            raise TimeoutError(
-                "未找到返回主界面的按钮；请回到游戏主界面并重启游戏"
-            )
+            raise TimeoutError("home navigation button not found")
         self._wait_for_any(self.MISSION_BUTTONS)
 
     def _return_home(self) -> None:

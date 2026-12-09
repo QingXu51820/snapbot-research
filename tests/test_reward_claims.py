@@ -1177,6 +1177,188 @@ def test_collection_collector_claims_only_unlocked_and_closes_popup_x() -> None:
     assert bridge.screen == "home"
 
 
+def test_collection_collector_refreshes_and_scrolls_until_all_claims_finish() -> None:
+    class Bridge:
+        def __init__(self) -> None:
+            self.screen = "home"
+            self.page = 0
+            self.generation = 0
+            self.claimed: set[int] = set()
+            self.clicks: list[int] = []
+            self.scroll_targets: list[int] = []
+            self.scroll_to_calls: list[int] = []
+            self.ui_calls = 0
+            self.popup_visible = False
+            self.popup_after = 0
+
+        def battle(self):
+            raise BridgeError("no battle")
+
+        def instance_id(self, index: int) -> int:
+            return self.generation * 100 + index
+
+        def page_indices(self) -> range:
+            start = self.page * 6
+            return range(start, start + 6)
+
+        def ui(self):
+            self.ui_calls += 1
+            if (
+                self.popup_after
+                and not self.popup_visible
+                and self.ui_calls >= self.popup_after
+            ):
+                self.popup_visible = True
+            rows = [
+                {
+                    "instance_id": 9999,
+                    "path": (
+                        "PlayScreen_Header/CollectionScoreTrophyRoad/"
+                        "container_collectionscore"
+                    ),
+                    "label": "741",
+                    "interactable": True,
+                },
+                {
+                    "instance_id": 9998,
+                    "path": "PlayScreen_Header/Missions/btn_mission",
+                    "label": "Missions",
+                    "interactable": True,
+                },
+            ]
+            if self.screen != "collection":
+                return rows
+            rows.extend(
+                {
+                    "instance_id": self.instance_id(index),
+                    "path": (
+                        "CSTR-Overlay/CollectionScoreOverlay/MainCanvas/"
+                        "CSTR_Scroller/EnhancedScroller/Container/"
+                        f"Cell {index}/CollectionScoreRewardView/"
+                        "RewardContainer/RewardsAnchor"
+                    ),
+                    "label": f"Reward {index}",
+                    "interactable": True,
+                }
+                for index in self.page_indices()
+            )
+            rows.append(
+                {
+                    "instance_id": 9000,
+                    "path": (
+                        "CSTR-Overlay/CollectionScoreOverlay/TopCanvas/"
+                        "FooterAnchor/Footer_BackButton/btn_hex_red"
+                    ),
+                    "label": "",
+                    "interactable": True,
+                }
+            )
+            if self.popup_visible:
+                rows.append(
+                    {
+                        "instance_id": 8000,
+                        "path": (
+                            "Canvas-Rewards/RewardPanel/"
+                            "RewardReceivedView(Clone)/SafeAreaPanel/"
+                            "ButtonCanvasGroup/btn_collect"
+                        ),
+                        "label": "Claim!",
+                        "interactable": True,
+                    }
+                )
+            return rows
+
+        def click(self, instance_id):
+            self.clicks.append(instance_id)
+            if instance_id == 9999:
+                self.screen = "collection"
+                return "OK clicked"
+            if instance_id == 9000:
+                self.screen = "home"
+                return "OK clicked"
+            if instance_id == 8000:
+                self.popup_visible = False
+                self.popup_after = 0
+                return "OK clicked"
+            for index in self.page_indices():
+                if self.instance_id(index) == instance_id:
+                    self.claimed.add(index)
+                    self.generation += 1
+                    if index == 9:
+                        self.popup_after = self.ui_calls + 20
+                    return "OK clicked"
+            raise BridgeError(f"stale collection instance {instance_id}")
+
+        def click_ui(self, fragment):
+            if "container_collectionscore" in fragment:
+                self.screen = "collection"
+                return True
+            return False
+
+        def dismiss_overlays(self):
+            return False
+
+        def collection_claims(self):
+            return [
+                {
+                    "instance_id": self.instance_id(index),
+                    "index": index,
+                    "claimed": index in self.claimed,
+                    "claimable": (
+                        index in {1, 3, 7, 9}
+                        and index not in self.claimed
+                    ),
+                    "path": f"collection/reward/{index}",
+                }
+                for index in self.page_indices()
+            ]
+
+        def collection_targets(self):
+            return [
+                {
+                    "data_index": 11 - index,
+                    "index": index,
+                    "claimed": index in self.claimed,
+                    "claimable": (
+                        index in {1, 3, 7, 9}
+                        and index not in self.claimed
+                    ),
+                }
+                for index in (1, 3, 7, 9)
+            ]
+
+        def collection_scroll(self, data_index):
+            self.scroll_targets.append(data_index)
+            self.page = 0 if data_index >= 6 else 1
+            self.generation += 1
+            return f"OK scrolled collection to {data_index}"
+
+        def scroll_to(self, instance_id):
+            self.scroll_to_calls.append(instance_id)
+            self.generation += 1
+            return f"OK scrolled {instance_id}"
+
+    bridge = Bridge()
+    collector = RewardCollector(
+        bridge,
+        RewardClaimOptions(collection=True),
+        sleep=lambda _seconds: None,
+        timeout=0.01,
+    )
+
+    report = collector.collect()
+
+    assert report.events[-1]["kind"] == "collection"
+    assert report.events[-1]["status"] == "claimed"
+    assert report.events[-1]["count"] == 4
+    assert bridge.claimed == {1, 3, 7, 9}
+    assert bridge.scroll_targets == [10, 8, 4, 2]
+    assert bridge.scroll_to_calls == []
+    assert 8000 in bridge.clicks
+    assert bridge.popup_visible is False
+    assert bridge.screen == "home"
+
+
 def test_daily_token_command_parser() -> None:
     args = build_parser().parse_args(
         [

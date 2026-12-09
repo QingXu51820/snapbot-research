@@ -252,6 +252,41 @@ def test_bridge_parses_collection_reward_state() -> None:
     ]
 
 
+def test_bridge_parses_and_scrolls_collection_tree() -> None:
+    responses = _bridge_responses()
+    responses["COLLECTIONTARGETS"] = (
+        "OK 199768|232|False|True;"
+        "199767|233|False|True"
+    )
+    responses["COLLECTIONSCROLL 300"] = (
+        "OK scrolled collection to 300 of 741"
+    )
+    bridge = FakeBridge(responses)
+
+    targets = bridge.collection_targets()
+    result = bridge.collection_scroll(300)
+
+    assert targets == [
+        {
+            "data_index": 199768,
+            "index": 232,
+            "claimed": False,
+            "claimable": True,
+        },
+        {
+            "data_index": 199767,
+            "index": 233,
+            "claimed": False,
+            "claimable": True,
+        },
+    ]
+    assert result == "scrolled collection to 300 of 741"
+    assert bridge.calls[-2:] == [
+        "COLLECTIONTARGETS",
+        "COLLECTIONSCROLL 300",
+    ]
+
+
 def test_bridge_parses_mission_control_details() -> None:
     responses = _bridge_responses()
     responses["MISSIONINFO"] = (

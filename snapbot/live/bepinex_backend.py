@@ -559,6 +559,25 @@ class BepInExBridgeClient:
             )
         return claims
 
+    def collection_targets(self) -> list[dict[str, Any]]:
+        targets: list[dict[str, Any]] = []
+        for entry in self.ok("COLLECTIONTARGETS").split(";"):
+            fields = entry.split("|", 3)
+            if len(fields) != 4:
+                continue
+            targets.append(
+                {
+                    "data_index": int(fields[0]),
+                    "index": int(fields[1]),
+                    "claimed": fields[2].casefold() == "true",
+                    "claimable": fields[3].casefold() == "true",
+                }
+            )
+        return targets
+
+    def collection_scroll(self, data_index: int) -> str:
+        return self.ok(f"COLLECTIONSCROLL {int(data_index)}")
+
     def clan_bounty_state(self) -> dict[str, Any]:
         body = self.ok("BOUNTYSTATE")
         try:
