@@ -217,6 +217,24 @@ class DeckStrategy:
                     and action.card_def_id in blocked_discards
                 )
             ]
+        hard_rules = {
+            str(card): rule
+            for card, rule in (self.conditional_play or {}).items()
+            if bool(rule.get("hard", False))
+        }
+        if hard_rules:
+            legal = [
+                action
+                for action in legal
+                if action.type is not ActionType.PLAY
+                or action.card_def_id not in hard_rules
+                or self._condition_met(
+                    observation,
+                    action,
+                    hard_rules[str(action.card_def_id)],
+                    registry=registry,
+                )
+            ]
         return legal, safe_plays
 
     def admissible_actions(
@@ -2663,6 +2681,7 @@ class DeckStrategy:
         if not board:
             return None
         counts = [len(lane) for lane in board[0]]
+        capacity = self._lane_capacity()
         locations = observation.get("locations") or []
         card_def_id = next(
             (
@@ -2748,7 +2767,6 @@ class DeckStrategy:
                 elif preference == "winning":
                     values.append(int(own > enemy))
                 elif preference == "fills":
-                    capacity = self._lane_capacity()
                     values.append(
                         int(
                             lane < len(counts)
@@ -2763,6 +2781,26 @@ class DeckStrategy:
                     )
                 elif preference == "empty":
                     values.append(int(lane < len(counts) and counts[lane] == 0))
+                elif preference == "nonempty":
+                    values.append(int(lane < len(counts) and counts[lane] > 0))
+                elif preference == "front_row_space":
+                    values.append(int(lane < len(counts) and counts[lane] < 2))
+                elif preference == "most_free_slots":
+                    values.append(
+                        capacity - counts[lane] if lane < len(counts) else 0
+                    )
+                elif preference == "most_other_free_slots":
+                    values.append(
+                        sum(
+                            max(0, capacity - candidate_count)
+                            for other_lane, candidate_count in enumerate(counts)
+                            if other_lane != lane
+                            and not (
+                                other_lane < len(locations)
+                                and bool(locations[other_lane].get("blocked"))
+                            )
+                        )
+                    )
                 else:
                     values.append(0)
             return tuple(values)
@@ -2944,8 +2982,8 @@ class DeckStrategy:
         )
         return preferred or action
 
-    @staticmethod
     def _condition_met(
+        self,
         observation: Mapping[str, Any],
         action: Action,
         rule: Mapping[str, Any],
@@ -2972,7 +3010,92 @@ class DeckStrategy:
                     0,
                     spec.power - int(card.get("power", spec.power)),
                 )
-        return (
-            enemy_buff + allied_loss
-            >= int(rule.get("min_reset_benefit", 2))
+        checks: list[bool] = []
+        if "min_reset_benefit" in rule:
+            checks.append(
+                enemy_buff + allied_loss
+                >= int(rule.get("min_reset_benefit", 2))
+            )
+        capacity = self._lane_capacity()
+        locations = observation.get("locations") or []
+        lane_blocked = (
+            lane < len(locations)
+            and bool(locations[lane].get("blocked"))
         )
+        lane_free_slots = (
+            0
+            if lane_blocked or lane >= len(board[0])
+            else max(0, capacity - len(board[0][lane]))
+        )
+        if "min_lane_free_slots" in rule:
+            checks.append(
+                lane_free_slots >= int(rule["min_lane_free_slots"])
+            )
+        hand = [
+            card
+            for card in observation.get("hand", ())
+            if isinstance(card, Mapping)
+        ]
+        hand_contains = {
+            str(card.get("def_id", ""))
+            for card in hand
+        }
+        for trigger, required in (
+            rule.get("min_lane_free_slots_if_hand_contains") or {}
+        ).items():
+            if str(trigger) in hand_contains:
+                checks.append(lane_free_slots >= int(required))
+        declared_costs = rule.get("hand_declared_costs_in")
+        if declared_costs:
+            allowed_costs = {int(value) for value in declared_costs}
+            matching = [
+                card
+                for card in hand
+                if (
+                    action.card_eid is None
+                    or card.get("eid") != action.card_eid
+                )
+                and self._card_declared_cost(card, registry)
+                in allowed_costs
+            ]
+            checks.append(
+                len(matching)
+                >= int(rule.get("min_matching_hand_cards", 1))
+            )
+        if "min_other_lanes_with_free_slots" in rule:
+            other_free_lanes = 0
+            for other_lane in range(len(board[0])):
+                if other_lane == lane:
+                    continue
+                if (
+                    other_lane < len(locations)
+                    and bool(locations[other_lane].get("blocked"))
+                ):
+                    continue
+                if len(board[0][other_lane]) < capacity:
+                    other_free_lanes += 1
+            checks.append(
+                other_free_lanes
+                >= int(rule["min_other_lanes_with_free_slots"])
+            )
+        return all(checks) if checks else True
+
+    @staticmethod
+    def _card_declared_cost(
+        card: Mapping[str, Any],
+        registry: Registry,
+    ) -> int:
+        for key in ("initial_cost", "declared_cost", "base_cost"):
+            value = card.get(key)
+            if value is not None and not isinstance(value, bool):
+                try:
+                    return int(value)
+                except (TypeError, ValueError):
+                    pass
+        spec = registry.try_card(str(card.get("def_id", "")))
+        if spec is not None:
+            return int(spec.cost)
+        try:
+            return int(card.get("cost", 0) or 0)
+        except (TypeError, ValueError):
+            return 0

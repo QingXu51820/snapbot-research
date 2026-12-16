@@ -264,6 +264,23 @@ def _classify_effects(
                 "swap_trigger_card_with_random_owner_deck_card",
             }:
                 tags.add("random_hazard")
+        elif op == "location_scheduled_effect":
+            nested_ops = {
+                str(item.get("op", ""))
+                for item in _flatten_effects(
+                    [
+                        item
+                        for item in effect.get("effects", ())
+                        if isinstance(item, Mapping)
+                    ]
+                )
+            }
+            if any(
+                nested_op == "destroy"
+                or nested_op.startswith("destroy_")
+                for nested_op in nested_ops
+            ):
+                tags.add("scheduled_destroy_hazard")
         elif op == "location_when_card_played_here":
             nested = _flatten_effects(
                 [
@@ -465,6 +482,7 @@ class LocationStrategy:
             observation,
             lane,
             plan.tags,
+            plan.effects,
         )
         score = self._score(
             observation,
@@ -643,7 +661,10 @@ class LocationStrategy:
             score += self.weights["positive_play"]
         if "card_advantage" in tags:
             score += self.weights["card_advantage"]
-        if "destroy_hazard" in tags:
+        if (
+            "destroy_hazard" in tags
+            or "scheduled_destroy_hazard" in tags
+        ):
             score -= self.weights["destroy_hazard"]
         if "move_hazard" in tags:
             score -= self.weights["move_hazard"]
@@ -774,10 +795,48 @@ class LocationStrategy:
         observation: Mapping[str, Any],
         lane: int,
         tags: frozenset[str],
+        effects: Sequence[Mapping[str, Any]],
     ) -> frozenset[str]:
+        if (
+            "scheduled_destroy_hazard" in tags
+            and not self._scheduled_destroy_pending(
+                effects,
+                int(observation.get("turn", 0)),
+            )
+        ):
+            tags = tags - {"scheduled_destroy_hazard"}
         if self._fill_reward_available(observation, lane, tags):
             return tags
         return tags - {"fill_payoff", "first_fill_payoff"}
+
+    @staticmethod
+    def _scheduled_destroy_pending(
+        effects: Sequence[Mapping[str, Any]],
+        turn: int,
+    ) -> bool:
+        for effect in effects:
+            if effect.get("op") != "location_scheduled_effect":
+                continue
+            nested_ops = {
+                str(item.get("op", ""))
+                for item in _flatten_effects(
+                    [
+                        item
+                        for item in effect.get("effects", ())
+                        if isinstance(item, Mapping)
+                    ]
+                )
+            }
+            if (
+                int(effect.get("turn", -1)) >= turn
+                and any(
+                    nested_op == "destroy"
+                    or nested_op.startswith("destroy_")
+                    for nested_op in nested_ops
+                )
+            ):
+                return True
+        return False
 
     def _fill_reward_available(
         self,

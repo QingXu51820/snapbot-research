@@ -98,6 +98,7 @@ def _visible_card(card: Mapping[str, Any], visible: bool) -> dict[str, Any]:
         "def_id": str(card.get("CardDefId", "")) if visible else "",
         "hidden": not visible,
         "cost": card.get("Cost", card.get("DefCost")),
+        "initial_cost": card.get("DefCost") if visible else None,
         "power": card.get("Power", card.get("DefPower")),
         "turn_resolved": card.get("TurnResolved"),
     }
@@ -249,6 +250,9 @@ class LiveObservationSource:
         result: list[dict[str, Any]] = []
         for index, card in enumerate(remaining):
             def_id = str(card.get("CardDefId", ""))
+            initial_cost = _optional_int(card.get("DefCost"))
+            if initial_cost is None and self.cost_lookup is not None:
+                initial_cost = self.cost_lookup(def_id)
             cost = _optional_int(
                 card.get("OutputCost", card.get("Cost", card.get("DefCost")))
             )
@@ -259,6 +263,9 @@ class LiveObservationSource:
                     "slot": index,
                     "def_id": def_id,
                     "cost": cost,
+                    "initial_cost": (
+                        initial_cost if initial_cost is not None else cost
+                    ),
                     "entity_id": card.get("EntityId"),
                 }
             )
