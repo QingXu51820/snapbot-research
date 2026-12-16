@@ -11,6 +11,7 @@ from snapbot.cards import Registry, default_registry
 from snapbot.live.first_fill import first_fill_available
 from snapbot.live.geometry import LiveLayout, Rect
 from snapbot.live.observation import GameObservation
+from snapbot.live.team_clash import TeamClashStop
 from snapbot.types import Action, ActionType
 
 if TYPE_CHECKING:
@@ -64,6 +65,10 @@ class LiveModePreset:
     def accepts_league(self, league_def_id: str | None) -> bool:
         if not league_def_id:
             return True
+        if self.navigation == "team-clash":
+            return league_def_id.startswith(
+                ("TeamUp", "CustomGame")
+            )
         if self.league_prefix and league_def_id.startswith(
             self.league_prefix
         ):
@@ -108,6 +113,18 @@ LIVE_MODES = (
         ),
         navigation="grand-arena",
         league_prefix="ChampionArena",
+    ),
+    LiveModePreset(
+        key="team-clash",
+        label="团队对决",
+        league_def_id="TeamUp",
+        start_buttons=(
+            "game_modes_button",
+            "team_up_mode",
+            "start_match",
+        ),
+        navigation="team-clash",
+        league_prefix="TeamUp",
     ),
     LiveModePreset(
         key="conquest-silver",
@@ -834,6 +851,7 @@ class LiveControlCenter:
         metadata: Mapping[str, Any] | None = None,
         stop_file: Path | None = None,
         pause_file: Path | None = None,
+        team_clash_manager=None,
     ):
         self.source = source
         self.pointer = pointer
@@ -850,6 +868,7 @@ class LiveControlCenter:
         self.metadata = dict(metadata or {})
         self.stop_file = stop_file
         self.pause_file = pause_file
+        self.team_clash_manager = team_clash_manager
         self.history: list[dict[str, Any]] = []
         self._target_mode: LiveModePreset | None = None
         self._selected_conquest_tier: int | None = None
@@ -1026,7 +1045,98 @@ class LiveControlCenter:
             return self._start_ranked_bridge_mode(mode, rows)
         if mode.navigation == "grand-arena":
             return self._start_grand_arena_bridge_mode(mode, rows)
+        if mode.navigation == "team-clash":
+            return self._start_team_clash_bridge_mode(mode, rows)
         return self._start_conquest_bridge_mode(mode, rows)
+
+    def _start_team_clash_bridge_mode(
+        self,
+        mode: LiveModePreset,
+        rows: Sequence[dict[str, Any]],
+    ) -> GameObservation:
+        if any("MatchLoadViewController" in row["path"] for row in rows):
+            return self.wait_for_in_match(
+                mode,
+                timeout=MATCH_START_TIMEOUT,
+            )
+        if not any(
+            "TeamUpModeView(Clone)/Root/container_FooterUI/"
+            "TeamUp_MatchStart/btn_start" in row["path"]
+            for row in rows
+        ):
+            deadline = time.monotonic() + 150.0
+            last_modes_click = 0.0
+            entry_clicked_at: float | None = None
+            while time.monotonic() <= deadline:
+                self._raise_if_stop_requested()
+                rows = self.bridge.ui()
+                if any(
+                    "TeamUpModeView(Clone)/Root/container_FooterUI/"
+                    "TeamUp_MatchStart/btn_start" in row["path"]
+                    for row in rows
+                ):
+                    break
+                entry_visible = any(
+                    "TeamUp_GameModeButtonRoot" in row["path"]
+                    and row.get("interactable")
+                    for row in rows
+                )
+                now = time.monotonic()
+                if entry_visible and (
+                    entry_clicked_at is None
+                    or now - entry_clicked_at >= 90.0
+                ):
+                    try:
+                        self.bridge.click_matching(
+                            "TeamUp_GameModeButtonRoot"
+                        )
+                        entry_clicked_at = now
+                    except Exception:
+                        pass
+                elif (
+                    not entry_visible
+                    and now - last_modes_click >= 5.0
+                    and any(
+                        "Button_GameModes" in row["path"]
+                        and row.get("interactable")
+                        for row in rows
+                    )
+                ):
+                    try:
+                        self.bridge.click_matching("Button_GameModes")
+                        last_modes_click = now
+                        entry_clicked_at = None
+                    except Exception:
+                        pass
+                self.sleep(self.poll_interval)
+            else:
+                raise TimeoutError("timed out entering Team Clash")
+
+        if self.team_clash_manager is None:
+            raise TeamClashStop(
+                "team_clash_manager_missing",
+                "Team Clash mission manager is not configured",
+            )
+        self.team_clash_manager.prepare()
+        self._raise_if_stop_requested()
+        rows = self.bridge.ui()
+        start = next(
+            (
+                row
+                for row in rows
+                if row.get("interactable")
+                and "TeamUpModeView(Clone)/Root/container_FooterUI/"
+                "TeamUp_MatchStart/btn_start" in row["path"]
+            ),
+            None,
+        )
+        if start is None:
+            raise TimeoutError("Team Clash Play button is not available")
+        self.bridge.click(int(start["instance_id"]))
+        return self.wait_for_in_match(
+            mode,
+            timeout=MATCH_START_TIMEOUT,
+        )
 
     def _start_grand_arena_bridge_mode(
         self,
@@ -1766,6 +1876,15 @@ class LiveControlCenter:
                 "Button_GameModes",
                 GRAND_ARENA_ENTRY,
             )
+        elif (
+            self._target_mode is not None
+            and self._target_mode.navigation == "team-clash"
+        ):
+            fragments = (
+                "Button_Play",
+                "Button_GameModes",
+                "TeamUp_GameModeButtonRoot",
+            )
         else:
             fragments = (
                 "Button_Play",
@@ -2038,6 +2157,7 @@ class LiveControlCenter:
                         model_observation,
                         legal,
                         action,
+                        snapshot_id=current.snapshot_id,
                     )
                 except Exception as exc:
                     advice = {
@@ -2074,6 +2194,16 @@ class LiveControlCenter:
                 detail.startswith("action rejected:")
                 or "was not accepted" in detail
             )
+            record_execution = getattr(
+                self.decision_advisor,
+                "record_execution",
+                None,
+            )
+            if record_execution is not None:
+                record_execution(
+                    current.snapshot_id,
+                    accepted=not rejected,
+                )
             transient_play_failure = (
                 rejected
                 and action.type is ActionType.PLAY

@@ -19,6 +19,7 @@ from snapbot.live.control import (
     MatchmakingUnavailable,
     StopRequested,
 )
+from snapbot.live.team_clash import TeamClashStop
 
 
 @dataclass
@@ -30,6 +31,7 @@ class AutoplayResult:
     online_updates: list[dict[str, Any]] = field(default_factory=list)
     reward_claims: list[dict[str, Any]] = field(default_factory=list)
     clan_bounty_events: list[dict[str, Any]] = field(default_factory=list)
+    team_clash_events: list[dict[str, Any]] = field(default_factory=list)
 
 
 class AutoplaySupervisor:
@@ -136,8 +138,19 @@ class AutoplaySupervisor:
                     observation,
                     max_decisions=self.max_decisions,
                 )
+                advisor = getattr(self.center, "decision_advisor", None)
+                finish_match = getattr(advisor, "finish_match", None)
+                if finish_match is not None:
+                    finish_match(
+                        winner=session.get("winner"),
+                        cubes=session.get("cubes"),
+                    )
             except StopRequested:
                 result.stopped_reason = "stop_requested"
+                break
+            except TeamClashStop as exc:
+                self._collect_team_clash_events(result)
+                result.stopped_reason = exc.reason
                 break
             except MatchmakingUnavailable:
                 if soft_recoveries < self.soft_recovery_limit:
@@ -295,9 +308,14 @@ class AutoplaySupervisor:
                 continue
 
             result.matches += 1
+            self._collect_team_clash_events(result)
             consecutive_restarts = 0
             soft_recoveries = 0
             result.sessions.append(session)
+            advisor = getattr(self.center, "decision_advisor", None)
+            shadow_summary = getattr(advisor, "shadow_gate_summary", None)
+            if shadow_summary is not None:
+                session["shadow_gate"] = shadow_summary()
             rewards_ready = True
             if session.get("ok") and (
                 self.reward_collector is not None
@@ -359,7 +377,27 @@ class AutoplaySupervisor:
             if not session["ok"]:
                 result.stopped_reason = str(session["reason"])
                 break
+        advisor = getattr(self.center, "decision_advisor", None)
+        shadow_summary = getattr(advisor, "shadow_gate_summary", None)
+        if shadow_summary is not None:
+            summary = shadow_summary()
+            (self.output_dir / "shadow-gate.json").write_text(
+                json.dumps(summary, indent=2, ensure_ascii=False),
+                encoding="utf-8",
+            )
         return result
+
+    def _collect_team_clash_events(
+        self,
+        result: AutoplayResult,
+    ) -> None:
+        manager = getattr(self.center, "team_clash_manager", None)
+        events = getattr(manager, "events", None)
+        if not isinstance(events, list):
+            return
+        if len(events) < len(result.team_clash_events):
+            return
+        result.team_clash_events[:] = list(events)
 
     def _sync_clan_bounties(
         self,
@@ -427,7 +465,7 @@ class AutoplaySupervisor:
         if self.bridge is None:
             return False
         try:
-            advance_match_result(
+            run_complete = advance_match_result(
                 self.bridge,
                 timeout=180.0,
                 settle_grace=3.0,
@@ -435,6 +473,8 @@ class AutoplaySupervisor:
             )
         except (BridgeError, TimeoutError):
             return False
+        if run_complete:
+            return True
         try:
             battle = self.bridge.battle()
         except BridgeError:

@@ -177,22 +177,30 @@ class BepInExBridgeClient:
             raw = values.get(f"hand{slot}")
             if raw is None:
                 continue
-            parts = raw.split(":", 4)
-            entity_id, def_id, cost, power = parts[:4]
-            draggable = parts[4] if len(parts) == 5 else "draggableTrue"
+            parts = raw.split(":")
+            entity_id, def_id = parts[:2]
+            fields: dict[str, str] = {}
+            for part in parts[2:]:
+                for prefix in ("defcost", "cost", "defpower", "power"):
+                    if part.startswith(prefix):
+                        fields[prefix] = part.removeprefix(prefix)
+                        break
+                else:
+                    if part.startswith("draggable"):
+                        fields["draggable"] = part.removeprefix("draggable")
+            current_cost = int(fields.get("cost", fields.get("defcost", 0)))
+            initial_cost = int(fields.get("defcost", current_cost))
+            current_power = int(fields.get("power", fields.get("defpower", 0)))
             hand.append(
                 {
                     "slot": len(hand),
                     "entity_id": int(entity_id),
                     "def_id": def_id,
-                    "cost": int(
-                        cost.removeprefix("defcost").removeprefix("cost")
-                    ),
-                    "power": int(
-                        power.removeprefix("defpower").removeprefix("power")
-                    ),
+                    "cost": current_cost,
+                    "initial_cost": initial_cost,
+                    "power": current_power,
                     "draggable": (
-                        draggable.removeprefix("draggable").lower() == "true"
+                        fields.get("draggable", "true").lower() == "true"
                     ),
                 }
             )
@@ -592,6 +600,33 @@ class BepInExBridgeClient:
         payload.setdefault("active", [])
         return payload
 
+    def team_clash_state(self) -> dict[str, Any]:
+        body = self.ok("TEAMUPSTATE")
+        try:
+            payload = json.loads(body)
+        except json.JSONDecodeError as exc:
+            raise BridgeError(
+                f"invalid TEAMUPSTATE response: {body[:200]!r}"
+            ) from exc
+        if not isinstance(payload, dict):
+            raise BridgeError("TEAMUPSTATE response must be an object")
+        return payload
+
+    def select_team_clash_group(self, deck_group_id: str) -> str:
+        return self.ok(f"TEAMUPSELECT {deck_group_id}")
+
+    def select_team_clash_prebuilt_deck(self, deck_group_id: str) -> str:
+        return self.ok(f"TEAMUPSELECTDECK {deck_group_id}")
+
+    def claim_team_clash_mission(self, mission_id: str) -> str:
+        return self.ok(f"TEAMUPCLAIM {mission_id}")
+
+    def claim_team_clash_reward(self, milestone_index: int) -> str:
+        return self.ok(f"TEAMUPCLAIMREWARD {int(milestone_index)}")
+
+    def close_team_clash_reward_track(self) -> str:
+        return self.ok("TEAMUPCLOSETRACK")
+
     def grab_clan_bounty(self, mission_id: str) -> str:
         return self.ok(f"GRABBOUNTY {mission_id}")
 
@@ -709,8 +744,8 @@ def advance_match_result(
     timeout: float = 30.0,
     settle_grace: float = 0.0,
     sleep=time.sleep,
-) -> None:
-    """Advance normal result pages without conceding the Conquest run."""
+) -> bool:
+    """Advance result pages and report whether a Conquest run is complete."""
 
     deadline = time.monotonic() + timeout
     ready_polls = 0
@@ -735,14 +770,18 @@ def advance_match_result(
             result_button is not None
             or any(marker in paths for marker in RESULT_SCREEN_MARKERS)
         )
+        mode_ready = any(
+            marker in paths for marker in MODE_READY_MARKERS
+        )
         if (
             controller_active
             and battle is not None
             and battle.turn > 0
             and not battle.finished
             and not result_screen_visible
+            and not mode_ready
         ):
-            return
+            return False
         handled = False
         try:
             if confirm_daily_season_xp_cap(bridge, sleep=sleep):
@@ -807,7 +846,7 @@ def advance_match_result(
                 handled = True
         except BridgeError:
             pass
-        if not controller_active and not handled:
+        if not handled:
             paths = "\n".join(row["path"] for row in rows)
             result_ui_visible = any(
                 marker in paths for marker in RESULT_UI_MARKERS
@@ -820,7 +859,7 @@ def advance_match_result(
                 now = time.monotonic()
                 ready_since = now if ready_since is None else ready_since
                 if ready_polls >= 2 and now - ready_since >= settle_grace:
-                    return
+                    return True
             else:
                 ready_since = None
         sleep(0.25)
@@ -1037,6 +1076,10 @@ class BepInExObservationSource:
                     "slot": card["slot"],
                     "def_id": card["def_id"],
                     "cost": card["cost"],
+                    "initial_cost": card.get(
+                        "initial_cost",
+                        card["cost"],
+                    ),
                     "power": card["power"],
                     "entity_id": card["entity_id"],
                     "draggable": card["draggable"],

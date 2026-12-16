@@ -1794,6 +1794,14 @@ def cmd_autoplay(args: argparse.Namespace) -> int:
             on_status=lambda message: print(message, flush=True),
             on_active_changed=activate_task_policy,
         )
+    team_clash_manager = None
+    if getattr(mode, "navigation", None) == "team-clash":
+        from snapbot.live.team_clash import TeamClashManager
+
+        team_clash_manager = TeamClashManager(
+            bridge,
+            on_status=lambda message: print(message, flush=True),
+        )
     center = LiveControlCenter(
         source=source,
         bridge=bridge,
@@ -1812,6 +1820,7 @@ def cmd_autoplay(args: argparse.Namespace) -> int:
         ),
         stop_file=RUNS_DIR / "STOP",
         pause_file=RUNS_DIR / "PAUSE",
+        team_clash_manager=team_clash_manager,
     )
 
     def restart() -> None:
@@ -1857,7 +1866,12 @@ def cmd_autoplay(args: argparse.Namespace) -> int:
         f"stopped={result.stopped_reason} summary={result_path}",
         flush=True,
     )
-    return 0 if result.stopped_reason in {"max_matches", "stop_requested"} else 2
+    return 0 if result.stopped_reason in {
+        "max_matches",
+        "stop_requested",
+        "team_clash_missions_complete",
+        "team_clash_no_tickets",
+    } else 2
 
 
 def cmd_daily_token(args: argparse.Namespace) -> int:
