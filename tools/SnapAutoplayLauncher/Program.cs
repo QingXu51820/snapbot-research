@@ -159,6 +159,8 @@ internal sealed class LauncherSettings
     public int Version { get; set; } = 1;
     public string LastMode { get; set; } = "ai-test";
     public bool TaskModeEnabled { get; set; }
+    public bool AllowSkillTasks { get; set; }
+    public bool AllowActivateTasks { get; set; }
     public Dictionary<string, TaskDeckBindingSetting> TaskBindings { get; set; } =
         new(StringComparer.OrdinalIgnoreCase);
     public LauncherPlanDocument Plan { get; set; } = new();
@@ -237,6 +239,8 @@ internal sealed class MainForm : Form
     private readonly CheckBox _claimShopRewards = new();
     private readonly CheckBox _claimTokenRewards = new();
     private readonly CheckBox _autoClanBounties = new();
+    private readonly CheckBox _allowSkillTasks = new();
+    private readonly CheckBox _allowActivateTasks = new();
     private readonly CheckBox _usePlan = new();
     private readonly Button _editPlanButton = new();
     private readonly Label _planSummaryLabel = new();
@@ -519,6 +523,18 @@ internal sealed class MainForm : Form
         _autoClanBounties.AccessibleDescription =
             "保持最多三个联盟任务；每一项完成后领取并补充同类任务。";
         grid.Controls.Add(_autoClanBounties);
+        ConfigureCheckBox(
+            _allowSkillTasks,
+            "自动接取并优先做技能任务");
+        _allowSkillTasks.AccessibleDescription =
+            "默认关闭；开启后才接取 BountyPlaySkills 类任务。";
+        grid.Controls.Add(_allowSkillTasks);
+        ConfigureCheckBox(
+            _allowActivateTasks,
+            "自动接取并优先做激活任务");
+        _allowActivateTasks.AccessibleDescription =
+            "默认关闭；开启后才接取 BountyActivateCards 类任务。";
+        grid.Controls.Add(_allowActivateTasks);
         _taskBindingPanel.Dock = DockStyle.Fill;
         _taskBindingPanel.AutoSize = true;
         _taskBindingPanel.BackColor = Color.Transparent;
@@ -1599,6 +1615,8 @@ internal sealed class MainForm : Form
                 ? "ai-test"
                 : _settings.LastMode;
             _autoClanBounties.Checked = _settings.TaskModeEnabled;
+            _allowSkillTasks.Checked = _settings.AllowSkillTasks;
+            _allowActivateTasks.Checked = _settings.AllowActivateTasks;
             _usePlan.Checked = _settings.UsePlan;
             UpdateTaskBindingVisibility();
             UpdatePlanSummary();
@@ -1618,6 +1636,8 @@ internal sealed class MainForm : Form
     private void UpdateTaskBindingVisibility()
     {
         _taskBindingPanel.Visible = _autoClanBounties.Checked;
+        _allowSkillTasks.Visible = _autoClanBounties.Checked;
+        _allowActivateTasks.Visible = _autoClanBounties.Checked;
     }
 
     private void SaveLauncherSettings()
@@ -1634,6 +1654,10 @@ internal sealed class MainForm : Form
         _settings.Version = 1;
         _settings.LastMode = mode;
         _settings.TaskModeEnabled = _autoClanBounties.Checked;
+        _settings.AllowSkillTasks =
+            _autoClanBounties.Checked && _allowSkillTasks.Checked;
+        _settings.AllowActivateTasks =
+            _autoClanBounties.Checked && _allowActivateTasks.Checked;
         _settings.UsePlan = _usePlan.Checked;
         _settings.Plan ??= new LauncherPlanDocument();
         var bindings = new Dictionary<string, TaskDeckBindingSetting>(
@@ -3201,6 +3225,8 @@ internal sealed class MainForm : Form
         _claimTokenRewards.Enabled = !running;
         _claimCollectionRewardsButton.Enabled = !running;
         _autoClanBounties.Enabled = !running;
+        _allowSkillTasks.Enabled = !running;
+        _allowActivateTasks.Enabled = !running;
         _usePlan.Enabled = !running;
         _editPlanButton.Enabled = !running;
         foreach (var combo in _taskDeckCombos.Values)

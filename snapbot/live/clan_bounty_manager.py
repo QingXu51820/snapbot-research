@@ -53,6 +53,8 @@ class TaskDeckBinding:
 class ClanBountyConfig:
     enabled: bool = False
     bindings: Mapping[str, TaskDeckBinding] = field(default_factory=dict)
+    allow_skill_tasks: bool = False
+    allow_activate_tasks: bool = False
     version: int = 1
 
     @classmethod
@@ -87,6 +89,10 @@ class ClanBountyConfig:
         return cls(
             enabled=bool(payload.get("task_mode_enabled")),
             bindings=bindings,
+            allow_skill_tasks=bool(payload.get("allow_skill_tasks")),
+            allow_activate_tasks=bool(
+                payload.get("allow_activate_tasks")
+            ),
             version=int(payload.get("version") or 1),
         )
 
@@ -256,12 +262,19 @@ class ClanBountyManager:
 
         state = self.refresh()
         if not state.active:
-            candidates = select_initial_bounties(state.offers, limit=limit)
+            candidates = select_initial_bounties(
+                state.offers,
+                limit=limit,
+                allow_skill_tasks=self.config.allow_skill_tasks,
+                allow_activate_tasks=self.config.allow_activate_tasks,
+            )
         else:
             candidate = select_refill_bounty(
                 state.active,
                 state.offers,
                 limit=limit,
+                allow_skill_tasks=self.config.allow_skill_tasks,
+                allow_activate_tasks=self.config.allow_activate_tasks,
             )
             candidates = [candidate] if candidate is not None else []
 
@@ -304,6 +317,8 @@ class ClanBountyManager:
                 state.active,
                 state.offers,
                 limit=limit,
+                allow_skill_tasks=self.config.allow_skill_tasks,
+                allow_activate_tasks=self.config.allow_activate_tasks,
             )
             if candidate is None:
                 break
