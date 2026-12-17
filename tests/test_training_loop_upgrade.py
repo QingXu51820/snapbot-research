@@ -8,6 +8,7 @@ import pytest
 import torch
 
 from snapbot.cards import default_registry
+from snapbot.cli import build_parser
 from snapbot.engine.env import MatchConfig, SnapEnv, default_deck
 from snapbot.ml.actions import END_TURN_INDEX, legal_mask
 from snapbot.ml.critic import (
@@ -19,10 +20,15 @@ from snapbot.ml.dataset import stack_sample_arrays
 from snapbot.ml.curriculum import CurriculumConfig, CurriculumStage
 from snapbot.ml.il import split_indices
 from snapbot.ml.league import League, LeagueConfig
-from snapbot.ml.model import ModelConfig, SnapPolicy
+from snapbot.ml.model import (
+    ModelConfig,
+    SnapPolicy,
+    batch_from_samples,
+)
 from snapbot.ml.ppo import (
     PPOConfig,
     _encoded_legal_mask,
+    adapt_learning_rate,
     collect_update,
     ppo_update,
     recompute_gae_from_values,
@@ -61,6 +67,29 @@ def _observation(*, energy: int = 1) -> dict:
             {"def_id": "Nexus", "revealed": True},
         ],
     }
+
+
+def _set_behavior_log_probs(
+    model: SnapPolicy,
+    encoded: dict,
+    arrays: dict,
+) -> None:
+    batch = batch_from_samples([encoded], device="cpu")
+    actions = torch.as_tensor(
+        arrays["actions"],
+        dtype=torch.long,
+        device="cpu",
+    )
+    with torch.no_grad():
+        log_probs, _entropy, _values = model.evaluate_actions(
+            batch,
+            actions,
+            temperature=0.5,
+            mix=0.1,
+        )
+    arrays["log_probs"] = (
+        log_probs.detach().cpu().numpy().astype(np.float32)
+    )
 
 
 def test_action_mask_excludes_end_turn_when_a_play_is_available() -> None:
@@ -794,6 +823,7 @@ def test_ppo_update_clamps_extreme_ratios_before_zero_advantage() -> None:
         minibatch=1,
         learner_temperature=0.5,
         learner_mix=0.1,
+        target_kl=float("inf"),
     )
     power_head_before = model.power_head[-1].weight.detach().clone()
 
@@ -835,6 +865,7 @@ def test_ppo_update_trains_candidate_post_play_power_head() -> None:
     )
     optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3)
     before = model.post_play_power_head[-1].weight.detach().clone()
+    _set_behavior_log_probs(model, encoded, arrays)
 
     metrics = ppo_update(
         model,
@@ -876,6 +907,7 @@ def test_ppo_update_trains_candidate_post_play_allocation_head() -> None:
     )
     optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3)
     before = model.post_play_allocation_head[-2].weight.detach().clone()
+    _set_behavior_log_probs(model, encoded, arrays)
 
     metrics = ppo_update(
         model,
@@ -946,6 +978,7 @@ def test_ppo_update_trains_candidate_long_horizon_heads() -> None:
             model.candidate_terminal_cube_head[-2].weight.detach().clone()
         ),
     }
+    _set_behavior_log_probs(model, encoded, arrays)
 
     metrics = ppo_update(
         model,
@@ -1000,6 +1033,10 @@ def test_ppo_update_stops_on_extreme_kl_before_policy_loss_explodes() -> None:
         learner_mix=0.1,
         target_kl=0.03,
     )
+    before = {
+        name: parameter.detach().clone()
+        for name, parameter in model.named_parameters()
+    }
 
     metrics = ppo_update(
         model,
@@ -1010,5 +1047,89 @@ def test_ppo_update_stops_on_extreme_kl_before_policy_loss_explodes() -> None:
     )
 
     assert metrics["early_stop"] is True
+    assert metrics["approx_kl"] > config.target_kl
+    assert metrics["max_approx_kl"] > config.target_kl
     assert np.isfinite(metrics["policy_loss"])
     assert metrics["policy_loss"] < 50.0
+    for name, parameter in model.named_parameters():
+        assert torch.equal(parameter, before[name])
+
+
+def test_adaptive_learning_rate_decays_on_kl_stress_and_hits_floor() -> None:
+    parameter = torch.nn.Parameter(torch.zeros(1))
+    optimiser = torch.optim.AdamW([parameter], lr=1e-4)
+    config = PPOConfig(
+        lr=1e-4,
+        min_lr=1e-5,
+        lr_decay=0.7,
+    )
+
+    first = adapt_learning_rate(
+        optimiser,
+        config,
+        {
+            "approx_kl": 0.01,
+            "max_approx_kl": 0.04,
+            "clip_frac": 0.02,
+            "early_stop": True,
+        },
+    )
+    assert first["learning_rate"] == pytest.approx(7e-5)
+    assert first["learning_rate_changed"] is True
+    assert optimiser.param_groups[0]["lr"] == pytest.approx(7e-5)
+    assert config.lr == pytest.approx(7e-5)
+
+    for _ in range(20):
+        adapt_learning_rate(
+            optimiser,
+            config,
+            {
+                "approx_kl": 0.03,
+                "max_approx_kl": 0.03,
+                "clip_frac": 0.02,
+            },
+        )
+    assert optimiser.param_groups[0]["lr"] == pytest.approx(1e-5)
+
+
+def test_adaptive_learning_rate_holds_when_update_is_stable() -> None:
+    parameter = torch.nn.Parameter(torch.zeros(1))
+    optimiser = torch.optim.AdamW([parameter], lr=5e-5)
+    config = PPOConfig(lr=5e-5, min_lr=1e-5, lr_decay=0.7)
+
+    result = adapt_learning_rate(
+        optimiser,
+        config,
+        {
+            "approx_kl": 0.002,
+            "max_approx_kl": 0.005,
+            "clip_frac": 0.02,
+            "early_stop": False,
+        },
+    )
+
+    assert result["learning_rate_changed"] is False
+    assert result["learning_rate_reason"] == "hold"
+    assert optimiser.param_groups[0]["lr"] == pytest.approx(5e-5)
+
+
+def test_train_ppo_cli_exposes_adaptive_learning_rate_controls() -> None:
+    args = build_parser().parse_args(
+        [
+            "train-ppo",
+            "--out",
+            "runs/adaptive-lr",
+            "--lr",
+            "5e-5",
+            "--min-lr",
+            "1e-5",
+            "--lr-decay",
+            "0.7",
+            "--reset-learning-rate",
+        ]
+    )
+
+    assert args.lr == pytest.approx(5e-5)
+    assert args.min_lr == pytest.approx(1e-5)
+    assert args.lr_decay == pytest.approx(0.7)
+    assert args.reset_learning_rate is True

@@ -552,6 +552,15 @@ def cmd_train_ppo(args: argparse.Namespace) -> int:
     if not 0.0 <= args.exploration <= 1.0:
         print("--exploration must be between 0 and 1", file=sys.stderr)
         return 2
+    if args.lr <= 0 or args.min_lr <= 0 or args.min_lr > args.lr:
+        print(
+            "--lr and --min-lr must be positive and min-lr <= lr",
+            file=sys.stderr,
+        )
+        return 2
+    if not 0.0 < args.lr_decay <= 1.0:
+        print("--lr-decay must be in (0, 1]", file=sys.stderr)
+        return 2
     if args.experiment_budget == "evidence":
         if args.opponent_deck:
             print(
@@ -966,6 +975,9 @@ def cmd_train_ppo(args: argparse.Namespace) -> int:
         entropy_coef=args.entropy_coef,
         target_kl=args.target_kl,
         lr=args.lr,
+        min_lr=args.min_lr,
+        lr_decay=args.lr_decay,
+        reset_learning_rate=args.reset_learning_rate,
         device=args.device,
         opponent_device=args.opponent_device,
         d_model=args.d_model,
@@ -2944,6 +2956,26 @@ def build_parser() -> argparse.ArgumentParser:
     ppo.add_argument("--entropy-coef", type=float, default=0.01)
     ppo.add_argument("--target-kl", type=float, default=0.03)
     ppo.add_argument("--lr", type=float, default=1e-4)
+    ppo.add_argument(
+        "--min-lr",
+        type=float,
+        default=1e-5,
+        help="floor for automatic KL-triggered actor learning-rate decay",
+    )
+    ppo.add_argument(
+        "--lr-decay",
+        type=float,
+        default=0.7,
+        help="automatic actor learning-rate multiplier on high KL/clip",
+    )
+    ppo.add_argument(
+        "--reset-learning-rate",
+        action="store_true",
+        help=(
+            "on resume, replace the checkpoint optimizer LR with --lr "
+            "instead of preserving the adapted LR"
+        ),
+    )
     ppo.add_argument("--device", default="auto")
     ppo.add_argument(
         "--opponent-device",

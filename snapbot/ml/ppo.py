@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import random
 import time
@@ -95,6 +96,9 @@ class PPOConfig:
     clip: float = 0.2
     target_kl: float = 0.03
     lr: float = 1e-4
+    min_lr: float = 1e-5
+    lr_decay: float = 0.7
+    reset_learning_rate: bool = False
     entropy_coef: float = 0.01
     value_coef: float = 0.5
     max_grad_norm: float = 1.0
@@ -2076,6 +2080,20 @@ def ppo_update(
             log_ratio = (log_probs - old_log_probs).clamp(-20.0, 20.0)
             raw_ratio = log_ratio.exp()
             ratio = raw_ratio.clamp(max=20.0)
+            batch_kl = float(
+                ((raw_ratio - 1.0) - log_ratio).mean().item()
+            )
+            batch_clip_fraction = float(
+                ((ratio - 1.0).abs() > config.clip).float().mean().item()
+            )
+            if (
+                not math.isfinite(batch_kl)
+                or batch_kl > config.target_kl
+            ):
+                approximate_kl.append(batch_kl)
+                clip_fractions.append(batch_clip_fraction)
+                early_stop = True
+                break
             unclipped = ratio * adv
             clipped_objective = (
                 torch.clamp(
@@ -2292,16 +2310,8 @@ def ppo_update(
             objective_losses.append(float(objective_loss.item()))
             long_horizon_losses.append(float(long_horizon_loss.item()))
             gradients.append(float(gradient.item()))
-            approximate_kl.append(
-                float(
-                    ((raw_ratio - 1.0) - log_ratio).mean().item()
-                )
-            )
-            clip_fractions.append(
-                float(
-                    ((ratio - 1.0).abs() > config.clip).float().mean().item()
-                )
-            )
+            approximate_kl.append(batch_kl)
+            clip_fractions.append(batch_clip_fraction)
             if approximate_kl[-1] > config.target_kl:
                 early_stop = True
                 break
@@ -2493,6 +2503,9 @@ def ppo_update(
         ),
         "gradient_norm": float(np.mean(gradients)) if gradients else 0.0,
         "approx_kl": float(np.mean(approximate_kl)) if approximate_kl else 0.0,
+        "max_approx_kl": (
+            float(np.max(approximate_kl)) if approximate_kl else 0.0
+        ),
         "clip_frac": (
             float(np.mean(clip_fractions))
             if clip_fractions
@@ -2571,6 +2584,53 @@ def predict_critic(
                 torch.sigmoid(win_logits).float().cpu().numpy()
             )
     return np.concatenate(cube_values), np.concatenate(win_probs)
+
+
+def adapt_learning_rate(
+    optimiser,
+    config: PPOConfig,
+    metrics: Mapping[str, Any],
+) -> dict[str, float | str | bool]:
+    """Decay actor LR automatically when an update shows KL/clip stress."""
+
+    before = float(optimiser.param_groups[0]["lr"])
+    after = before
+    reason = "hold"
+    approx_kl = float(metrics.get("approx_kl", 0.0) or 0.0)
+    max_approx_kl = float(
+        metrics.get("max_approx_kl", approx_kl) or approx_kl
+    )
+    clip_fraction = float(metrics.get("clip_frac", 0.0) or 0.0)
+    finite = all(
+        math.isfinite(value)
+        for value in (approx_kl, max_approx_kl, clip_fraction)
+    )
+    hard_stress = (
+        not finite
+        or bool(metrics.get("early_stop", False))
+        or max_approx_kl >= config.target_kl
+        or approx_kl >= config.target_kl * 0.67
+    )
+    soft_stress = (
+        approx_kl >= config.target_kl * 0.45
+        or clip_fraction >= 0.08
+    )
+    if hard_stress:
+        after = max(config.min_lr, before * config.lr_decay)
+        reason = "kl_or_nonfinite"
+    elif soft_stress:
+        after = max(config.min_lr, before * math.sqrt(config.lr_decay))
+        reason = "kl_or_clip_elevated"
+    if after != before:
+        for group in optimiser.param_groups:
+            group["lr"] = after
+        config.lr = after
+    return {
+        "learning_rate": after,
+        "learning_rate_before": before,
+        "learning_rate_changed": after != before,
+        "learning_rate_reason": reason,
+    }
 
 
 def train_critic(
@@ -3110,6 +3170,11 @@ def train_ppo(
         load_compatible_state_dict(model, previous_state)
         if payload.get("optimizer") and not added_parameters:
             optimiser.load_state_dict(payload["optimizer"])
+        if config.reset_learning_rate:
+            for group in optimiser.param_groups:
+                group["lr"] = config.lr
+        elif optimiser.param_groups:
+            config.lr = float(optimiser.param_groups[0]["lr"])
         training_metadata["resume_added_parameters"] = added_parameters
         training_metadata["optimizer_reset_for_new_parameters"] = bool(
             added_parameters
@@ -3727,7 +3792,9 @@ def train_ppo(
                 "entropy": 0.0,
                 "gradient_norm": 0.0,
                 "approx_kl": 0.0,
+                "max_approx_kl": 0.0,
                 "clip_frac": 0.0,
+                "learning_rate": config.lr,
                 "value_only": True,
             }
         else:
@@ -3737,6 +3804,13 @@ def train_ppo(
                 optimiser,
                 config,
                 train_value=not critic_active,
+            )
+            metrics.update(
+                adapt_learning_rate(
+                    optimiser,
+                    config,
+                    metrics,
+                )
             )
             if config.bc_coef > 0 and bc_dataset is not None:
                 bc_updates = [
@@ -4052,6 +4126,8 @@ def train_ppo(
         print(
             f"update {update}: samples={metrics['samples']} "
             f"pi={metrics['policy_loss']:.4f} v={metrics['value_loss']:.4f} "
+            f"kl={metrics['approx_kl']:.4f} "
+            f"lr={optimiser.param_groups[0]['lr']:.2g} "
             f"win={metrics['train_win_rate']:.3f} "
             f"cube={metrics['train_cube_ev']:.3f} "
             f"retreats={metrics['train_retreats']}",
