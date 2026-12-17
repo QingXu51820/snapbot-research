@@ -28,6 +28,7 @@ class ILConfig:
     d_model: int = 128
     layers: int = 4
     heads: int = 4
+    block_snap: bool = False
 
 
 def _batch(arrays: dict[str, np.ndarray], indices: np.ndarray, device: str) -> dict[str, Any]:
@@ -74,6 +75,7 @@ def train_il(
     dataset: SampleSet,
     *,
     vocab_size: int,
+    vocab: Any | None = None,
     config: ILConfig | None = None,
     output_dir: Path | None = None,
     resume: Path | None = None,
@@ -81,6 +83,10 @@ def train_il(
     if not TORCH_AVAILABLE:  # pragma: no cover
         raise RuntimeError("torch is not installed; install torch to train")
     config = config or ILConfig()
+    if vocab is not None and len(vocab) != vocab_size:
+        raise ValueError(
+            "training vocabulary size does not match model input width"
+        )
     torch.manual_seed(config.seed)
     rng = np.random.default_rng(config.seed)
     total = len(dataset)
