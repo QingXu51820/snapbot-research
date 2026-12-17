@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "key": "train-greedy-spectrum",
+      "kind": "greedy",
+      "split": "train",
+      "deck": "../../runs/spectrum-zoo.deck.json",
+      "weight": 0.4
+    },
+    {
+      "key": "train-random-zabu",
+      "kind": "random",
+      "split": "train",
+      "deck": "../../runs/zabu-front-row.deck.json",
+      "weight": 0.2
+    },
+    {
+      "key": "train-combo-strong-guy",
+      "kind": "combo",
+      "split": "train",
+      "deck": "../../runs/strong-guy.deck.json",
+      "strategy": "../../runs/strong-guy.strategy.json",
+      "weight": 0.4
+    },
+    {
+      "key": "train-frozen-hybrid",
+      "kind": "model",
+      "split": "train",
+      "deck": "../../runs/strong-guy.deck.json",
+      "checkpoint": "../../runs/models/strong-guy/best.pt",
+      "strategy": "../../runs/strong-guy.strategy.json",
+      "weight": 1.0
+    },
+    {
+      "key": "train-modelonly-best",
+      "kind": "model",
+      "split": "train",
+      "deck": "../../runs/strong-guy.deck.json",
+      "checkpoint": "../../runs/models/archive/strong-guy-no-snap-20261209/best.pt",
+      "weight": 1.0
+    },
+    {
+      "key": "train-modelonly-stage-cube",
+      "kind": "model",
+      "split": "train",
+      "deck": "../../runs/strong-guy.deck.json",
+      "checkpoint": "../../runs/models/archive/strong-guy-no-snap-20261209/stage-cube.pt",
+      "weight": 0.8
+    },
+    {
+      "key": "validation-greedy-fixed",
+      "kind": "greedy",
+      "split": "validation",
+      "deck": "../../runs/fixed-deck.json",
+      "weight": 1.0
+    },
+    {
+      "key": "validation-random-opponent",
+      "kind": "random",
+      "split": "validation",
+      "deck": "../../runs/opponent-deck.json",
+      "weight": 1.0
+    },
+    {
+      "key": "exam-greedy-anti-polar",
+      "kind": "greedy",
+      "split": "exam",
+      "deck": "../../runs/anti-polar-magneto.deck.json",
+      "weight": 1.0
+    },
+    {
+      "key": "exam-random-anti-polar",
+      "kind": "random",
+      "split": "exam",
+      "deck": "../../runs/anti-polar-magneto.deck.json",
+      "weight": 1.0
+    }
+  ]
+}

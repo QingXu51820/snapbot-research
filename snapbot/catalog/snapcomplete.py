@@ -28,6 +28,7 @@ class CatalogEntity:
     text: str
     source_hash: str
     description_language: str = "en"
+    release_timestamps: tuple[float, ...] = ()
 
     def as_record(self) -> dict[str, Any]:
         return {
@@ -42,6 +43,7 @@ class CatalogEntity:
             "text": self.text,
             "source_hash": self.source_hash,
             "description_language": self.description_language,
+            "release_timestamps": list(self.release_timestamps),
         }
 
 
@@ -83,7 +85,16 @@ def _clean_text(value: Any) -> str:
 
 
 def _source_hash(record: Mapping[str, Any]) -> str:
-    payload = json.dumps(record, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    payload = json.dumps(
+        {
+            key: value
+            for key, value in record.items()
+            if not str(key).startswith("_")
+        },
+        sort_keys=True,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
@@ -176,13 +187,18 @@ def parse_location_asset(module_source: str) -> list[dict[str, Any]]:
     for def_id, value in raw.items():
         if not isinstance(value, dict):
             continue
+        name = str(value.get("name") or def_id)
+        is_reveal_indicator = (
+            bool(re.fullmatch(r"RevealOn\d+", str(def_id)))
+            and name.strip().casefold() == "unrevealed"
+        )
         records.append(
             {
                 **value,
                 "defId": str(value.get("defId") or def_id),
-                "name": str(value.get("name") or def_id),
+                "name": name,
                 "description": str(value.get("description") or ""),
-                "released": True,
+                "released": not is_reveal_indicator,
                 "ranked_legal": True,
             }
         )
@@ -206,19 +222,27 @@ def _is_ranked_legal(record: Mapping[str, Any]) -> bool:
 
 
 def _entity(record: Mapping[str, Any], kind: str) -> CatalogEntity:
-    parents = record.get("parent_def_ids") or record.get("parentCards") or []
+    parents = list(record.get("parent_def_ids") or ())
+    if not parents:
+        parents.extend(record.get("parentCards") or ())
+        parents.extend(record.get("parentLocations") or ())
     return CatalogEntity(
         def_id=str(record.get("defId") or record.get("def_id") or ""),
         kind=kind,
         released=_is_released(record, now=float(record.get("_now", time.time()))),
         ranked_legal=_is_ranked_legal(record),
-        parent_def_ids=tuple(str(parent) for parent in parents),
+        parent_def_ids=tuple(dict.fromkeys(str(parent) for parent in parents)),
         name=str(record.get("name") or record.get("defId") or ""),
         cost=int(record.get("cost") or 0),
         power=int(record.get("power") or 0),
         text=_clean_text(record.get("description") or record.get("text") or ""),
         source_hash=_source_hash(record),
         description_language="en",
+        release_timestamps=tuple(
+            float(value) / 1000.0
+            for value in (record.get("seriesStartTimestamps") or ())
+            if isinstance(value, (int, float))
+        ),
     )
 
 
@@ -241,6 +265,13 @@ def build_ranked_catalog(
             continue
         included[entity.def_id] = entity
 
+    for raw in locations:
+        record = dict(raw)
+        record["_now"] = current_time
+        entity = _entity(record, "location")
+        if entity.def_id and entity.released and entity.ranked_legal:
+            included[entity.def_id] = entity
+
     for raw in generated:
         record = dict(raw)
         record["_now"] = current_time
@@ -252,13 +283,6 @@ def build_ranked_catalog(
         if entity.parent_def_ids and not any(parent in included for parent in entity.parent_def_ids):
             continue
         included[entity.def_id] = entity
-
-    for raw in locations:
-        record = dict(raw)
-        record["_now"] = current_time
-        entity = _entity(record, "location")
-        if entity.def_id and entity.released and entity.ranked_legal:
-            included[entity.def_id] = entity
 
     ordered = tuple(sorted(included.values(), key=lambda entity: entity.def_id))
     digest = hashlib.sha256(
@@ -318,12 +342,21 @@ class SnapCompleteCatalogClient:
         patterns = {
             "cards": r"(?:https?://[^\"' ]+/)?(?:assets/)?cards\.json-[A-Za-z0-9_-]+\.js",
             "runtime": r"(?:https?://[^\"' ]+/)?(?:assets/)?cardRuntimeCache-[A-Za-z0-9_-]+\.js",
-            "routes": r"(?:https?://[^\"' ]+/)?(?:assets/)?route-preloads-[A-Za-z0-9_-]+\.js",
         }
         for name, pattern in patterns.items():
             match = re.search(pattern, html)
             if match:
                 assets[name] = urljoin(self.asset_base, match.group(0))
+        route_match = re.search(
+            r"(?:https?://[^\"' ]+/)?(?:assets/)?"
+            r"route(?:-preloads|Prefetch)-[A-Za-z0-9_-]+\.js",
+            html,
+        )
+        if route_match:
+            assets["routes"] = urljoin(
+                self.asset_base,
+                route_match.group(0),
+            )
         missing = {"cards", "runtime", "routes"} - set(assets)
         if missing:
             raise JavaScriptLiteralError(f"SnapComplete assets missing: {sorted(missing)}")

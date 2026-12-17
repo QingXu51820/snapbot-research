@@ -40,6 +40,14 @@ def action_index(observation: Mapping[str, Any], action: Action) -> int | None:
             ):
                 return CANDIDATE_COUNT + index
         return None
+    if action.type is ActionType.ACTIVATE:
+        moves = list(observation.get("available_moves", ()))
+        for index, activate in enumerate(
+            observation.get("available_activates", ())
+        ):
+            if activate.get("eid") == action.card_eid:
+                return CANDIDATE_COUNT + len(moves) + index
+        return None
     if action.type is ActionType.END_TURN:
         return END_TURN_INDEX
     if action.type is ActionType.SNAP:
@@ -47,10 +55,27 @@ def action_index(observation: Mapping[str, Any], action: Action) -> int | None:
     if action.type is ActionType.RETREAT:
         return RETREAT_INDEX
     hand = list(observation.get("hand", []))
-    for slot, card in enumerate(hand[:HAND_SLOTS]):
-        if card.get("eid") == action.card_eid or card.get("def_id") == action.card_def_id:
+    for slot, card in enumerate(hand):
+        exact_eid = (
+            action.card_eid is not None
+            and card.get("eid") == action.card_eid
+        )
+        fallback_def_id = (
+            action.card_eid is None
+            and card.get("def_id") == action.card_def_id
+        )
+        if exact_eid or fallback_def_id:
             if action.location is None:
                 return None
+            if slot >= HAND_SLOTS:
+                overflow_index = (
+                    CANDIDATE_COUNT
+                    + len(observation.get("available_moves", ()))
+                    + len(observation.get("available_activates", ()))
+                    + (slot - HAND_SLOTS) * LOCATIONS
+                    + int(action.location)
+                )
+                return overflow_index
             return slot * LOCATIONS + int(action.location)
     return None
 
@@ -65,12 +90,31 @@ def index_to_action(observation: Mapping[str, Any], index: int) -> Action | None
             return Action.choose(candidates[index])
         return None
     if index >= CANDIDATE_COUNT:
-        move_index = index - CANDIDATE_COUNT
+        dynamic_index = index - CANDIDATE_COUNT
         moves = list(observation.get("available_moves", ()))
-        if move_index >= len(moves):
+        if dynamic_index < len(moves):
+            move = moves[dynamic_index]
+            return Action.move(int(move["eid"]), int(move["location"]))
+        activate_index = dynamic_index - len(moves)
+        activates = list(observation.get("available_activates", ()))
+        if activate_index < len(activates):
+            activate = activates[activate_index]
+            return Action.activate(
+                int(activate["eid"]),
+                str(activate["def_id"]) if activate.get("def_id") else None,
+            )
+        overflow_index = activate_index - len(activates)
+        hand = list(observation.get("hand", []))
+        slot, location = divmod(overflow_index, LOCATIONS)
+        slot += HAND_SLOTS
+        if slot >= len(hand):
             return None
-        move = moves[move_index]
-        return Action.move(int(move["eid"]), int(move["location"]))
+        card = hand[slot]
+        return Action.play(
+            int(card["eid"]),
+            location,
+            str(card["def_id"]),
+        )
     if index == END_TURN_INDEX:
         return Action.end_turn()
     if index == SNAP_INDEX:
@@ -113,12 +157,29 @@ def legal_mask(
             if location < len(locations) and locations[location].get("blocked"):
                 continue
             mask[slot * LOCATIONS + location] = True
-    mask[END_TURN_INDEX] = True
+    # The live controller must expose a play whenever one is available.
+    # Keep the training mask on the same contract so PPO cannot learn an
+    # end-turn shortcut that deployment never offers.
+    mask[END_TURN_INDEX] = not any(mask[:END_TURN_INDEX])
     if int(observation.get("snaps_left", 0)) > 0 and not observation.get("finished", False):
         mask[SNAP_INDEX] = True
     if not observation.get("finished", False):
         mask[RETREAT_INDEX] = True
     mask.extend([True] * len(observation.get("available_moves", ())))
+    mask.extend([True] * len(observation.get("available_activates", ())))
+    for card in hand[HAND_SLOTS:]:
+        for location in range(LOCATIONS):
+            mask.append(
+                int(card.get("cost", 99)) <= energy
+                and (
+                    location >= len(our_lanes)
+                    or len(our_lanes[location]) < LANE_CAPACITY
+                )
+                and not (
+                    location < len(locations)
+                    and locations[location].get("blocked")
+                )
+            )
     return mask
 
 

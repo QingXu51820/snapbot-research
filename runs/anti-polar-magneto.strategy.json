@@ -1,0 +1,326 @@
+{
+  "deck_id": "anti-polar-magneto",
+  "description_language": "en",
+  "ordering_pairs": [
+    {
+      "before": "CaptainBritain",
+      "after": "ArthurPendragon",
+      "reason": "Play Captain Britain before the first 4-Cost follow-up so its Power grant and hand discount can fire."
+    },
+    {
+      "before": "CaptainBritain",
+      "after": "IronLad",
+      "reason": "Iron Lad is a 4-Cost play that activates Captain Britain."
+    },
+    {
+      "before": "CaptainBritain",
+      "after": "CaptainMarvel",
+      "reason": "Captain Marvel is a 4-Cost play that activates Captain Britain."
+    },
+    {
+      "before": "ArthurPendragon",
+      "after": "AntiPolarMagneto",
+      "reason": "Excalibur should be online before large cards are committed to its lane."
+    },
+    {
+      "before": "AntiPolarMagneto",
+      "after": "Gorr",
+      "reason": "Anti-Polar Magneto is another On Reveal card that improves Gorr before Gorr resolves."
+    },
+    {
+      "before": "DragonLord",
+      "after": "Gorr",
+      "reason": "Dragon Lord is another On Reveal card that improves Gorr."
+    },
+    {
+      "before": "Jubilee",
+      "after": "Gorr",
+      "reason": "Jubilee is another On Reveal card that improves Gorr."
+    },
+    {
+      "before": "IronLad",
+      "after": "Gorr",
+      "reason": "Iron Lad is another On Reveal card that improves Gorr."
+    }
+  ],
+  "priority_on_turns": {
+    "2": [
+      "CaptainBritain"
+    ],
+    "3": [
+      "CalibanHorseman",
+      "CaptainBritain"
+    ],
+    "4": [
+      "ArthurPendragon",
+      "IronLad",
+      "Jubilee",
+      "EnSabahNur",
+      "CaptainMarvel",
+      "SirPercyBlackKnight"
+    ],
+    "5": [
+      "DragonLord",
+      "SirPercyBlackKnight",
+      "ArthurPendragon",
+      "EnSabahNur",
+      "CaptainMarvel",
+      "Jubilee",
+      "IronLad"
+    ],
+    "6": [
+      "AntiPolarMagneto",
+      "Gorr",
+      "SirPercyBlackKnight",
+      "DragonLord",
+      "EnSabahNur",
+      "ArthurPendragon",
+      "IronLad",
+      "Jubilee",
+      "CaptainMarvel",
+      "CalibanHorseman",
+      "CaptainBritain"
+    ],
+    "7": [
+      "FinFangFoom",
+      "AntiPolarMagneto",
+      "Gorr",
+      "SirPercyBlackKnight",
+      "DragonLord",
+      "EnSabahNur",
+      "CaptainMarvel",
+      "Jubilee",
+      "IronLad",
+      "ArthurPendragon"
+    ]
+  },
+  "placement_rules": {
+    "max_stack_advantage": 1,
+    "prefer_losing": true,
+    "preserve_card_choice": true,
+    "card_location_preferences": {
+      "ArthurPendragon": [
+        "same_lane_as:CaptainBritain",
+        "losing"
+      ],
+      "IronLad": [
+        "same_lane_as:ArthurPendragon",
+        "same_lane_as:CaptainBritain",
+        "losing"
+      ],
+      "Jubilee": [
+        "same_lane_as:ArthurPendragon",
+        "losing"
+      ],
+      "DragonLord": [
+        "same_lane_as:ArthurPendragon",
+        "losing"
+      ],
+      "EnSabahNur": [
+        "fewest_front_row_cards",
+        "losing"
+      ],
+      "CaptainMarvel": [
+        "losing"
+      ],
+      "FinFangFoom": [
+        "enemy_front_cards",
+        "losing"
+      ]
+    }
+  },
+  "allocation_rules": {
+    "mode": "win_two_lanes",
+    "minimum_score_gain": 0.01,
+    "margin_scale": 3.0,
+    "overkill_coefficient": 2.0
+  },
+  "play_selection": {
+    "priority_turns_before_bundle": [
+      2,
+      3
+    ],
+    "priority_before_bundle": [
+      {
+        "card": "CaptainBritain",
+        "through_turn": 2
+      },
+      {
+        "card": "CalibanHorseman",
+        "through_turn": 3
+      }
+    ]
+  },
+  "card_combo_rules": {
+    "AntiPolarMagneto": {
+      "role": "two-lane hand-to-board converter",
+      "combos": [
+        {
+          "with": [
+            "Gorr",
+            "ArthurPendragon"
+          ],
+          "plan": "Keep at least one 3- or 4-Cost card in hand, then add cards to both other locations while also increasing Gorr's On Reveal count."
+        }
+      ]
+    },
+    "ArthurPendragon": {
+      "role": "large-card aura setup",
+      "combos": [
+        {
+          "with": [
+            "CaptainBritain",
+            "IronLad",
+            "DragonLord",
+            "FinFangFoom"
+          ],
+          "plan": "Play with Captain Britain, then commit later 4-Cost or higher cards to Excalibur's lane."
+        }
+      ]
+    },
+    "CalibanHorseman": {
+      "role": "high-cost objective debuff",
+      "combos": [
+        {
+          "with": [
+            "ArthurPendragon",
+            "IronLad",
+            "CaptainMarvel",
+            "DragonLord",
+            "SirPercyBlackKnight"
+          ],
+          "plan": "Play early enough that three 4-Cost or higher allies can complete the objective."
+        }
+      ]
+    },
+    "CaptainBritain": {
+      "role": "large-play payoff",
+      "combos": [
+        {
+          "with": [
+            "ArthurPendragon",
+            "IronLad",
+            "CaptainMarvel",
+            "DragonLord",
+            "FinFangFoom"
+          ],
+          "plan": "Deploy before the deck's 4-Cost or higher cards so each large play gains Power and discounts the hand."
+        }
+      ]
+    },
+    "CaptainMarvel": {
+      "role": "end-game lane conversion",
+      "combos": [
+        {
+          "with": [
+            "CaptainBritain",
+            "EnSabahNur",
+            "AntiPolarMagneto"
+          ],
+          "plan": "Use as a large body that can move at game end into a lane that changes the two-lane result."
+        }
+      ]
+    },
+    "DragonLord": {
+      "role": "free hand-to-board deployment",
+      "combos": [
+        {
+          "with": [
+            "ArthurPendragon",
+            "Gorr"
+          ],
+          "plan": "Use after the Excalibur lane is established to add another card there while increasing On Reveal density."
+        }
+      ]
+    },
+    "EnSabahNur": {
+      "role": "front-row objective",
+      "combos": [
+        {
+          "with": [
+            "CaptainBritain",
+            "ArthurPendragon",
+            "IronLad",
+            "CaptainMarvel"
+          ],
+          "plan": "Place into the lane with the fewest front-row cards; completing both front rows transforms it into Apocalypse, Celestials' Chosen."
+        }
+      ]
+    },
+    "FinFangFoom": {
+      "role": "large front-row payoff",
+      "combos": [
+        {
+          "with": [
+            "CaptainBritain",
+            "ArthurPendragon",
+            "CalibanHorseman"
+          ],
+          "plan": "Target a losing lane containing an enemy front-row card so its reveal gains more Power and helps flip that lane."
+        }
+      ]
+    },
+    "Gorr": {
+      "role": "On Reveal density payoff",
+      "combos": [
+        {
+          "with": [
+            "AntiPolarMagneto",
+            "DragonLord",
+            "IronLad",
+            "Jubilee",
+            "ArthurPendragon",
+            "FinFangFoom"
+          ],
+          "plan": "Delay Gorr until several On Reveal cards are already in play when possible."
+        }
+      ]
+    },
+    "IronLad": {
+      "role": "deck-top text copy",
+      "combos": [
+        {
+          "with": [
+            "CaptainBritain",
+            "ArthurPendragon",
+            "Gorr"
+          ],
+          "plan": "Use as a strong 4-Cost body with Captain Britain and place in the Excalibur lane when available."
+        }
+      ]
+    },
+    "Jubilee": {
+      "role": "deck-top deployment",
+      "combos": [
+        {
+          "with": [
+            "ArthurPendragon",
+            "Gorr"
+          ],
+          "plan": "Deploy after the Excalibur lane exists so a pulled 4-Cost or higher card can benefit immediately."
+        }
+      ]
+    },
+    "SirPercyBlackKnight": {
+      "role": "cost-reduced large body",
+      "combos": [
+        {
+          "with": [
+            "CaptainBritain",
+            "DragonLord",
+            "AntiPolarMagneto"
+          ],
+          "plan": "Hold other 4-Cost or higher cards to reduce its Cost, then play it as a high-Power body in the contested lane."
+        }
+      ]
+    }
+  },
+  "combo_notes": [
+    "The deck wins by playing Captain Britain and Arthur Pendragon before committing multiple 4-Cost or higher cards.",
+    "En Sabah Nur wants front-row coverage across both remaining lanes; place it where that objective is closest to completion.",
+    "Anti-Polar Magneto converts held 3- or 4-Cost cards into bodies at both other locations and should prefer a target that improves the two-lane result.",
+    "Gorr is best after the On Reveal cards rather than as the first large card.",
+    "Fin Fang Foom should contest a losing lane with a valuable enemy front-row card.",
+    "All terrain, snap, retreat, fill-protection and disabled-card-text rules are inherited from the shared base-game strategy."
+  ]
+}

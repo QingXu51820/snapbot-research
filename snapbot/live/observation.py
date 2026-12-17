@@ -27,6 +27,7 @@ class ActionRef:
     card_slot: int | None = None
     card_def_id: str | None = None
     lane: int | None = None
+    card_eid: int | None = None
 
 
 @dataclass
@@ -37,12 +38,18 @@ class GameObservation:
     match_id: str = ""
     turn: int = 0
     energy: int = 0
+    max_energy: int = 0
     stake: int = 1
     hand: list[dict[str, Any]] = field(default_factory=list)
     board: list[list[list[dict[str, Any]]]] = field(default_factory=list)
     locations: list[dict[str, Any]] = field(default_factory=list)
     legal_actions: list[ActionRef] = field(default_factory=list)
     visible_warnings: list[str] = field(default_factory=list)
+    history: list[dict[str, Any]] = field(default_factory=list)
+    special_state: dict[str, Any] = field(default_factory=dict)
+    retreat_available: bool = False
+    winner: int | None = None
+    cubes: int = 0
 
 
 def _get(data: Any, *keys: str | int, default: Any = None) -> Any:
@@ -91,6 +98,7 @@ def _visible_card(card: Mapping[str, Any], visible: bool) -> dict[str, Any]:
         "def_id": str(card.get("CardDefId", "")) if visible else "",
         "hidden": not visible,
         "cost": card.get("Cost", card.get("DefCost")),
+        "initial_cost": card.get("DefCost") if visible else None,
         "power": card.get("Power", card.get("DefPower")),
         "turn_resolved": card.get("TurnResolved"),
     }
@@ -113,7 +121,7 @@ class LiveObservationSource:
         game_file = states.get("GameState.json")
         if game_file is None:
             return None
-        payload = deref(game_file.payload)
+        raw_payload = game_file.payload
         digest = hashlib.sha256(
             "|".join(
                 f"{name}:{state.sha256}" for name, state in sorted(states.items())
@@ -121,7 +129,8 @@ class LiveObservationSource:
         ).hexdigest()
         self._revision += 1
 
-        result = find_result_message(payload)
+        result = find_result_message(raw_payload)
+        payload = deref(raw_payload)
         remote = _get(payload, "RemoteGame", default={}) or {}
         game = remote.get("GameState", {}) or {}
         if result:
@@ -241,6 +250,9 @@ class LiveObservationSource:
         result: list[dict[str, Any]] = []
         for index, card in enumerate(remaining):
             def_id = str(card.get("CardDefId", ""))
+            initial_cost = _optional_int(card.get("DefCost"))
+            if initial_cost is None and self.cost_lookup is not None:
+                initial_cost = self.cost_lookup(def_id)
             cost = _optional_int(
                 card.get("OutputCost", card.get("Cost", card.get("DefCost")))
             )
@@ -251,6 +263,9 @@ class LiveObservationSource:
                     "slot": index,
                     "def_id": def_id,
                     "cost": cost,
+                    "initial_cost": (
+                        initial_cost if initial_cost is not None else cost
+                    ),
                     "entity_id": card.get("EntityId"),
                 }
             )

@@ -9,6 +9,7 @@ from snapbot.live.agent import LiveAgent, LiveConfig, LiveMode
 from snapbot.live.geometry import LiveLayout, Rect
 from snapbot.live.input import InputConfig, MouseController
 from snapbot.live.safety import SafetyConfig, SafetyEnvelope, SafetyStop
+from snapbot.live.window import window_matches_target
 from snapbot.types import Action
 
 
@@ -38,6 +39,17 @@ def test_layout_exposes_ladder_navigation_buttons():
     layout = LiveLayout()
     assert 0 <= layout.play_button[0] <= 1
     assert 0 <= layout.deck_button[1] <= 1
+
+
+def test_window_target_requires_snap_process_not_just_title():
+    assert window_matches_target(
+        "SNAP",
+        r"D:\steam\steamapps\common\MARVEL SNAP\SNAP.exe",
+    )
+    assert not window_matches_target(
+        "MARVEL SNAP - 文件资源管理器",
+        r"C:\Windows\explorer.exe",
+    )
 
 
 def test_dry_run_mouse_records_gestures():

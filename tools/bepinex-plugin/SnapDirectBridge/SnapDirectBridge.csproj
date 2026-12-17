@@ -1,0 +1,138 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="BepInEx.Unity.IL2CPP">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\core\BepInEx.Unity.IL2CPP.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="BepInEx.Core">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\core\BepInEx.Core.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Il2CppInterop.Runtime">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\core\Il2CppInterop.Runtime.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="BepInEx.Unity.Common">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\core\BepInEx.Unity.Common.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Il2CppInterop.Common">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\core\Il2CppInterop.Common.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\UnityEngine.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\UnityEngine.CoreModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UI">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\UnityEngine.UI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UIModule">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\UnityEngine.UIModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Unity.TextMeshPro">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\Unity.TextMeshPro.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="App.Game">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\App.Game.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="App.GameMode">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\App.GameMode.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="App.State">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\App.State.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="App.View">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\App.View.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Ui">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\Ui.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="SecondDinner.CubeGame">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\SecondDinner.CubeGame.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="SecondDinner.CubeGame.Logic">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\SecondDinner.CubeGame.Logic.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="SecondDinner.CubePostGame">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\SecondDinner.CubePostGame.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="SecondDinner.CubeDef">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\SecondDinner.CubeDef.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="SecondDinner.CubeMission">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\SecondDinner.CubeMission.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="SecondDinner.CubeClan">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\SecondDinner.CubeClan.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="SecondDinner.Cube.Common">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\SecondDinner.Cube.Common.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="SecondDinner.Cube">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\SecondDinner.Cube.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="SecondDinner.Cube.Reward">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\SecondDinner.Cube.Reward.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Infra.State">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\Infra.State.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Infra.DataBinding">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\Infra.DataBinding.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Infra.DependencyInjection">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\Infra.DependencyInjection.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Infra.RuntimeScriptableObject">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\Infra.RuntimeScriptableObject.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="SecondDinner.CubeRendering.Card">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\SecondDinner.CubeRendering.Card.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Il2Cppmscorlib">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\Il2Cppmscorlib.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="EnhancedScroller">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\EnhancedScroller.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

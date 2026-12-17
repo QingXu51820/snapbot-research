@@ -1,0 +1,567 @@
+{
+  "cards": {
+    "MrFantastic": {
+      "roles": ["cross_lane_support"],
+      "tags": ["ongoing", "cross_lane"],
+      "preferred_lane": "center"
+    },
+    "OmegaRed": {
+      "roles": ["lane_lock", "power"],
+      "tags": ["ongoing", "winning_lane"],
+      "preferred_lane": "winning"
+    },
+    "CaptainAmerica": {
+      "roles": ["ongoing_payoff"],
+      "tags": ["ongoing", "lane_density"],
+      "preferred_lane": "most_ongoing"
+    },
+    "KaZar": {
+      "roles": ["wide_payoff"],
+      "tags": ["ongoing", "one_cost_payoff"],
+      "preferred_lane": "fewest_cards"
+    },
+    "BlueMarvel": {
+      "roles": ["wide_payoff"],
+      "tags": ["ongoing", "wide"],
+      "preferred_lane": "balanced"
+    },
+    "IronMan": {
+      "roles": ["lane_multiplier"],
+      "tags": ["ongoing", "tall_lane"],
+      "preferred_lane": "most_power"
+    },
+    "Spectrum": {
+      "roles": ["finisher"],
+      "tags": ["ongoing", "finisher"],
+      "preferred_lane": "flip_lane",
+      "finisher": true
+    }
+  },
+  "locations": {
+    "KamarTaj": {
+      "timing": ["on_reveal"],
+      "benefits": ["on_reveal"],
+      "favored_tags": ["on_reveal"],
+      "urgency": "immediate"
+    },
+    "OnslaughtsCitadel": {
+      "benefits": ["ongoing"],
+      "favored_tags": ["ongoing"]
+    },
+    "DeepSpace": {
+      "hazards": ["ability_disabled"],
+      "avoided_tags": ["on_reveal", "ongoing", "activate"]
+    },
+    "IsleOfSilence": {
+      "hazards": ["ability_disabled"],
+      "avoided_tags": ["on_reveal", "ongoing", "activate"]
+    },
+    "AltarOfDeath": {
+      "hazards": ["destroy"],
+      "favored_tags": ["destroy_fodder"],
+      "avoided_tags": ["scaling", "finisher"]
+    },
+    "Vormir": {
+      "hazards": ["destroy"],
+      "favored_tags": ["destroyed_payoff", "on_reveal"],
+      "avoided_tags": ["ongoing", "scaling", "finisher"],
+      "semantics": {
+        "priority": 0.1,
+        "destroy_payoff": 0.9,
+        "fodder_value": 0.9,
+        "core_card_risk": 0.8
+      }
+    },
+    "BrooklynBridge": {
+      "semantics": {
+        "priority": 0.15,
+        "avoid_turn": 5,
+        "avoid_turn_penalty": 0.95,
+        "ends_after_turn": 6
+      }
+    },
+    "ReedsLab": {
+      "semantics": {
+        "priority": 0.1,
+        "early_fill_value": 0.15,
+        "fill_hazard": 0.7
+      }
+    },
+    "Clubhouse": {
+      "benefits": ["wide"],
+      "favored_tags": ["wide"],
+      "semantics": {
+        "priority": 0.15,
+        "early_fill_value": 0.2,
+        "fill_hazard": 0.65
+      }
+    },
+    "SanctumInfinitum": {
+      "semantics": {
+        "priority": 0.25,
+        "early_fill_value": 0.3,
+        "fill_hazard": 0.4,
+        "hand_pressure": 0.25
+      }
+    },
+    "SacredTimeline": {
+      "benefits": ["wide"],
+      "semantics": {
+        "priority": 0.2,
+        "early_fill_value": 0.1,
+        "fill_hazard": 0.8,
+        "hand_resource": 0.7
+      }
+    },
+    "Valhalla": {
+      "benefits": ["on_reveal"],
+      "favored_tags": ["on_reveal"],
+      "semantics": {
+        "priority": 0.35,
+        "positive_reveal_only": 0.9,
+        "repeat_on_reveal_value": 0.75
+      }
+    },
+    "CrimsonCitadel": {
+      "semantics": {
+        "priority": 0.25,
+        "enemy_presence_required": 1.0
+      }
+    },
+    "TheNexus": {
+      "benefits": ["power"],
+      "semantics": {
+        "priority": 1.0,
+        "high_power_value": 1.0
+      }
+    },
+    "Murderworld": {
+      "hazards": ["destroy"],
+      "favored_tags": ["destroyed_payoff", "destroy_fodder"],
+      "semantics": {
+        "priority": 0.2,
+        "destroy_payoff": 1.0,
+        "fodder_value": 1.0,
+        "core_card_risk": 1.0,
+        "future_instability": 0.4
+      }
+    },
+    "Jotunheim": {
+      "hazards": ["power_loss"],
+      "semantics": {
+        "priority": 0.05,
+        "early_penalty_per_remaining": 1.0,
+        "future_instability": 0.5
+      }
+    },
+    "Sokovia": {"semantics": {"uncertainty": 1.0}},
+    "WakandanEmbassy": {"semantics": {"uncertainty": 1.0}},
+    "Subterranea": {"semantics": {"uncertainty": 1.0}},
+    "Elysium": {"semantics": {"uncertainty": 1.0}},
+    "RoundTable": {"semantics": {"uncertainty": 1.0}},
+    "Titan": {"semantics": {"uncertainty": 1.0}},
+    "Utopia": {"semantics": {"uncertainty": 1.0}},
+    "TheIceBox": {"semantics": {"uncertainty": 1.0}},
+    "TheSandbar": {"semantics": {"uncertainty": 1.0}},
+    "AuntMays": {
+      "benefits": ["power"],
+      "semantics": {
+        "priority": 0.25,
+        "high_power_value": 0.2,
+        "movement_randomness": 0.1
+      }
+    },
+    "Bifrost": {
+      "hazards": ["movement"],
+      "semantics": {
+        "priority": 0.2,
+        "shift_right_after_turn": 5
+      }
+    },
+    "SpiderIsland": {
+      "hazards": ["movement"],
+      "semantics": {
+        "priority": 0.1,
+        "movement_randomness": 0.85,
+        "core_card_risk": 0.7
+      }
+    },
+    "StrangeAcademy": {
+      "hazards": ["movement"],
+      "semantics": {
+        "priority": 0.15,
+        "random_move_after_turn": 6,
+        "movement_randomness": 0.55,
+        "core_card_risk": 0.55
+      }
+    },
+    "FracturedFrontier": {
+      "semantics": {
+        "priority": 0.0,
+        "reveal_turn_only": 1.0
+      }
+    },
+    "OrchisForge": {
+      "hazards": ["hand_pressure"],
+      "semantics": {
+        "priority": -0.35,
+        "repeat_play_value": 0.1,
+        "hand_pressure": 0.95,
+        "poor_hand_only": 0.5,
+        "low_cost_value": 0.25
+      }
+    },
+    "CloningVats": {
+      "benefits": ["power", "hand_resource"],
+      "semantics": {
+        "priority": 0.55,
+        "repeat_play_value": 1.0,
+        "high_power_value": 1.0,
+        "core_card_risk": 0.2
+      }
+    },
+    "GrandCentral": {
+      "semantics": {
+        "priority": 0.3,
+        "hand_pull_turn": 5
+      }
+    },
+    "Sakaar": {
+      "semantics": {
+        "priority": 0.3,
+        "hand_pull_turn": 5
+      }
+    },
+    "CaveOfTheDragon": {
+      "benefits": ["board_generation"],
+      "semantics": {
+        "priority": 0.25,
+        "one_shot_generation": 1.0,
+        "board_generation": 1.0,
+        "preserve_board_slot_until_turn": 4,
+        "fill_hazard": 0.9
+      }
+    },
+    "Machineworld": {
+      "semantics": {
+        "priority": 0.05,
+        "repeat_play_value": 0.6,
+        "low_cost_value": 0.7,
+        "enemy_hand_pressure": 0.8
+      }
+    },
+    "HotelInferno": {
+      "benefits": ["power"],
+      "semantics": {
+        "priority": 0.4,
+        "reveal_turn_only": 1.0
+      }
+    },
+    "Lechuguilla": {
+      "semantics": {
+        "priority": -0.2,
+        "earliest_turn": 6,
+        "hand_pressure": 0.45,
+        "core_card_risk": 0.55
+      }
+    },
+    "VibraniumMines": {
+      "semantics": {
+        "priority": -0.1,
+        "earliest_turn": 6,
+        "hand_pressure": 0.3,
+        "core_card_risk": 0.35
+      }
+    },
+    "Krakoa": {
+      "benefits": ["power"],
+      "semantics": {
+        "priority": 0.4,
+        "high_power_value": 1.0
+      }
+    },
+    "BlackVortex": {
+      "semantics": {
+        "priority": 0.15,
+        "low_cost_value": 1.0,
+        "core_card_risk": 0.85
+      }
+    },
+    "QuantumTunnel": {
+      "benefits": ["on_reveal"],
+      "favored_tags": ["on_reveal"],
+      "semantics": {
+        "priority": 0.4,
+        "repeat_on_reveal_value": 1.0,
+        "ongoing_rewrite_risk": 0.6
+      }
+    },
+    "GammaLab": {
+      "benefits": ["power"],
+      "semantics": {
+        "priority": 0.45,
+        "early_fill_value": 0.8,
+        "low_cost_value": 0.8,
+        "ongoing_rewrite_risk": 1.0,
+        "core_card_risk": 0.8
+      }
+    },
+    "TheDeadlands": {
+      "semantics": {
+        "priority": 0.2,
+        "board_generation": 0.4
+      }
+    },
+    "SurvivorsCamp": {
+      "benefits": ["draw"],
+      "semantics": {
+        "priority": 0.5,
+        "hand_resource": 0.6,
+        "board_generation": 0.3
+      }
+    },
+    "AsgardBesieged": {
+      "semantics": {
+        "priority": 0.7,
+        "future_instability": 0.7
+      }
+    },
+    "UtnapishtimsArk": {
+      "semantics": {
+        "priority": 0.15,
+        "future_instability": 1.0,
+        "endgame_single_lane": 1.0
+      }
+    },
+    "Worldship": {
+      "semantics": {
+        "priority": 0.15,
+        "future_instability": 1.0,
+        "endgame_single_lane": 1.0
+      }
+    },
+    "StarkIndustries": {
+      "benefits": ["power"],
+      "semantics": {
+        "priority": 0.35,
+        "early_fill_value": 0.4,
+        "fill_hazard": 0.75,
+        "high_power_value": 0.45
+      }
+    },
+    "NoorDimension": {
+      "benefits": ["hand_resource"],
+      "semantics": {
+        "priority": 0.25,
+        "repeat_play_value": 0.9,
+        "hand_resource": 1.0
+      }
+    },
+    "Kvch": {
+      "benefits": ["hand_resource"],
+      "semantics": {
+        "priority": 0.25,
+        "one_shot_generation": 1.0,
+        "hand_resource": 0.65
+      }
+    },
+    "Milano": {
+      "benefits": ["hand_resource"],
+      "semantics": {
+        "priority": 0.2,
+        "one_shot_generation": 1.0,
+        "hand_resource": 0.75
+      }
+    },
+    "PizzaPlace": {
+      "benefits": ["hand_resource"],
+      "semantics": {
+        "priority": 0.15,
+        "one_shot_generation": 1.0,
+        "hand_resource": 0.65
+      }
+    },
+    "TacoTruck": {
+      "benefits": ["hand_resource"],
+      "semantics": {
+        "priority": 0.15,
+        "one_shot_generation": 1.0,
+        "hand_resource": 0.6
+      }
+    },
+    "Triskelion": {
+      "benefits": ["hand_resource"],
+      "semantics": {
+        "priority": 0.25,
+        "one_shot_generation": 1.0,
+        "hand_resource": 1.0
+      }
+    },
+    "XMansion": {
+      "benefits": ["board_generation"],
+      "semantics": {
+        "priority": 0.2,
+        "one_shot_generation": 1.0,
+        "board_generation": 1.0,
+        "preserve_board_slot_until_turn": 3
+      }
+    },
+    "CampLehigh": {
+      "benefits": ["hand_resource"],
+      "semantics": {
+        "priority": 0.15,
+        "one_shot_generation": 1.0,
+        "hand_resource": 0.75
+      }
+    },
+    "CentralPark": {
+      "benefits": ["board_generation"],
+      "semantics": {
+        "priority": 0.2,
+        "one_shot_generation": 1.0,
+        "board_generation": 1.0
+      }
+    },
+    "DestroyedMansion": {
+      "benefits": ["hand_resource", "board_generation"],
+      "semantics": {
+        "priority": 0.15,
+        "one_shot_generation": 1.0,
+        "hand_resource": 0.7,
+        "board_generation": 0.5
+      }
+    },
+    "GreatPortal": {
+      "benefits": ["hand_resource", "power"],
+      "semantics": {
+        "priority": 0.3,
+        "one_shot_generation": 1.0,
+        "hand_resource": 0.8,
+        "high_power_value": 0.3
+      }
+    },
+    "MonsterIsland": {
+      "benefits": ["board_generation", "power"],
+      "semantics": {
+        "priority": 0.3,
+        "one_shot_generation": 1.0,
+        "board_generation": 1.0
+      }
+    },
+    "SavageLand": {
+      "benefits": ["board_generation"],
+      "semantics": {
+        "priority": 0.2,
+        "one_shot_generation": 1.0,
+        "board_generation": 1.0
+      }
+    },
+    "Shadowland": {
+      "benefits": ["board_generation"],
+      "semantics": {
+        "priority": 0.15,
+        "one_shot_generation": 1.0,
+        "board_generation": 1.0
+      }
+    },
+    "TheHub": {
+      "benefits": ["hand_resource"],
+      "semantics": {
+        "priority": 0.2,
+        "one_shot_generation": 1.0,
+        "hand_resource": 0.9
+      }
+    },
+    "ZennLa": {
+      "benefits": ["board_generation", "hand_resource"],
+      "semantics": {
+        "priority": 0.2,
+        "one_shot_generation": 1.0,
+        "board_generation": 0.7,
+        "hand_resource": 0.3
+      }
+    },
+    "KunLun": {
+      "benefits": ["power"],
+      "semantics": {
+        "priority": 0.35,
+        "move_reward": 1.0
+      }
+    },
+    "FiskTower": {
+      "hazards": ["power_loss"],
+      "semantics": {
+        "priority": -0.15,
+        "move_penalty": 1.0
+      }
+    },
+    "Limbo": {
+      "benefits": ["extra_turn"],
+      "semantics": {
+        "priority": 0.25
+      }
+    },
+    "Sandcastle": {
+      "semantics": {
+        "priority": 0.1,
+        "ends_after_turn": 5
+      }
+    },
+    "Tva": {
+      "semantics": {
+        "priority": 0.1,
+        "ends_after_turn": 4
+      }
+    }
+  },
+  "rules": [
+    {
+      "card_def_id": "Ironheart",
+      "location_def_id": "KamarTaj",
+      "relation": "positive",
+      "weight": 0.7,
+      "timing": "on_reveal",
+      "reason": "Kamar-Taj repeats Ironheart's On Reveal power distribution."
+    },
+    {
+      "card_def_id": "Armor",
+      "location_def_id": "AltarOfDeath",
+      "relation": "positive",
+      "weight": 0.7,
+      "timing": "ongoing",
+      "reason": "Armor protects allied cards from destruction."
+    },
+    {
+      "card_def_id": "Spectrum",
+      "location_def_id": "OnslaughtsCitadel",
+      "relation": "positive",
+      "weight": 0.65,
+      "timing": "ongoing",
+      "reason": "Onslaught's Citadel amplifies the Ongoing cluster."
+    },
+    {
+      "card_def_id": "MrFantastic",
+      "location_def_id": "DeepSpace",
+      "relation": "negative",
+      "weight": 0.8,
+      "timing": "play",
+      "reason": "Deep Space disables Mr. Fantastic's Ongoing ability."
+    },
+    {
+      "card_def_id": "KaZar",
+      "location_def_id": "Clubhouse",
+      "relation": "positive",
+      "weight": 0.55,
+      "timing": "fill",
+      "reason": "Clubhouse's fill payoff complements Ka-Zar's wide low-Cost board."
+    },
+    {
+      "card_def_id": "Heimdall",
+      "location_def_id": "KunLun",
+      "relation": "positive",
+      "weight": 0.5,
+      "timing": "movement",
+      "reason": "Kun-Lun rewards cards that Heimdall moves into the location."
+    }
+  ]
+}

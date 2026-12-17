@@ -1,0 +1,19 @@
+{
+  "name": "pilot",
+  "experiment_budget": "evidence",
+  "evidence_eligible": false,
+  "requires_production_floor": false,
+  "actual_quota_required": true,
+  "updates": 148,
+  "matches_per_update": 512,
+  "parallel_envs": 64,
+  "minibatch": 512,
+  "epochs": 1,
+  "eval_every": 24,
+  "eval_matches": 800,
+  "minimum_training_samples": 1000000,
+  "gamma": 1.0,
+  "clip": 0.2,
+  "max_grad_norm": 1.0,
+  "target_kl": 0.03
+}

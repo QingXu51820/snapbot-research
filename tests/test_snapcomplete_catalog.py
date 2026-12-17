@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 
+from snapbot.cards import Registry
 from snapbot.catalog.js_literals import extract_assigned_literal, parse_js_literal
 from snapbot.catalog.snapcomplete import (
     CatalogEntity,
@@ -148,12 +149,43 @@ def test_ranked_catalog_excludes_unreleased_and_event_only_objects():
             "parent_def_ids": ["FutureHero"],
             "released": True,
         },
+        {
+            "defId": "Vibranium",
+            "name": "Vibranium",
+            "cost": 1,
+            "power": 4,
+            "description": "Ongoing: Can't be destroyed.",
+            "kind": "card_token",
+            "parentLocations": ["DestroyedMansion"],
+            "released": True,
+        },
     ]
 
-    catalog = build_ranked_catalog(base, generated, [], now=2_000_000_000.0)
+    catalog = build_ranked_catalog(
+        base,
+        generated,
+        [
+            {
+                "defId": "DestroyedMansion",
+                "name": "Destroyed Mansion",
+                "description": "Add a Rock here and a Vibranium to your hand.",
+                "released": True,
+                "ranked_legal": True,
+            }
+        ],
+        now=2_000_000_000.0,
+    )
 
-    assert {entity.def_id for entity in catalog.entities} == {"Hulk", "Squirrel"}
-    assert catalog.entities[0] == CatalogEntity(
+    assert {entity.def_id for entity in catalog.entities} == {
+        "DestroyedMansion",
+        "Hulk",
+        "Squirrel",
+        "Vibranium",
+    }
+    hulk = next(
+        entity for entity in catalog.entities if entity.def_id == "Hulk"
+    )
+    assert hulk == CatalogEntity(
         def_id="Hulk",
         kind="character",
         released=True,
@@ -163,7 +195,7 @@ def test_ranked_catalog_excludes_unreleased_and_event_only_objects():
         cost=6,
         power=12,
         text="",
-        source_hash=catalog.entities[0].source_hash,
+        source_hash=hulk.source_hash,
     )
 
 
@@ -188,6 +220,30 @@ def test_ranked_catalog_uses_english_description_only():
 
     assert catalog.entities[0].text == "English rules text."
     assert catalog.entities[0].description_language == "en"
+
+
+def test_location_parser_excludes_unrevealed_indicators() -> None:
+    source = (
+        "var t="
+        + json.dumps(
+            {
+                "RevealOn2": {
+                    "name": "Unrevealed",
+                    "description": "Will be revealed next turn.",
+                },
+                "Krakoa": {
+                    "name": "Krakoa",
+                    "description": "After turn 4, add a card here.",
+                },
+            }
+        )
+        + ";"
+    )
+    records = parse_location_asset(source)
+
+    assert {record["defId"] for record in records if record["released"]} == {
+        "Krakoa"
+    }
 
 
 def test_client_discovers_assets_and_builds_ranked_catalog():
@@ -248,3 +304,84 @@ def test_client_discovers_assets_and_builds_ranked_catalog():
     catalog = client.fetch(now=2_000_000_000.0)
 
     assert {entity.def_id for entity in catalog.entities} == {"Hulk", "Squirrel", "Ruins"}
+
+
+def test_client_discovers_locations_from_current_route_prefetch_bundle():
+    home = """
+    <link rel="modulepreload" href="https://assets.test/cards.json-test.js">
+    <link rel="modulepreload" href="https://assets.test/cardRuntimeCache-test.js">
+    <link rel="modulepreload" href="https://assets.test/routePrefetch-test.js">
+    """
+    client = SnapCompleteCatalogClient(
+        FakeHttp(
+            {
+                "https://assets.test/routePrefetch-test.js": (
+                    '["https://assets.test/locationData-test.js"]'
+                ),
+            }
+        ),
+        home_url="https://app.test/play/decks",
+        asset_base="https://assets.test/",
+    )
+
+    assets = client._discover(home)
+
+    assert assets["cards"].endswith("cards.json-test.js")
+    assert assets["runtime"].endswith("cardRuntimeCache-test.js")
+    assert assets["routes"].endswith("routePrefetch-test.js")
+    assert assets["locations"].endswith("locationData-test.js")
+
+
+def test_source_hash_and_catalog_version_ignore_fetch_clock() -> None:
+    card = {
+        "defId": "Hulk",
+        "name": "Hulk",
+        "cost": 6,
+        "power": 12,
+        "description": "",
+        "cardType": "character",
+        "released": True,
+    }
+
+    first = build_ranked_catalog([card], [], [], now=1_000.0)
+    second = build_ranked_catalog([card], [], [], now=2_000.0)
+
+    assert first.version == second.version
+    assert (
+        first.by_id("Hulk").source_hash
+        == second.by_id("Hulk").source_hash
+    )
+
+
+def test_registry_preserves_case_distinct_definition_ids() -> None:
+    registry = Registry.from_json(
+        [],
+        [
+            {"def_id": "MotherMold", "name": "Mother Mold"},
+            {"def_id": "Mothermold", "name": "Mothermold"},
+            {"def_id": "SouperFlow", "name": "Souper Flow"},
+            {"def_id": "Souperflow", "name": "Souperflow"},
+            {"def_id": "TVA", "name": "TVA"},
+            {"def_id": "Tva", "name": "Tva"},
+        ],
+    )
+
+    assert len(registry.locations) == 6
+    assert {
+        registry.location(def_id).name
+        for def_id in (
+            "MotherMold",
+            "Mothermold",
+            "SouperFlow",
+            "Souperflow",
+            "TVA",
+            "Tva",
+        )
+    } == {
+        "Mother Mold",
+        "Mothermold",
+        "Souper Flow",
+        "Souperflow",
+        "TVA",
+        "Tva",
+    }

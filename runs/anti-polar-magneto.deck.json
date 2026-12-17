@@ -1,0 +1,22 @@
+{
+  "name": "Anti-Polar Magneto",
+  "card_def_ids": [
+    "AntiPolarMagneto",
+    "ArthurPendragon",
+    "CalibanHorseman",
+    "CaptainBritain",
+    "CaptainMarvel",
+    "DragonLord",
+    "EnSabahNur",
+    "FinFangFoom",
+    "Gorr",
+    "IronLad",
+    "Jubilee",
+    "SirPercyBlackKnight"
+  ],
+  "deck_code": "QW50UGxyTWdudDEwLEFydGhyUG5kcmduRixDbGJuSHJzbW5GLENwdG5CcnRuRSxDcHRuTXJ2bEQsRHJnbkxyZEEsRW5TYmhOckEsRm5GbmdGbUIsR3JyNCxJcm5MZDcsSmJsNyxTclByY0JsY2tLbmdodDEz",
+  "source": "user-provided-deck-code",
+  "mode": "ranked",
+  "period": "current",
+  "model_id": "anti-polar-magneto"
+}

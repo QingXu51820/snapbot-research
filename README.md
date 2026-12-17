@@ -29,6 +29,47 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
+## 图形启动器
+
+双击 `dist\SNAP自动对战\SNAP自动对战.exe`，选择对战模式与策略后直接开始。
+
+需要依次执行多种模式时，在“按阶段执行”中编辑计划，再勾选“使用编排计划”。
+阶段可在每局结束后按真实任务和票数切换；任务或资源阶段还能选择在
+03:00、11:00、19:00 检查是否重新执行。规则和结果文件见
+[docs/autoplay-plans.md](docs/autoplay-plans.md)。
+每个训练模型都会作为独立候选出现在启动器；低胜率只显示为“候选可用（未晋级）”，
+不会阻止启动。`runs/models/*/model.json` 的技术可用性检查只拒绝无法加载的
+checkpoint、损坏清单等实际故障；通用模型可以与启动器中选择的任意合法卡组组合。
+暂停在当前对局结束后生效；`F12` 或“停止”会在安全点结束任务。
+“奖励领取”中的任务奖励和每日免费代币默认开启，商店信用点默认关闭。
+任务与每日代币会在自动对战启动时先检查一次，不需要先完成一局。三类奖励
+可分别自动领取已完成任务、3:00/11:00/19:00 刷新的 `Shop > Credits`
+免费信用点，以及每日 3:00 刷新的免费代币。
+商店奖励在刷新五分钟后、下一次对局结束时检查。
+
+也可以不加载模型、不开始对局，单独领取每日免费代币：
+
+```powershell
+.\.venv\Scripts\python.exe -m snapbot.cli daily-token
+```
+
+如果让本程序自己持续运行，可使用 `--watch`；加入 `--start-snap` 后，
+若领取时间已到且 SNAP 未启动，程序会启动游戏再领取。这两种模式都只在
+手动启动的程序进程内运行，不加 Windows 计划任务或登录启动项：
+
+```powershell
+.\.venv\Scripts\python.exe -m snapbot.cli daily-token --watch --start-snap
+```
+
+领取结果写在 `runs\daily-token\last-result.json`。
+
+从源码重新发布：
+
+```powershell
+dotnet publish tools\SnapAutoplayLauncher\SnapAutoplayLauncher.csproj `
+  -c Release -o dist\SNAP自动对战
+```
+
 The CLI is `snapbot`:
 
 ```powershell
@@ -122,10 +163,10 @@ installed SNAP client, a selected fixed deck, and `OPENAI_API_KEY`. Start with
   initial 3 cards + 1 draw/turn, face-down play then priority-ordered reveal,
   lane capacity 4, snap/retreat stake maths, 7-turn Limbo games, 27 locations,
   57 cards + 3 tokens driven by a JSON DSL.
-- **RL stack** – canonical 39-action space, entity-transformer policy/value
-  network (card embedding + numeric features + candidate scoring), masked
-  behaviour cloning, PPO with GAE, league of past checkpoints + scripted bots,
-  head-to-head evaluation with cube EV.
+- **RL stack** – canonical 39-action space, entity-transformer policy,
+  training-only privileged critic, masked behaviour cloning, batched PPO with
+  GAE, PFSP league of past checkpoints + scripted bots, paired
+  champion/challenger promotion evidence, and cube-EV evaluation.
 - **Live layer** – window finder, normalized layout, SendInput drag/click with
   human-like curves and jitter, safety envelope (action/game rate caps,
   forced breaks, F12 / `runs/STOP` kill switch), and shadow/assist/semi/auto
@@ -144,6 +185,78 @@ installed SNAP client, a selected fixed deck, and `OPENAI_API_KEY`. Start with
 4. Re-run `pytest` and `snapbot coverage`. A card is only "done" once its
    effect test passes and recorded-replay conformance agrees (conformance
    harness pending real data).
+
+## Fixed-deck training loop
+
+Build a fresh, deck-scoped catalogue from the retained executable snapshot:
+
+```powershell
+.\.venv\Scripts\python.exe tools\build_fixed_deck_catalog.py `
+  --deck runs\spectrum-zoo.deck.json `
+  --source-root runs\spectrum-zoo.catalog `
+  --out runs\spectrum-zoo-fixed.catalog `
+  --version spectrum-zoo-fixed
+```
+
+PPO defaults to 16 lockstep games, 512 games per update, low-temperature
+sampling, a 5,000-decision critic warm-up, an explicit 30% current-policy /
+30% history / 40% calibrated-scripted opponent mix, and a final gate with the
+validation seed plus three additional 800-match promotion seeds. New runs use
+the `evidence` budget and reject less than 100,000 planned learner decisions.
+Use `--experiment-budget smoke` only for wiring, failure and crash tests.
+
+```powershell
+.\.venv\Scripts\python.exe -m snapbot.cli train-ppo `
+  --out runs\spectrum-zoo-next `
+  --deck runs\spectrum-zoo.deck.json `
+  --deck-strategy runs\spectrum-zoo.strategy.json `
+  --catalog-root runs\spectrum-zoo-fixed.catalog `
+  --updates 24 `
+  --matches 1024 `
+  --experiment-budget evidence `
+  --gate-seeds 101,202,303 `
+  --device auto
+```
+
+BC is disabled by default. For a bootstrap run that still needs supervised
+retention, pass both `--bc-dataset` and an explicit nonzero `--bc-coef`
+(normally `0.05-0.1`). Do not keep accumulating same-policy DAgger data after
+the external gate stops improving.
+
+Each run writes full resumable `latest.pt`/checkpoint state plus
+`opponent_stats.json`, `deck_stats.json`, `league.json`, `gate.json` and
+`metrics.json`. `gate.json` reports pure-policy and model-plus-strategy results
+separately, including per-opponent-class training metrics and the final
+validation-plus-promotion seed panel. A challenger is promoted only by paired
+95% evidence, positive cube EV and no benchmark regression above three
+percentage points. Online-learning checkpoints remain data-only until they
+pass the same offline gates.
+
+The staged Power -> Allocation -> Cube curriculum, its 841-entity catalogue
+gate, profile artifacts and fail-closed stage commands are documented in
+[docs/curriculum-training.md](docs/curriculum-training.md).
+
+## Generalist base model
+
+`train-ppo --generalist` trains one policy across SnapComplete meta decks plus
+deterministic decks that cover every one of the 514 cards legal in a 12-card
+deck. It requires no fixed deck and no hand-written per-card strategy file.
+All 607 model card entities and 249 locations are present in the vocabulary.
+
+```powershell
+.\.venv\Scripts\python.exe -m snapbot.cli train-ppo `
+  --generalist `
+  --out runs\generalist-v1\cube-v1 `
+  --resume runs\generalist-v1\allocation-v1\latest.pt `
+  --curriculum-stage cube `
+  --device cuda
+```
+
+The completed bootstrap run and its cross-seed evaluation are documented in
+[docs/generalist-training.md](docs/generalist-training.md). The packaged
+candidate is `runs/models/generalist-base-v1`. It is usable with a
+caller-selected deck; `promotion_passed=false` records that it has not reached
+the stronger 50% win-rate champion gate.
 
 ## Risk
 

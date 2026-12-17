@@ -1,0 +1,19 @@
+{
+  "name": "smoke",
+  "experiment_budget": "smoke",
+  "evidence_eligible": false,
+  "requires_production_floor": false,
+  "actual_quota_required": false,
+  "updates": 2,
+  "matches_per_update": 1024,
+  "parallel_envs": 16,
+  "minibatch": 256,
+  "epochs": 1,
+  "eval_every": 1,
+  "eval_matches": 200,
+  "minimum_training_samples": 0,
+  "gamma": 1.0,
+  "clip": 0.2,
+  "max_grad_norm": 1.0,
+  "target_kl": 0.03
+}

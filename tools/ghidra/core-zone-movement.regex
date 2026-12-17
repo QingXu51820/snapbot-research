@@ -1,0 +1,1 @@
+^CubeGame\.(Game|Player)\$\$(MoveCardButDontResolveInternal|GetMaxNumberOfEntities|MoveCardForStaging|MoveCardLocationToLocation|DrawCard|DrawCardInternal|AdvanceTurn)$

@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "key": "train-greedy-spectrum",
+      "kind": "greedy",
+      "split": "train",
+      "deck": "../../runs/spectrum-zoo.deck.json",
+      "weight": 0.25
+    },
+    {
+      "key": "train-random-zabu",
+      "kind": "random",
+      "split": "train",
+      "deck": "../../runs/zabu-front-row.deck.json",
+      "weight": 0.15
+    },
+    {
+      "key": "train-combo-anti-polar",
+      "kind": "combo",
+      "split": "train",
+      "deck": "../../runs/anti-polar-magneto.deck.json",
+      "strategy": "../../runs/anti-polar-magneto.strategy.json",
+      "weight": 0.25
+    },
+    {
+      "key": "train-combo-new-sabah-dump",
+      "kind": "combo",
+      "split": "train",
+      "deck": "../../runs/new-sabah-dump.deck.json",
+      "strategy": "../../runs/new-sabah-dump.strategy.json",
+      "weight": 0.20
+    },
+    {
+      "key": "train-model-anti-polar",
+      "kind": "model",
+      "split": "train",
+      "deck": "../../runs/anti-polar-magneto.deck.json",
+      "strategy": "../../runs/anti-polar-magneto.strategy.json",
+      "checkpoint": "../../runs/models/anti-polar-magneto/best.pt",
+      "weight": 0.15
+    },
+    {
+      "key": "validation-greedy-fixed",
+      "kind": "greedy",
+      "split": "validation",
+      "deck": "../../runs/fixed-deck.json",
+      "weight": 0.5
+    },
+    {
+      "key": "validation-random-opponent",
+      "kind": "random",
+      "split": "validation",
+      "deck": "../../runs/opponent-deck.json",
+      "weight": 0.5
+    },
+    {
+      "key": "exam-combo-strong-guy",
+      "kind": "combo",
+      "split": "exam",
+      "deck": "../../runs/strong-guy.deck.json",
+      "strategy": "../../runs/strong-guy.strategy.json",
+      "weight": 0.5
+    },
+    {
+      "key": "exam-greedy-strong-guy",
+      "kind": "greedy",
+      "split": "exam",
+      "deck": "../../runs/strong-guy.deck.json",
+      "weight": 0.5
+    }
+  ]
+}

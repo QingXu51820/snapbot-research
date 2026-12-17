@@ -19,6 +19,9 @@ class DeckConfig:
     matches: int | None = None
     win_rate: float | None = None
     cube_rate: float | None = None
+    selection_rank: int = 1
+    model_id: str | None = None
+    base_model: str | None = None
 
     def validate(self) -> None:
         if len(self.card_def_ids) != 12 or len(set(self.card_def_ids)) != 12:
@@ -40,6 +43,9 @@ class DeckConfig:
             matches=data.get("matches"),
             win_rate=data.get("win_rate"),
             cube_rate=data.get("cube_rate"),
+            selection_rank=int(data.get("selection_rank", 1)),
+            model_id=data.get("model_id"),
+            base_model=data.get("base_model"),
         )
         config.validate()
         return config

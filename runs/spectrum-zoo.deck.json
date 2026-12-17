@@ -1,0 +1,22 @@
+{
+  "name": "Spectrum Zoo",
+  "card_def_ids": [
+    "AntMan",
+    "SquirrelGirl",
+    "Armor",
+    "Colossus",
+    "MrFantastic",
+    "CaptainAmerica",
+    "Punisher",
+    "KaZar",
+    "OmegaRed",
+    "IronMan",
+    "BlueMarvel",
+    "Spectrum"
+  ],
+  "deck_code": "U3BjdHJtOCxBbnRNbjYsQ2xzc3M4LE1yRm50c3RjQixDcHRuQW1yY0UsUG5zaHI4LEtacjUsSXJuTW43LE9tZ1JkOCxTcXJybEdybEMsQXJtcjUsQmxNcnZsQQ==",
+  "source": "user-provided-deck-code",
+  "mode": "ai-test",
+  "period": "current",
+  "model_id": "spectrum-zoo-best"
+}

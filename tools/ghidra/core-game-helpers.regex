@@ -1,0 +1,1 @@
+CubeGame\.Game\$\$(CreateCard|MoveCardToZone|GetRandomCardDefIds|CompleteCardCreation|.*ResolveMoveToZone.*)|CubeGame\.Game\..*GetRandomCardDefIds.*(GetCardDefPool|PickCardDefIds).*|CubeDef\.CardDefList.*InGameRandomlyObtainableDefs.*|CubeGame\.Location\$\$IsCardPlayedHereByPlayer

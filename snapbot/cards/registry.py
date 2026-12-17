@@ -18,6 +18,25 @@ DATA_DIR = Path(__file__).resolve().parent / "data"
 
 _NON_ALNUM = re.compile(r"[^a-z0-9]+")
 
+_CLIENT_GENERATED_CARD_IDS = (
+    "Tiger",
+    "EvolvedWasp",
+    "EvolvedShocker",
+    "EvolvedMistyKnight",
+    "EvolvedCyclops",
+    "EvolvedTheThing",
+    "EvolvedHulk",
+    "EvolvedAbomination",
+    "Chimichanga",
+    "Djinn",
+    "DoomGuard",
+    "Monster",
+    "Ninja",
+    "PizzaSlice",
+    "Raptor",
+    "Symbiote",
+)
+
 
 def normalise_id(value: str) -> str:
     """Normalise a card/location identifier so aliases resolve to one key."""
@@ -29,6 +48,7 @@ def normalise_id(value: str) -> str:
 class CardSpec:
     card_def_id: str
     name: str
+    kind: str
     cost: int
     power: int
     series: str
@@ -42,6 +62,7 @@ class CardSpec:
     test_refs: tuple[str, ...] = ()
     released: bool = True
     ranked_legal: bool = True
+    release_timestamps: tuple[float, ...] = ()
 
     @property
     def key(self) -> str:
@@ -74,9 +95,13 @@ class Registry:
     locations: dict[str, LocationSpec] = field(default_factory=dict)
     _card_aliases: dict[str, str] = field(default_factory=dict)
     _location_aliases: dict[str, str] = field(default_factory=dict)
+    _card_def_keys: dict[str, str] = field(default_factory=dict)
+    _location_def_keys: dict[str, str] = field(default_factory=dict)
 
     # -- lookup ---------------------------------------------------------
     def card(self, def_id: str) -> CardSpec:
+        if def_id in self._card_def_keys:
+            return self.cards[self._card_def_keys[def_id]]
         key = normalise_id(def_id)
         if key in self.cards:
             return self.cards[key]
@@ -91,12 +116,20 @@ class Registry:
             return None
 
     def location(self, def_id: str) -> LocationSpec:
+        if def_id in self._location_def_keys:
+            return self.locations[self._location_def_keys[def_id]]
         key = normalise_id(def_id)
         if key in self.locations:
             return self.locations[key]
         if key in self._location_aliases:
             return self.locations[self._location_aliases[key]]
         raise KeyError(f"unknown location definition: {def_id!r}")
+
+    def try_location(self, def_id: str) -> LocationSpec | None:
+        try:
+            return self.location(def_id)
+        except KeyError:
+            return None
 
     # -- loading --------------------------------------------------------
     @staticmethod
@@ -106,6 +139,7 @@ class Registry:
             spec = CardSpec(
                 card_def_id=str(raw["card_def_id"]),
                 name=str(raw.get("name", raw["card_def_id"])),
+                kind=str(raw.get("kind", "character")),
                 cost=int(raw.get("cost", 0)),
                 power=int(raw.get("power", 0)),
                 series=str(raw.get("series", "")),
@@ -115,10 +149,20 @@ class Registry:
                 statics=tuple(raw.get("statics", ())),
                 aliases=tuple(raw.get("aliases", ())),
                 token=bool(raw.get("token", False)),
+                release_timestamps=tuple(
+                    float(value)
+                    for value in raw.get("release_timestamps", ())
+                ),
             )
-            registry.cards[spec.key] = spec
+            storage_key = spec.key
+            if storage_key in registry.cards:
+                storage_key = spec.card_def_id
+            registry.cards[storage_key] = spec
+            registry._card_def_keys[spec.card_def_id] = storage_key
             for alias in (spec.card_def_id, spec.name, *spec.aliases):
-                registry._card_aliases[normalise_id(alias)] = spec.key
+                registry._card_aliases.setdefault(
+                    normalise_id(alias), storage_key
+                )
         for raw in locations:
             spec = LocationSpec(
                 def_id=str(raw["def_id"]),
@@ -127,9 +171,15 @@ class Registry:
                 effects=tuple(raw.get("effects", ())),
                 aliases=tuple(raw.get("aliases", ())),
             )
-            registry.locations[spec.key] = spec
+            storage_key = spec.key
+            if storage_key in registry.locations:
+                storage_key = spec.def_id
+            registry.locations[storage_key] = spec
+            registry._location_def_keys[spec.def_id] = storage_key
             for alias in (spec.def_id, spec.name, *spec.aliases):
-                registry._location_aliases[normalise_id(alias)] = spec.key
+                registry._location_aliases.setdefault(
+                    normalise_id(alias), storage_key
+                )
         return registry
 
     @staticmethod
@@ -177,9 +227,17 @@ class Registry:
                     released=bool(record.get("released", True)),
                     ranked_legal=bool(record.get("ranked_legal", True)),
                 )
-                registry.locations[spec.key] = spec
-                registry._location_aliases[normalise_id(spec.def_id)] = spec.key
-                registry._location_aliases[normalise_id(spec.name)] = spec.key
+                storage_key = spec.key
+                if storage_key in registry.locations:
+                    storage_key = spec.def_id
+                registry.locations[storage_key] = spec
+                registry._location_def_keys[spec.def_id] = storage_key
+                registry._location_aliases.setdefault(
+                    normalise_id(spec.def_id), storage_key
+                )
+                registry._location_aliases.setdefault(
+                    normalise_id(spec.name), storage_key
+                )
                 continue
 
             triggers: list[Mapping[str, Any]] = []
@@ -196,6 +254,7 @@ class Registry:
             spec = CardSpec(
                 card_def_id=def_id,
                 name=str(record.get("name") or def_id),
+                kind=kind,
                 cost=int(record.get("cost") or 0),
                 power=int(record.get("power") or 0),
                 series=str(record.get("series") or ""),
@@ -208,10 +267,38 @@ class Registry:
                 test_refs=test_refs,
                 released=bool(record.get("released", True)),
                 ranked_legal=bool(record.get("ranked_legal", True)),
+                release_timestamps=tuple(
+                    float(value)
+                    for value in record.get("release_timestamps", ())
+                ),
             )
-            registry.cards[spec.key] = spec
-            registry._card_aliases[normalise_id(spec.card_def_id)] = spec.key
-            registry._card_aliases[normalise_id(spec.name)] = spec.key
+            storage_key = spec.key
+            if storage_key in registry.cards:
+                storage_key = spec.card_def_id
+            registry.cards[storage_key] = spec
+            registry._card_def_keys[spec.card_def_id] = storage_key
+            registry._card_aliases.setdefault(
+                normalise_id(spec.card_def_id), storage_key
+            )
+            registry._card_aliases.setdefault(
+                normalise_id(spec.name), storage_key
+            )
+        local = default_registry()
+        for def_id in _CLIENT_GENERATED_CARD_IDS:
+            if def_id in registry._card_def_keys:
+                continue
+            spec = local.try_card(def_id)
+            if spec is None:
+                continue
+            storage_key = spec.key
+            if storage_key in registry.cards:
+                storage_key = spec.card_def_id
+            registry.cards[storage_key] = spec
+            registry._card_def_keys[spec.card_def_id] = storage_key
+            for alias in (spec.card_def_id, spec.name, *spec.aliases):
+                registry._card_aliases.setdefault(
+                    normalise_id(alias), storage_key
+                )
         return registry
 
 

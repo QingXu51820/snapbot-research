@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from snapbot.collectors.client_state import ClientStateReader, StateFile
+from snapbot.collectors.client_state import ClientStateReader, StateFile, json_path
 from snapbot.collectors.parser import find_result_message, parse_episode
 from snapbot.paths import EPISODE_DIR, RAW_SNAPSHOT_DIR
 from snapbot.types import Episode
@@ -24,6 +24,15 @@ class RecorderConfig:
     interval: float = 0.5
     local_account_id: str | None = None
     archive_every_change: bool = True
+    # Files small enough to archive on every change.
+    light_files: tuple[str, ...] = (
+        "GameState.json",
+        "SchemaState.json",
+        "PlayState.json",
+        "AccountState.json",
+    )
+    # Large files (the collection is ~2.4 MB) are archived only when a match ends.
+    heavy_files: tuple[str, ...] = ("CollectionState.json",)
 
 
 @dataclass
@@ -50,6 +59,13 @@ class Recorder:
         self.stats = RecorderStats()
         self._seen_hashes: set[str] = set()
         self._seen_games: set[str] = set()
+
+    def detect_account_id(self, states: dict[str, StateFile]) -> str | None:
+        account = states.get("AccountState.json")
+        if account is None:
+            return None
+        value = json_path(account.payload, "ServerState", "Account", "Id", default=None)
+        return str(value) if value else None
 
     # -- archive --------------------------------------------------------
     def _raw_path(self, state: StateFile, when: datetime) -> Path:
@@ -114,16 +130,27 @@ class Recorder:
         states = self.reader.read_all()
         if not states:
             return {"ok": False, "reason": "no state files", "root": str(self.reader.root)}
+        if self.config.local_account_id is None:
+            detected = self.detect_account_id(states)
+            if detected:
+                self.config.local_account_id = detected
         version = self.reader.schema_version(states)
         for state in states.values():
-            if self.config.archive_every_change:
+            if not self.config.archive_every_change:
+                continue
+            if state.name in self.config.light_files or state.name not in self.config.heavy_files:
                 self.archive(state)
         version_string = f"{version.get('major', '')}.{version.get('minor', '')}".strip(".")
         episode = self.maybe_episode(states, client_version=version_string or None)
+        if episode is not None:
+            for name in self.config.heavy_files:
+                if name in states:
+                    self.archive(states[name])
         return {
             "ok": True,
             "files": sorted(states),
             "schema": version,
+            "account": self.config.local_account_id,
             "episode": episode.match_id if episode else None,
             "stats": self.stats.__dict__,
         }

@@ -79,6 +79,39 @@ class CatalogStore:
         )
         os.replace(temp, path)
 
+    def update_compiled_manifest(
+        self,
+        snapshot: CatalogSnapshot,
+        *,
+        activate: bool = True,
+    ) -> Path:
+        """Refresh compilation metadata without replacing raw snapshot data."""
+
+        path = self.versions / snapshot.version
+        manifest_path = path / "manifest.json"
+        if not manifest_path.exists():
+            return self.save(snapshot, activate=activate)
+        manifest = json.loads(
+            manifest_path.read_text(encoding="utf-8")
+        )
+        manifest.update(
+            {
+                "fetched_at": snapshot.fetched_at,
+                "verified_at": snapshot.verified_at,
+                "compiled_manifest": snapshot.compiled_manifest,
+                "candidate": snapshot.candidate,
+            }
+        )
+        temp = manifest_path.with_suffix(".tmp")
+        temp.write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        os.replace(temp, manifest_path)
+        if activate:
+            self._point_to(snapshot.version)
+        return path
+
     def load_current(self) -> CatalogSnapshot | None:
         if not self.pointer.exists():
             return None

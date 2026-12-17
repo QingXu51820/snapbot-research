@@ -21,6 +21,9 @@
 - `snapbot.types.Action` — `play(card_eid, location) | end_turn | snap | retreat`.
 - Canonical action index — `hand_slot * 3 + location`, then `36 end_turn`,
   `37 snap`, `38 retreat` (`snapbot.ml.actions`).
+- Model checkpoints include their schema-v1 card/location vocabulary. Inference
+  uses that saved mapping instead of rebuilding embeddings from the current
+  catalogue; newly introduced entities map to the shared unknown token.
 - Card DSL — `{card_def_id, cost, power, keywords, triggers[{event, condition, effects}], statics}`.
 
 ## Engine decisions (and how they get corrected)

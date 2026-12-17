@@ -44,10 +44,10 @@ def stack_sample_arrays(samples: Sequence[Mapping[str, Any]]) -> dict[str, np.nd
     for key in KEYS:
         first = np.asarray(samples[0][key])
         if key == "candidate_ids":
-            values = np.zeros((len(samples), max_candidates), dtype=np.int64)
+            values = np.zeros((len(samples), max_candidates), dtype=np.int32)
         elif key == "candidate_features":
             values = np.zeros(
-                (len(samples), max_candidates, first.shape[-1]), dtype=np.float32
+                (len(samples), max_candidates, first.shape[-1]), dtype=np.float16
             )
         elif key == "legal_mask":
             values = np.zeros((len(samples), max_candidates), dtype=np.bool_)
@@ -68,6 +68,8 @@ class SampleSet:
     arrays: dict[str, np.ndarray]
     actions: np.ndarray
     rewards: np.ndarray
+    groups: np.ndarray | None = None
+    weights: np.ndarray | None = None
 
     def __len__(self) -> int:
         return int(self.actions.shape[0])
@@ -75,14 +77,31 @@ class SampleSet:
     def save(self, path: Path) -> Path:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        np.savez_compressed(path, actions=self.actions, rewards=self.rewards, **self.arrays)
+        optional = {}
+        if self.groups is not None:
+            optional["groups"] = self.groups
+        if self.weights is not None:
+            optional["weights"] = self.weights
+        np.savez_compressed(
+            path,
+            actions=self.actions,
+            rewards=self.rewards,
+            **optional,
+            **self.arrays,
+        )
         return path
 
     @staticmethod
     def load(path: Path) -> "SampleSet":
         data = np.load(Path(path))
         arrays = {key: data[key] for key in KEYS if key in data}
-        return SampleSet(arrays=arrays, actions=data["actions"], rewards=data["rewards"])
+        return SampleSet(
+            arrays=arrays,
+            actions=data["actions"],
+            rewards=data["rewards"],
+            groups=data["groups"] if "groups" in data else None,
+            weights=data["weights"] if "weights" in data else None,
+        )
 
 
 def observation_from_match_state(
@@ -213,6 +232,7 @@ def recorded_samples(
         encoded["meta_observation"] = observation
         encoded["meta_action"] = action
         encoded["meta_index"] = index
+        encoded["meta_group"] = episode.match_id
         samples.append(encoded)
     return samples
 
@@ -223,20 +243,28 @@ def expert_rollout_samples(
     episodes: int = 32,
     seed: int = 0,
     registry: Registry | None = None,
+    deck0: Sequence[str] | None = None,
+    deck1: Sequence[str] | None = None,
+    record_both_seats: bool = False,
+    location_pool: Sequence[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Bootstrap samples by running a scripted expert in the engine."""
 
     registry = registry or default_registry()
     vocab = CardVocab(registry)
-    deck = default_deck(registry)
+    deck0 = tuple(deck0 or default_deck(registry))
+    deck1 = tuple(deck1 or deck0)
     samples: list[dict[str, Any]] = []
     for episode_index in range(episodes):
         env = SnapEnv(
             MatchConfig(
-                deck0=tuple(deck),
-                deck1=tuple(deck),
+                deck0=deck0,
+                deck1=deck1,
                 seed=seed + episode_index,
                 registry=registry,
+                location_pool=(
+                    tuple(location_pool) if location_pool else None
+                ),
             )
         )
         observation = env.reset()
@@ -246,7 +274,7 @@ def expert_rollout_samples(
             if not legal:
                 break
             player = env.current_player
-            if player == 0:
+            if player == 0 or record_both_seats:
                 action = agent.act(observation, legal)
                 index = action_index(observation, action)
                 if index is not None:
@@ -254,6 +282,7 @@ def expert_rollout_samples(
                     encoded["meta_index"] = index
                     encoded["meta_action"] = action
                     encoded["meta_observation"] = observation
+                    encoded["meta_group"] = f"episode-{seed + episode_index}"
                     samples.append(encoded)
             else:
                 action = agent.act(observation, legal)
@@ -269,4 +298,28 @@ def zip_samples(samples: Sequence[Mapping[str, Any]]) -> SampleSet:
     arrays = stack_sample_arrays(samples)
     actions = np.asarray([int(sample["meta_index"]) for sample in samples], dtype=np.int64)
     rewards = np.asarray([float(sample.get("reward", 0.0)) for sample in samples], dtype=np.float32)
-    return SampleSet(arrays=arrays, actions=actions, rewards=rewards)
+    groups = (
+        np.asarray(
+            [str(sample.get("meta_group", "ungrouped")) for sample in samples],
+            dtype=str,
+        )
+        if any("meta_group" in sample for sample in samples)
+        else None
+    )
+    return SampleSet(
+        arrays=arrays,
+        actions=actions,
+        rewards=rewards,
+        groups=groups,
+        weights=(
+            np.asarray(
+                [
+                    float(sample.get("meta_weight", 1.0))
+                    for sample in samples
+                ],
+                dtype=np.float32,
+            )
+            if any("meta_weight" in sample for sample in samples)
+            else None
+        ),
+    )

@@ -1,0 +1,26 @@
+{
+  "name": "SnapComplete ranked-infinite week rank 2",
+  "card_def_ids": [
+    "Batroc",
+    "Cosmo",
+    "Hellion",
+    "HydraStomper",
+    "Juggernaut",
+    "Kraven",
+    "LukeCage",
+    "SamWilson",
+    "ShadowKing",
+    "Silk",
+    "SpiderManBrandNewDay",
+    "Stardust"
+  ],
+  "source": "snapcomplete",
+  "snapshot_version": "4451ac7c756caeaf",
+  "mode": "ranked-infinite",
+  "period": "week",
+  "min_games": 250,
+  "matches": 279,
+  "win_rate": 60.57347670250897,
+  "cube_rate": 0.5483870967741935,
+  "selection_rank": 2
+}

@@ -53,6 +53,9 @@ def test_reader_and_recorder(tmp_path: Path):
     client.mkdir()
     (client / "GameState.json").write_text(json.dumps(build_game_state()), encoding="utf-8")
     (client / "SchemaState.json").write_text(json.dumps(build_schema_state()), encoding="utf-8")
+    (client / "AccountState.json").write_text(
+        json.dumps({"ServerState": {"Account": {"Id": "local-account"}}}), encoding="utf-8"
+    )
     reader = ClientStateReader(client)
     assert reader.available()
     states = reader.read_all()
@@ -65,12 +68,12 @@ def test_reader_and_recorder(tmp_path: Path):
             client_root=client,
             raw_dir=tmp_path / "raw",
             episode_dir=tmp_path / "episodes",
-            local_account_id="local-account",
         )
     )
     result = recorder.record_once()
     assert result["ok"] is True
     assert result["episode"] == "demo-game-1"
+    assert result["account"] == "local-account"
     assert (tmp_path / "episodes" / "demo-game-1.json").exists()
     # Second poll with the same content must not duplicate the episode.
     assert recorder.record_once()["episode"] is None
@@ -87,3 +90,22 @@ def test_deref_resolves_refs():
     payload = {"a": {"$id": "1", "value": 5}, "b": {"$ref": "1"}}
     resolved = deref(payload)
     assert resolved["b"]["value"] == 5
+
+
+def test_deref_resolves_shared_targets_once_and_breaks_cycles():
+    payload = {
+        "a": {
+            "$id": "1",
+            "child": {
+                "$id": "2",
+                "parent": {"$ref": "1"},
+                "value": 7,
+            },
+        },
+        "b": {"$ref": "2"},
+    }
+
+    resolved = deref(payload)
+
+    assert resolved["b"]["value"] == 7
+    assert resolved["a"]["child"] is resolved["b"]

@@ -113,44 +113,60 @@ def read_state_dir(root: Path | None = None) -> dict[str, StateFile]:
 
 
 def deref(payload: Any, max_passes: int = 8) -> Any:
-    """Resolve the ``$ref``/``$id`` graph the .NET client serialises."""
+    """Resolve the ``$ref``/``$id`` graph without repeated expansion."""
 
     if not isinstance(payload, (dict, list)):
         return payload
     index: dict[str, Any] = {}
+    memo: dict[str, Any] = {}
+    resolving: set[str] = set()
 
-    def collect(node: Any) -> None:
+    stack = [payload]
+    while stack:
+        node = stack.pop()
         if isinstance(node, dict):
             if "$id" in node:
                 index[str(node["$id"])] = node
-            for value in node.values():
-                collect(value)
+            stack.extend(node.values())
         elif isinstance(node, list):
-            for value in node:
-                collect(value)
+            stack.extend(node)
 
-    collect(payload)
-    current = payload
-    for _ in range(max_passes):
-        changed = False
+    def resolve(node: Any) -> Any:
+        if isinstance(node, dict):
+            if set(node.keys()) == {"$ref"}:
+                ref = str(node["$ref"])
+                if ref in memo:
+                    return memo[ref]
+                if ref in resolving:
+                    return {"$ref": ref}
+                target = index.get(ref)
+                if target is None:
+                    return {"$ref": ref}
+                resolving.add(ref)
+                try:
+                    return resolve(target)
+                finally:
+                    resolving.discard(ref)
 
-        def walk(node: Any) -> Any:
-            nonlocal changed
-            if isinstance(node, dict):
-                if set(node.keys()) == {"$ref"}:
-                    target = index.get(str(node["$ref"]))
-                    if target is not None:
-                        changed = True
-                        return target
-                return {key: walk(value) for key, value in node.items()}
-            if isinstance(node, list):
-                return [walk(value) for value in node]
-            return node
+            node_id = str(node["$id"]) if "$id" in node else None
+            if node_id is not None and node_id in memo:
+                return memo[node_id]
+            result: dict[str, Any] = {}
+            if node_id is not None:
+                memo[node_id] = result
+                resolving.add(node_id)
+            try:
+                for key, value in node.items():
+                    result[key] = resolve(value)
+            finally:
+                if node_id is not None:
+                    resolving.discard(node_id)
+            return result
+        if isinstance(node, list):
+            return [resolve(value) for value in node]
+        return node
 
-        current = walk(current)
-        if not changed:
-            break
-    return current
+    return resolve(payload)
 
 
 def json_path(data: Any, *keys: str | int, default: Any = None) -> Any:

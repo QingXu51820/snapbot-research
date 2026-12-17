@@ -4,7 +4,11 @@ import pytest
 
 from snapbot.cards import default_registry
 from snapbot.engine.env import MatchConfig, SnapEnv, default_deck
-from snapbot.engine.rules import RuleSpec, new_match
+from snapbot.engine.rules import (
+    RuleSpec,
+    _assign_next_priority,
+    new_match,
+)
 from snapbot.engine.state import LocationInPlay, MatchState
 from snapbot.types import Action, ActionType
 
@@ -13,7 +17,15 @@ DECK = default_deck(REGISTRY)
 
 
 def make_env(seed: int = 1) -> SnapEnv:
-    env = SnapEnv(MatchConfig(deck0=tuple(DECK), deck1=tuple(DECK), seed=seed, registry=REGISTRY))
+    env = SnapEnv(
+        MatchConfig(
+            deck0=tuple(DECK),
+            deck1=tuple(DECK),
+            seed=seed,
+            registry=REGISTRY,
+            location_def_ids=("Ruins",),
+        )
+    )
     env.reset()
     return env
 
@@ -69,6 +81,57 @@ def test_retreat_cube_math():
     state2.finish()
     assert state2.winner == 1
     assert state2.cubes == 2
+
+
+def _state_with_lane_powers(
+    powers: tuple[tuple[int, int, int], tuple[int, int, int]],
+) -> MatchState:
+    state = MatchState(seed=7)
+    state.locations = [
+        LocationInPlay("Ruins", revealed=True) for _ in range(3)
+    ]
+    state.turn = 2
+    for owner in range(2):
+        for lane in range(3):
+            eid = state.new_card("Hulk", owner, "board", location=lane)
+            state.cards[eid].revealed = True
+            state.cards[eid].flags["base_power_override"] = powers[owner][lane]
+            state.players[owner].lanes[lane].append(eid)
+    return state
+
+
+def test_priority_uses_lane_wins_before_total_power():
+    state = _state_with_lane_powers(((5, 5, 0), (1, 1, 100)))
+
+    _assign_next_priority(state)
+
+    assert state.players[0].priority is True
+    assert state.players[1].priority is False
+
+
+def test_priority_uses_total_power_when_lane_wins_tie():
+    state = _state_with_lane_powers(((5, 1, 0), (1, 5, 100)))
+
+    _assign_next_priority(state)
+
+    assert state.players[0].priority is False
+    assert state.players[1].priority is True
+
+
+def test_priority_is_random_only_when_lane_wins_and_total_power_tie():
+    state = _state_with_lane_powers(((5, 1, 2), (1, 5, 2)))
+
+    class FixedRandom:
+        @staticmethod
+        def randrange(stop):
+            assert stop == 2
+            return 1
+
+    state.rng = FixedRandom()
+    _assign_next_priority(state)
+
+    assert state.players[0].priority is False
+    assert state.players[1].priority is True
 
 
 def test_stake_cap():

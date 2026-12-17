@@ -116,12 +116,22 @@ def replay_episode(
     while len(opponent_deck) < 12:
         opponent_deck.append(FILLER)
 
-    state = new_match(local_deck, opponent_deck, seed=seed, registry=registry, rules=rules)
     recorded_locations = (episode.states[-1].locations if episode.states else []) or []
-    for location, def_id in enumerate(recorded_locations[:3]):
-        try:
-            state.locations[location] = LocationInPlay(def_id=def_id, revealed=state.locations[location].revealed)
-        except KeyError:
+    known_locations = [
+        def_id
+        for def_id in recorded_locations[:3]
+        if registry.try_location(def_id) is not None
+    ]
+    state = new_match(
+        local_deck,
+        opponent_deck,
+        seed=seed,
+        registry=registry,
+        rules=rules,
+        location_def_ids=known_locations,
+    )
+    for def_id in recorded_locations[:3]:
+        if registry.try_location(def_id) is None:
             result.warnings.append(f"unknown recorded location {def_id!r}")
 
     env = SnapEnv(

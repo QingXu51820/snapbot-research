@@ -1,0 +1,19 @@
+{
+  "name": "evidence",
+  "experiment_budget": "evidence",
+  "evidence_eligible": true,
+  "requires_production_floor": false,
+  "actual_quota_required": true,
+  "updates": 1422,
+  "matches_per_update": 512,
+  "parallel_envs": 64,
+  "minibatch": 1024,
+  "epochs": 1,
+  "eval_every": 80,
+  "eval_matches": 1000,
+  "minimum_training_samples": 10000000,
+  "gamma": 1.0,
+  "clip": 0.2,
+  "max_grad_norm": 1.0,
+  "target_kl": 0.03
+}

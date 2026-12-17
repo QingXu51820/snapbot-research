@@ -1,0 +1,1 @@
+^CubeGame\.(Location|Game)(\$\$|\.)(GetAllFrontRowCards|GetAllRevealedFrontRowCards|GetAllBackRowCards|GetAllRevealedBackRowCards|IsNextCardInFrontRow|IsNextCardInBackRow|IsCardInFrontRow|IsCardInBackRow)$

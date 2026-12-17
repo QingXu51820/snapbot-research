@@ -1,0 +1,2216 @@
+{
+  "schema_version": 1,
+  "fetched_at": "2026-11-30T08:55:08+00:00",
+  "source_method": "get_location_lifecycle_viewer_v1",
+  "source_sha256": "a80ba0cbb2b3321172dc1423d73a2077517849a33767594e87a6a70c4906f491",
+  "active_count": 189,
+  "executable_count": 188,
+  "executable_ids": [
+    "AltarOfDeath",
+    "Asgard",
+    "AsgardBesieged",
+    "AsteroidM",
+    "AstralPlane",
+    "Atlantis",
+    "Attilan",
+    "AuntMays",
+    "AvengersCompound",
+    "BarSinister",
+    "BarWithNoName",
+    "BaxterBuilding",
+    "Bifrost",
+    "BlackVortex",
+    "Boardwalk",
+    "BrooklynBridge",
+    "Camelot",
+    "CampLehigh",
+    "Cancun",
+    "CastleBlackstone",
+    "CastleZemo",
+    "CaveOfTheDragon",
+    "CelestialBurialGround",
+    "CelestialCircuit",
+    "CentralPark",
+    "ChronosphereSphinx",
+    "CloningVats",
+    "Clubhouse",
+    "CollapsedMine",
+    "CrimsonCitadel",
+    "CrimsonCosmos",
+    "CrownCity",
+    "DailyBugle",
+    "DangerRoom",
+    "DarkDimension",
+    "DeathsDomain",
+    "DeepSpace",
+    "DestroyedMansion",
+    "DreamDimension",
+    "Ebonshire",
+    "Ego",
+    "Elysium",
+    "EmpireStateUniversity",
+    "EssexsLab",
+    "EternityRange",
+    "Feast",
+    "FiskTower",
+    "Flooded",
+    "Flooding",
+    "FogwellsGym",
+    "FracturedFrontier",
+    "FrontierOutpost",
+    "GammaLab",
+    "Genosha",
+    "GrandCentral",
+    "GreatPortal",
+    "GreatWeb",
+    "Hala",
+    "HellfireClub",
+    "HellsKitchen",
+    "Hospice",
+    "HotelInferno",
+    "IslandPrison",
+    "IsleOfSilence",
+    "JeanGreySchool",
+    "JosiesBar",
+    "Jotunheim",
+    "KamarTaj",
+    "Klyntar",
+    "Knowhere",
+    "Krakoa",
+    "KunLun",
+    "Kvch",
+    "Kyln",
+    "LakeHellas",
+    "Lechuguilla",
+    "Lemuria",
+    "Limbo",
+    "LosDiablos",
+    "LukesBar",
+    "Machineworld",
+    "Madripoor",
+    "Milano",
+    "Mindscape",
+    "MiniaturizedLab",
+    "MirrorDimension",
+    "Mojoworld",
+    "MonsterIsland",
+    "MonsterMetropolis",
+    "Morag",
+    "MoshPit",
+    "MountVesuvius",
+    "MuirIsland",
+    "Murderworld",
+    "Necrosha",
+    "NegativeZone",
+    "NewYork",
+    "NiamhsLake",
+    "Nidavellir",
+    "NoorDimension",
+    "NovaRoma",
+    "Olympia",
+    "OnslaughtsCitadel",
+    "OrchisForge",
+    "OscorpTower",
+    "OttosLab",
+    "Panoptichron",
+    "ParkerIndustries",
+    "PetAvengersMansion",
+    "PitOfExile",
+    "PizzaPlace",
+    "ProjectPegasus",
+    "Proscenium",
+    "PyramidOfRamaTut",
+    "QuantumRealm",
+    "QuantumTunnel",
+    "Raft",
+    "ReedsLab",
+    "RicketyBridge",
+    "RocketPad",
+    "RoundTable",
+    "Ruins",
+    "SacredTimeline",
+    "Sakaar",
+    "SakaarGrandPrix",
+    "SanctumInfinitum",
+    "SanctumSanctorum",
+    "Sandcastle",
+    "SavageLand",
+    "SeventhCosmos",
+    "SewerSystem",
+    "Shadowland",
+    "ShurisLab",
+    "SinisterLondon",
+    "SmithsonianMuseum",
+    "Sokovia",
+    "SpaceThrone",
+    "SpiderIsland",
+    "StarBrandCrater",
+    "StarkIndustries",
+    "StarkIsland",
+    "StarkTower",
+    "StarlightCitadel",
+    "StrangeAcademy",
+    "Subterranea",
+    "Superflow",
+    "SurvivorsCamp",
+    "TaLo",
+    "TacoTruck",
+    "Tarnax",
+    "TheAbbey",
+    "TheBigHouse",
+    "TheDeadlands",
+    "TheHub",
+    "TheIceBox",
+    "TheNexus",
+    "ThePeak",
+    "TheSandbar",
+    "ThunderboltsTower",
+    "TimeTheater",
+    "TinkerersWorkshop",
+    "Titan",
+    "Triskelion",
+    "Tva",
+    "UndeadMetropolis",
+    "UtnapishtimsArk",
+    "Utopia",
+    "Valhalla",
+    "ValleyOfTheHand",
+    "Vault",
+    "VibraniumMines",
+    "Vormir",
+    "Wakanda",
+    "WakandanEmbassy",
+    "WakandanThroneRoom",
+    "WarriorFalls",
+    "WashingtonDC",
+    "WeaponXFacility",
+    "Weirdworld",
+    "Westview",
+    "WhiteHotRoom",
+    "WhitePalace",
+    "WorldForge",
+    "Worldship",
+    "XMansion",
+    "Xandar",
+    "Yggdrasil",
+    "ZennLa"
+  ],
+  "missing_engine_ids": [],
+  "inactive_engine_ids": [
+    "AlkaliLake",
+    "AuntMayhem",
+    "CassandrasNovaRoma",
+    "CastleDoomstadt",
+    "CellBlockX",
+    "CitadelattheEndofTime",
+    "ClownCity",
+    "CounterEarth",
+    "CrystalTowers",
+    "Darkmoor",
+    "DistrictX",
+    "Doomstadt",
+    "DuckWorld",
+    "FourFreedomsPlaza",
+    "HandCompound",
+    "IsleOfShhhhh",
+    "JotunheimFoundry",
+    "LakeHellasTutorial",
+    "Lamentis1",
+    "Latveria",
+    "LosDiabloSauce",
+    "LosDiablosSauce",
+    "Mercworld",
+    "MidtownHighSchool",
+    "MotherMold",
+    "Mothermold",
+    "MountVeSPEWvious",
+    "MountVespewvius",
+    "MountWundagore",
+    "Munchineworld",
+    "NewAvengersTower",
+    "NidavellirStarforge",
+    "NoobDimension",
+    "Otherworld",
+    "OurLadyOfSaints",
+    "PleasantHill",
+    "PlunderCastle",
+    "PoolsSchool",
+    "PositivityZone",
+    "ProjectUnicorn",
+    "RedRoom",
+    "RoxxonPlaza",
+    "SanctuaryII",
+    "SanctumSnaptorem",
+    "Skrullos",
+    "SouperFlow",
+    "Souperflow",
+    "Symkaria",
+    "Tahiti",
+    "TheGrub",
+    "TheGrubHub",
+    "ThePeek",
+    "ThroneOfDoom",
+    "Tokyo2099",
+    "Transia",
+    "Tva",
+    "ValleyOfTheBabyHand",
+    "WarpWorld",
+    "WeaponXIFacility",
+    "XMansionRuins",
+    "YashidaBase"
+  ],
+  "records": {
+    "AlkaliLake": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "never-shipped",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "AltarOfDeath": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-01-11",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T17:37:53+00:00"
+    },
+    "Asgard": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T20:29:12+00:00"
+    },
+    "AsgardBesieged": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2025-01-29",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T18:13:47+00:00"
+    },
+    "AsteroidM": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-03-21",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T20:07:04+00:00"
+    },
+    "AstralPlane": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2025-06-25",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T11:14:50+00:00"
+    },
+    "Atlantis": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T20:10:39+00:00"
+    },
+    "HandCompound": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "datamined",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "AuntMayhem": {
+      "category": "LTGM",
+      "status": "inactive",
+      "release_date": "2024-07-23",
+      "date_type": "ltgm",
+      "removed_date": null,
+      "first_seen_at": "2026-04-09T19:04:20+00:00"
+    },
+    "AuntMays": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-06-13",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T13:04:12+00:00"
+    },
+    "AvengersCompound": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T15:57:29+00:00"
+    },
+    "BarSinister": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-10-25",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T07:05:58+00:00"
+    },
+    "BarWithNoName": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-04-01",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T13:34:30+00:00"
+    },
+    "Bifrost": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-07-26",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T22:15:20+00:00"
+    },
+    "JotunheimFoundry": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "datamined",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "Boardwalk": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2026-06-10",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-06-10T19:02:06+00:00"
+    },
+    "BrooklynBridge": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2024-09-11",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T20:06:38+00:00"
+    },
+    "Camelot": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2025-06-11",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T12:21:11+00:00"
+    },
+    "CampLehigh": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-02-22",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T20:27:34+00:00"
+    },
+    "Cancun": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2024-05-29",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-15T14:44:50+00:00"
+    },
+    "CassandrasNovaRoma": {
+      "category": "LTGM",
+      "status": "inactive",
+      "release_date": "2024-07-23",
+      "date_type": "ltgm",
+      "removed_date": null,
+      "first_seen_at": "2026-04-09T19:05:44+00:00"
+    },
+    "CastleBlackstone": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-12-13",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T22:10:24+00:00"
+    },
+    "CastleZemo": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2024-04-10",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T11:09:31+00:00"
+    },
+    "CaveOfTheDragon": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2026-01-14",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T14:43:05+00:00"
+    },
+    "CelestialBurialGround": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2025-03-26",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T17:13:45+00:00"
+    },
+    "CelestialCircuit": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2026-04-15",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-04-15T19:00:33+00:00"
+    },
+    "CellBlockX": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "never-shipped",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "CentralPark": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T18:26:38+00:00"
+    },
+    "ChronosphereSphinx": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2026-03-11",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T02:32:09+00:00"
+    },
+    "CitadelattheEndofTime": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "never-shipped",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "CloningVats": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T18:04:08+00:00"
+    },
+    "ClownCity": {
+      "category": "LTGM",
+      "status": "inactive",
+      "release_date": "2024-07-23",
+      "date_type": "ltgm",
+      "removed_date": null,
+      "first_seen_at": "2026-04-09T19:06:24+00:00"
+    },
+    "Clubhouse": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2024-08-28",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T20:15:55+00:00"
+    },
+    "CollapsedMine": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-01-24",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T22:58:26+00:00"
+    },
+    "CounterEarth": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "never-shipped",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "CrimsonCosmos": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T09:08:02+00:00"
+    },
+    "CrystalTowers": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "never-shipped",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "DailyBugle": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T12:46:35+00:00"
+    },
+    "DangerRoom": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T13:27:40+00:00"
+    },
+    "DarkDimension": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-05-28",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T20:40:22+00:00"
+    },
+    "Darkmoor": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "never-shipped",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "CrownCity": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2024-01-24",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T18:26:38+00:00"
+    },
+    "BaxterBuilding": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-05-03",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T20:36:38+00:00"
+    },
+    "DeathsDomain": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-06-29",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T18:15:29+00:00"
+    },
+    "DeepSpace": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-05-30",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T20:43:23+00:00"
+    },
+    "DestroyedMansion": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2024-08-14",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T20:03:02+00:00"
+    },
+    "DistrictX": {
+      "category": "Removed",
+      "status": "inactive",
+      "release_date": "2022-05-07",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "Doomstadt": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "never-shipped",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "DreamDimension": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T16:47:02+00:00"
+    },
+    "DuckWorld": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "never-shipped",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "Ebonshire": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2026-04-29",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-04-29T19:00:10+00:00"
+    },
+    "Ego": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-17T01:33:07+00:00"
+    },
+    "Elysium": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T19:35:01+00:00"
+    },
+    "ThroneOfDoom": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "datamined",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "EssexsLab": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2025-12-31",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T19:36:59+00:00"
+    },
+    "EternityRange": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-01-04",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T18:09:11+00:00"
+    },
+    "Feast": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2024-10-09",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T00:35:21+00:00"
+    },
+    "FiskTower": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-08-16",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T22:15:20+00:00"
+    },
+    "Flooded": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "derived",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T22:05:36+00:00"
+    },
+    "Flooding": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "derived",
+      "removed_date": null,
+      "first_seen_at": "2026-03-15T22:45:20+00:00"
+    },
+    "FogwellsGym": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-05-21",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-15T01:59:30+00:00"
+    },
+    "FourFreedomsPlaza": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "never-shipped",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "GammaLab": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-08-23",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T11:22:50+00:00"
+    },
+    "Genosha": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2025-05-28",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T20:07:04+00:00"
+    },
+    "GrandCentral": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T18:23:25+00:00"
+    },
+    "GreatPortal": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2024-01-10",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T22:05:54+00:00"
+    },
+    "GreatWeb": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-06-27",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T18:04:08+00:00"
+    },
+    "Hala": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T11:24:06+00:00"
+    },
+    "HellfireClub": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T17:43:49+00:00"
+    },
+    "HellsKitchen": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-08-02",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T19:35:01+00:00"
+    },
+    "Hospice": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2025-12-10",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T13:21:10+00:00"
+    },
+    "HotelInferno": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-10-25",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T20:43:54+00:00"
+    },
+    "IslandPrison": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2026-05-27",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-05-27T19:02:32+00:00"
+    },
+    "IsleOfShhhhh": {
+      "category": "LTGM",
+      "status": "inactive",
+      "release_date": "2024-07-23",
+      "date_type": "ltgm",
+      "removed_date": null,
+      "first_seen_at": "2026-04-09T19:08:30+00:00"
+    },
+    "IsleOfSilence": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-07-19",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T11:16:41+00:00"
+    },
+    "JosiesBar": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2026-05-13",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-05-13T19:00:15+00:00"
+    },
+    "Jotunheim": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-08-02",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T21:43:41+00:00"
+    },
+    "KamarTaj": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T17:43:49+00:00"
+    },
+    "Klyntar": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-06-25",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T11:19:15+00:00"
+    },
+    "Knowhere": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T21:48:45+00:00"
+    },
+    "Krakoa": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-03-28",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T04:23:35+00:00"
+    },
+    "KunLun": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T16:01:15+00:00"
+    },
+    "Kvch": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2025-10-01",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T13:20:15+00:00"
+    },
+    "Kyln": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T01:52:25+00:00"
+    },
+    "FracturedFrontier": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2026-08-12",
+      "date_type": "observed",
+      "removed_date": null,
+      "first_seen_at": "2026-08-12T19:00:00+00:00"
+    },
+    "FrontierOutpost": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2026-08-26",
+      "date_type": "observed",
+      "removed_date": null,
+      "first_seen_at": "2026-08-26T19:00:00+00:00"
+    },
+    "LakeHellas": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-07-26",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T17:35:02+00:00"
+    },
+    "LakeHellasTutorial": {
+      "category": "hidden",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "na-special",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "XMansionRuins": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "datamined",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "Latveria": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "never-shipped",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "Lechuguilla": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T18:35:52+00:00"
+    },
+    "Lemuria": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-06-28",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T20:43:23+00:00"
+    },
+    "Limbo": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T16:47:02+00:00"
+    },
+    "LosDiablos": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T16:05:35+00:00"
+    },
+    "LosDiablosSauce": {
+      "category": "LTGM",
+      "status": "inactive",
+      "release_date": "2024-07-23",
+      "date_type": "ltgm",
+      "removed_date": null,
+      "first_seen_at": "2026-04-09T19:07:19+00:00"
+    },
+    "LukesBar": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-01-08",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T12:37:07+00:00"
+    },
+    "Machineworld": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-08-06",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-15T00:46:46+00:00"
+    },
+    "Madripoor": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2025-02-26",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T12:57:43+00:00"
+    },
+    "Mercworld": {
+      "category": "LTGM",
+      "status": "inactive",
+      "release_date": "2024-07-23",
+      "date_type": "ltgm",
+      "removed_date": null,
+      "first_seen_at": "2026-04-09T19:07:48+00:00"
+    },
+    "MidtownHighSchool": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "never-shipped",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "Milano": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-05-16",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T00:40:02+00:00"
+    },
+    "Mindscape": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T12:11:02+00:00"
+    },
+    "MiniaturizedLab": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T19:46:37+00:00"
+    },
+    "MirrorDimension": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T19:54:52+00:00"
+    },
+    "Mojoworld": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T12:37:07+00:00"
+    },
+    "MonsterIsland": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T20:41:40+00:00"
+    },
+    "MonsterMetropolis": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2024-09-15",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T18:23:25+00:00"
+    },
+    "Morag": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-12-27",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T02:21:16+00:00"
+    },
+    "MoshPit": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2025-11-12",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T18:20:40+00:00"
+    },
+    "MotherMold": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "never-shipped",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "MountVespewvius": {
+      "category": "LTGM",
+      "status": "inactive",
+      "release_date": "2024-07-23",
+      "date_type": "ltgm",
+      "removed_date": null,
+      "first_seen_at": "2026-04-09T19:07:00+00:00"
+    },
+    "MountVesuvius": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-09-12",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T17:17:31+00:00"
+    },
+    "MountWundagore": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "never-shipped",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "MuirIsland": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T21:52:44+00:00"
+    },
+    "Munchineworld": {
+      "category": "LTGM",
+      "status": "inactive",
+      "release_date": "2024-07-23",
+      "date_type": "ltgm",
+      "removed_date": null,
+      "first_seen_at": "2026-04-09T19:07:03+00:00"
+    },
+    "Murderworld": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T16:31:09+00:00"
+    },
+    "Necrosha": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-09-20",
+      "date_type": "web-community",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T13:04:12+00:00"
+    },
+    "NegativeZone": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T17:43:49+00:00"
+    },
+    "NewYork": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T16:31:09+00:00"
+    },
+    "Nidavellir": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-07-12",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T20:43:54+00:00"
+    },
+    "NoobDimension": {
+      "category": "LTGM",
+      "status": "inactive",
+      "release_date": "2024-07-23",
+      "date_type": "ltgm",
+      "removed_date": null,
+      "first_seen_at": "2026-04-09T19:06:49+00:00"
+    },
+    "NoorDimension": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-11-15",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T21:05:50+00:00"
+    },
+    "NovaRoma": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T01:44:38+00:00"
+    },
+    "Olympia": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T02:08:00+00:00"
+    },
+    "OnslaughtsCitadel": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T23:06:22+00:00"
+    },
+    "OrchisForge": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-03-14",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T22:09:51+00:00"
+    },
+    "OscorpTower": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-12-31",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T06:15:27+00:00"
+    },
+    "Otherworld": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "never-shipped",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "OttosLab": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2024-09-25",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T23:58:58+00:00"
+    },
+    "OurLadyOfSaints": {
+      "category": "Removed",
+      "status": "inactive",
+      "release_date": "2024-10-30",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "Panoptichron": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2024-05-15",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T11:16:41+00:00"
+    },
+    "ParkerIndustries": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2025-11-26",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T23:04:27+00:00"
+    },
+    "PetAvengersMansion": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-04-11",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T20:23:48+00:00"
+    },
+    "PitOfExile": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2025-05-14",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T16:53:06+00:00"
+    },
+    "PleasantHill": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "never-shipped",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "PlunderCastle": {
+      "category": "Removed",
+      "status": "inactive",
+      "release_date": "2023-01-31",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "PoolsSchool": {
+      "category": "LTGM",
+      "status": "inactive",
+      "release_date": "2024-07-23",
+      "date_type": "ltgm",
+      "removed_date": null,
+      "first_seen_at": "2026-04-09T19:08:08+00:00"
+    },
+    "PositivityZone": {
+      "category": "LTGM",
+      "status": "inactive",
+      "release_date": "2024-07-23",
+      "date_type": "ltgm",
+      "removed_date": null,
+      "first_seen_at": "2026-04-09T19:10:48+00:00"
+    },
+    "ProjectPegasus": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-08-31",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T20:53:14+00:00"
+    },
+    "ProjectUnicorn": {
+      "category": "LTGM",
+      "status": "inactive",
+      "release_date": "2024-07-23",
+      "date_type": "ltgm",
+      "removed_date": null,
+      "first_seen_at": "2026-04-09T19:05:56+00:00"
+    },
+    "Proscenium": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2026-02-11",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T18:29:02+00:00"
+    },
+    "PyramidOfRamaTut": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2026-03-25",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-25T19:04:46+00:00"
+    },
+    "QuantumRealm": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-02-28",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T15:57:29+00:00"
+    },
+    "QuantumTunnel": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-02-14",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T22:01:40+00:00"
+    },
+    "Raft": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-06-18",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T23:02:30+00:00"
+    },
+    "RedRoom": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "never-shipped",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "ReedsLab": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2025-07-30",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T18:13:47+00:00"
+    },
+    "RicketyBridge": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-01-17",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T11:19:15+00:00"
+    },
+    "RocketPad": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2025-07-16",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T15:57:29+00:00"
+    },
+    "RoxxonPlaza": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "never-shipped",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "Ruins": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T16:05:35+00:00"
+    },
+    "SacredTimeline": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-02-08",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T16:53:17+00:00"
+    },
+    "Sakaar": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T12:21:11+00:00"
+    },
+    "SakaarGrandPrix": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2025-04-09",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T02:04:48+00:00"
+    },
+    "SanctuaryII": {
+      "category": "Removed",
+      "status": "inactive",
+      "release_date": "2024-02-14",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "SanctumInfinitum": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2025-04-23",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T18:13:47+00:00"
+    },
+    "SanctumSanctorum": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T16:31:09+00:00"
+    },
+    "SanctumSnaptorem": {
+      "category": "LTGM",
+      "status": "inactive",
+      "release_date": "2024-07-23",
+      "date_type": "ltgm",
+      "removed_date": null,
+      "first_seen_at": "2026-04-09T19:07:26+00:00"
+    },
+    "Sandcastle": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2026-06-24",
+      "date_type": "observed",
+      "removed_date": null,
+      "first_seen_at": "2026-06-24T19:03:08+00:00"
+    },
+    "SavageLand": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T04:27:27+00:00"
+    },
+    "SeventhCosmos": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2025-08-13",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-31T21:08:12+00:00"
+    },
+    "SewerSystem": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2026-04-22",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T19:46:37+00:00"
+    },
+    "Shadowland": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2026-03-04",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T19:46:37+00:00"
+    },
+    "ShurisLab": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-08-09",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T18:04:08+00:00"
+    },
+    "SinisterLondon": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T20:23:48+00:00"
+    },
+    "Skrullos": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "never-shipped",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "SmithsonianMuseum": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2025-02-12",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T16:53:06+00:00"
+    },
+    "Sokovia": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T18:35:52+00:00"
+    },
+    "SouperFlow": {
+      "category": "LTGM",
+      "status": "inactive",
+      "release_date": "2024-07-23",
+      "date_type": "ltgm",
+      "removed_date": null,
+      "first_seen_at": "2026-04-09T19:05:43+00:00"
+    },
+    "SpaceThrone": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T06:35:01+00:00"
+    },
+    "SpiderIsland": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2024-12-11",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T00:41:18+00:00"
+    },
+    "StarBrandCrater": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2025-03-12",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T20:10:39+00:00"
+    },
+    "StarkIndustries": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2025-09-10",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T16:01:15+00:00"
+    },
+    "StarkTower": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T18:15:29+00:00"
+    },
+    "StarlightCitadel": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-06-29",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T21:48:45+00:00"
+    },
+    "StrangeAcademy": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T22:54:24+00:00"
+    },
+    "Subterranea": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T20:03:02+00:00"
+    },
+    "Superflow": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T16:53:06+00:00"
+    },
+    "SurvivorsCamp": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2025-10-29",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T20:40:22+00:00"
+    },
+    "Symkaria": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "never-shipped",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "TaLo": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2026-01-28",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T20:30:46+00:00"
+    },
+    "TacoTruck": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2024-07-31",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T23:40:27+00:00"
+    },
+    "Tahiti": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "never-shipped",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "Tarnax": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-11-29",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T11:34:09+00:00"
+    },
+    "TheAbbey": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-10-11",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T18:20:08+00:00"
+    },
+    "TheBigHouse": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T17:35:02+00:00"
+    },
+    "TheDeadlands": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2025-10-15",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T13:25:19+00:00"
+    },
+    "TheGrub": {
+      "category": "LTGM",
+      "status": "inactive",
+      "release_date": "2024-07-23",
+      "date_type": "ltgm",
+      "removed_date": null,
+      "first_seen_at": "2026-04-09T19:05:20+00:00"
+    },
+    "TheHub": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T16:19:34+00:00"
+    },
+    "TheIceBox": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-06-29",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T02:29:59+00:00"
+    },
+    "TheNexus": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-05-07",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T06:39:40+00:00"
+    },
+    "ThePeak": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-05-14",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T22:45:53+00:00"
+    },
+    "ThePeek": {
+      "category": "LTGM",
+      "status": "inactive",
+      "release_date": "2024-07-23",
+      "date_type": "ltgm",
+      "removed_date": null,
+      "first_seen_at": "2026-04-09T19:04:52+00:00"
+    },
+    "TheSandbar": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-04-25",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T00:26:56+00:00"
+    },
+    "ThunderboltsTower": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2024-04-24",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T00:02:21+00:00"
+    },
+    "TimeTheater": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-09-26",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T11:16:40+00:00"
+    },
+    "TinkerersWorkshop": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T16:01:15+00:00"
+    },
+    "Titan": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T19:53:12+00:00"
+    },
+    "Tokyo2099": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "never-shipped",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "Transia": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "never-shipped",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "Triskelion": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-09-06",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T13:04:12+00:00"
+    },
+    "Tva": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-15T22:44:06+00:00"
+    },
+    "UtnapishtimsArk": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2024-06-26",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-15T22:20:20+00:00"
+    },
+    "Utopia": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2024-03-27",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T20:54:15+00:00"
+    },
+    "Valhalla": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2024-11-13",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T00:27:48+00:00"
+    },
+    "ValleyOfTheBabyHand": {
+      "category": "LTGM",
+      "status": "inactive",
+      "release_date": "2024-07-23",
+      "date_type": "ltgm",
+      "removed_date": null,
+      "first_seen_at": "2026-04-09T19:04:11+00:00"
+    },
+    "ValleyOfTheHand": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-08-15",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T19:38:45+00:00"
+    },
+    "Vault": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T18:35:52+00:00"
+    },
+    "VibraniumMines": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-11-22",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T20:29:12+00:00"
+    },
+    "Vormir": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-12-20",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T21:05:50+00:00"
+    },
+    "Wakanda": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-05-10",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T16:19:34+00:00"
+    },
+    "WakandanEmbassy": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T12:21:11+00:00"
+    },
+    "WakandanThroneRoom": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-11-29",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T18:15:29+00:00"
+    },
+    "WarpWorld": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "never-shipped",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "WarriorFalls": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-11-15",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T02:17:09+00:00"
+    },
+    "WashingtonDC": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T20:23:48+00:00"
+    },
+    "WeaponXFacility": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2024-07-17",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T23:00:55+00:00"
+    },
+    "WeaponXIFacility": {
+      "category": "LTGM",
+      "status": "inactive",
+      "release_date": "2024-07-23",
+      "date_type": "ltgm",
+      "removed_date": null,
+      "first_seen_at": "2026-04-09T19:04:15+00:00"
+    },
+    "Weirdworld": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T18:26:38+00:00"
+    },
+    "Westview": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-15T18:34:41+00:00"
+    },
+    "WhiteHotRoom": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-07-11",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T20:01:32+00:00"
+    },
+    "WhitePalace": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2023-12-27",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T22:05:54+00:00"
+    },
+    "WorldForge": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2024-06-12",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T23:59:21+00:00"
+    },
+    "Worldship": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-14T02:24:13+00:00"
+    },
+    "XMansion": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T21:48:45+00:00"
+    },
+    "Xandar": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T18:20:08+00:00"
+    },
+    "YashidaBase": {
+      "category": "Removed",
+      "status": "inactive",
+      "release_date": "2023-08-29",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "Yggdrasil": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2024-11-27",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T19:38:45+00:00"
+    },
+    "ZennLa": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2025-08-27",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T12:37:07+00:00"
+    },
+    "PizzaPlace": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2026-07-08",
+      "date_type": "observed",
+      "removed_date": null,
+      "first_seen_at": "2026-07-08T19:00:00+00:00"
+    },
+    "Lamentis1": {
+      "category": "Removed",
+      "status": "inactive",
+      "release_date": "2022-12-06",
+      "date_type": "web-community",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "EmpireStateUniversity": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2026-07-22",
+      "date_type": "observed",
+      "removed_date": null,
+      "first_seen_at": "2026-07-22T19:00:00+00:00"
+    },
+    "Attilan": {
+      "category": "Removed",
+      "status": "active",
+      "release_date": "2022-06-29",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T23:11:07+00:00"
+    },
+    "StarkIsland": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2026-09-09",
+      "date_type": "observed",
+      "removed_date": null,
+      "first_seen_at": "2026-09-09T19:00:00+00:00"
+    },
+    "BlackVortex": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2024-02-28",
+      "date_type": "listed",
+      "removed_date": null,
+      "first_seen_at": "2026-03-13T18:20:08+00:00"
+    },
+    "JeanGreySchool": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2026-09-23",
+      "date_type": "observed",
+      "removed_date": null,
+      "first_seen_at": "2026-09-23T19:00:00+00:00"
+    },
+    "RevealOn1": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2022-05-07",
+      "date_type": "launch",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "UndeadMetropolis": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2026-10-14",
+      "date_type": "observed",
+      "removed_date": null,
+      "first_seen_at": "2026-10-14T19:00:00+00:00"
+    },
+    "CastleDoomstadt": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "datamined",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "NewAvengersTower": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "datamined",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "CrimsonCitadel": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2026-10-28",
+      "date_type": "observed",
+      "removed_date": null,
+      "first_seen_at": "2026-10-28T19:00:00+00:00"
+    },
+    "NiamhsLake": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2026-11-11",
+      "date_type": "observed",
+      "removed_date": null,
+      "first_seen_at": "2026-11-11T19:00:00+00:00"
+    },
+    "NidavellirStarforge": {
+      "category": "Unreleased",
+      "status": "inactive",
+      "release_date": null,
+      "date_type": "datamined",
+      "removed_date": null,
+      "first_seen_at": null
+    },
+    "RoundTable": {
+      "category": "Released",
+      "status": "active",
+      "release_date": "2026-11-25",
+      "date_type": "observed",
+      "removed_date": null,
+      "first_seen_at": "2026-11-25T19:00:00+00:00"
+    }
+  }
+}

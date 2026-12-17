@@ -50,3 +50,31 @@ def test_unknown_cost_does_not_create_play_action(tmp_path):
     assert observation is not None
     assert not any(action.kind == "play" for action in observation.legal_actions)
     assert any(warning == "card costs unavailable" for warning in observation.visible_warnings)
+
+
+def test_live_hand_exposes_current_and_initial_cost(tmp_path):
+    state = build_game_state()
+    game = state["RemoteGame"]["GameState"]
+    game.pop("ClientResultMessage", None)
+    game["_turn"] = 2
+    state["RemoteGame"]["ClientPlayerInfo"]["CardsDrawn"].append(
+        {
+            "CardDefId": "Hulk",
+            "TurnDrawn": 2,
+            "Cost": 2,
+            "DefCost": 6,
+        }
+    )
+    (tmp_path / "GameState.json").write_text(
+        json.dumps(state),
+        encoding="utf-8",
+    )
+
+    observation = LiveObservationSource(tmp_path).observe()
+
+    assert observation is not None
+    hulk = next(
+        card for card in observation.hand if card["def_id"] == "Hulk"
+    )
+    assert hulk["cost"] == 2
+    assert hulk["initial_cost"] == 6

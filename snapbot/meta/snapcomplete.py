@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
-from typing import Any, Callable, Iterable, Sequence
+from pathlib import Path
+from typing import Any, Callable, Iterable, Mapping, Sequence
 
 
 PUBLIC_KEY = "sb_publishable_VlU5KB6tysM0IlsvxsskUg_Bo9Jz6BO"
@@ -57,14 +60,31 @@ def dedupe_decks(decks: Iterable[MetaDeck]) -> list[MetaDeck]:
     return sorted(best.values(), key=lambda deck: deck.key)
 
 
-def select_fixed_deck(decks: Iterable[MetaDeck], *, min_games: int = 250) -> MetaDeck:
+def select_ranked_deck(
+    decks: Iterable[MetaDeck],
+    *,
+    min_games: int = 250,
+    rank: int = 1,
+) -> MetaDeck:
+    if rank < 1:
+        raise ValueError("deck rank must be at least 1")
     eligible = [deck for deck in dedupe_decks(decks) if deck.matches >= min_games]
     if not eligible:
         raise ValueError(f"no SnapComplete deck has at least {min_games} matches")
-    return max(
+    ranked = sorted(
         eligible,
         key=lambda deck: (deck.win_rate, deck.matches, deck.cube_rate, deck.players, deck.key),
+        reverse=True,
     )
+    if rank > len(ranked):
+        raise ValueError(
+            f"SnapComplete has only {len(ranked)} eligible decks; rank {rank} is unavailable"
+        )
+    return ranked[rank - 1]
+
+
+def select_fixed_deck(decks: Iterable[MetaDeck], *, min_games: int = 250) -> MetaDeck:
+    return select_ranked_deck(decks, min_games=min_games, rank=1)
 
 
 def train_test_split(
@@ -102,8 +122,21 @@ def _urllib_post(method: str, payload: dict[str, Any]) -> Any:
             "User-Agent": "SNAP-Data-Hub/0.1 personal-validation",
         },
     )
-    with urllib.request.urlopen(request, timeout=40) as response:  # noqa: S310
-        return json.loads(response.read())
+    last_error: Exception | None = None
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(request, timeout=40) as response:  # noqa: S310
+                return json.loads(response.read())
+        except (
+            TimeoutError,
+            urllib.error.URLError,
+        ) as exc:
+            last_error = exc
+            if attempt == 2:
+                break
+            time.sleep(1.0 + attempt)
+    assert last_error is not None
+    raise last_error
 
 
 class SnapCompleteMetaClient:
@@ -152,3 +185,21 @@ class SnapCompleteMetaClient:
                 )
             )
         return dedupe_decks(decks)
+
+
+def load_saved_opponent_decks(path: Path) -> list[tuple[str, ...]]:
+    """Load canonical opponent decks from a training deck-stats report."""
+
+    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(payload, Mapping):
+        raise ValueError("deck stats payload must be an object")
+    decks: set[tuple[str, ...]] = set()
+    for key in payload:
+        parts = tuple(
+            part for part in str(key).split("|") if part
+        )
+        if len(parts) == 12 and len(set(parts)) == 12:
+            decks.add(tuple(sorted(parts)))
+    if not decks:
+        raise ValueError("deck stats contain no valid 12-card opponent decks")
+    return sorted(decks)

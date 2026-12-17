@@ -49,7 +49,7 @@ def test_iron_man_doubles_lane():
 def test_klaw_buffs_right_lane():
     state = make_state()
     place(state, "Klaw", 0, 0)
-    assert state.lane_power(0, 1) == 7
+    assert state.lane_power(0, 1) == 6
     assert state.lane_power(0, 2) == 0
 
 
@@ -68,6 +68,28 @@ def test_lizard_condition():
     for _ in range(4):
         place(state, "MistyKnight", 1, 0)
     assert state.card_power(lizard) == 2
+
+
+def test_two_misery_cards_do_not_repeat_each_other_recursively():
+    state = make_state()
+    first = place(state, "Misery", 0, 0)
+    second = place(state, "Misery", 0, 0)
+
+    run_effects(state, first, "on_reveal", location=0, player=0)
+
+    assert first in state.players[0].lanes[0]
+    assert second not in state.players[0].lanes[0]
+
+
+def test_two_on_reveal_repeaters_do_not_recurse_forever():
+    state = make_state()
+    first = place(state, "Odin", 0, 0)
+    place(state, "Odin", 0, 0)
+    place(state, "Ironheart", 0, 0)
+
+    run_effects(state, first, "on_reveal", location=0, player=0)
+
+    assert "_repeat_on_reveal_chain" not in state.flags
 
 
 def test_punisher_per_enemy_card():
@@ -189,6 +211,24 @@ def test_moon_girl_copies_hand():
     moon_girl = place(state, "MoonGirl", 0, 0)
     run_effects(state, moon_girl, "on_reveal", location=0, player=0)
     assert len(state.players[0].hand) == 4
+
+
+def test_moon_girl_copy_respects_hand_limit():
+    state = make_state()
+    for card in (
+        "Hulk",
+        "MistyKnight",
+        "Shocker",
+        "Abomination",
+        "Cyclops",
+        "Nebula",
+    ):
+        add_hand(state, card, 0)
+    moon_girl = place(state, "MoonGirl", 0, 0)
+
+    run_effects(state, moon_girl, "on_reveal", location=0, player=0)
+
+    assert len(state.players[0].hand) == 7
 
 
 def test_blade_discards_rightmost():
@@ -741,3 +781,13 @@ def test_dynamic_cost_rules_use_match_history():
 
     assert state.cost_of(death) == 7
     assert state.cost_of(miles) == 1
+
+
+def test_sir_percy_black_knight_counts_other_high_cost_hand_cards():
+    state = make_state()
+    sir_percy = add_hand(state, "SirPercyBlackKnight", 0)
+    add_hand(state, "Hulk", 0)
+    add_hand(state, "BlueMarvel", 0)
+    add_hand(state, "Blade", 0)
+
+    assert state.cost_of(sir_percy) == 4

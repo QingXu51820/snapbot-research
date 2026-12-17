@@ -1,0 +1,21 @@
+{
+  "name": "New Sabah Dump",
+  "card_def_ids": [
+    "CaptainBritain",
+    "CalibanHorseman",
+    "Jubilee",
+    "ArthurPendragon",
+    "EnSabahNur",
+    "CaptainMarvel",
+    "IronLad",
+    "DragonLord",
+    "Gorr",
+    "AntiPolarMagneto",
+    "DrDoomDoomsday",
+    "SirPercyBlackKnight"
+  ],
+  "source": "user-provided-list",
+  "mode": "ranked",
+  "period": "current",
+  "model_id": "new-sabah-dump"
+}

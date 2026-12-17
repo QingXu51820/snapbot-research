@@ -1,0 +1,409 @@
+{
+  "deck_id": "new-sabah-dump",
+  "description_language": "en",
+  "ordering_pairs": [
+    {
+      "before": "CaptainBritain",
+      "after": "CalibanHorseman",
+      "reason": "Establish Captain Britain before committing the deck's large cards."
+    },
+    {
+      "before": "CaptainBritain",
+      "after": "ArthurPendragon",
+      "reason": "Arthur Pendragon should be a Captain Britain payoff."
+    },
+    {
+      "before": "CaptainBritain",
+      "after": "Jubilee",
+      "reason": "Jubilee should be a Captain Britain payoff."
+    },
+    {
+      "before": "CaptainBritain",
+      "after": "EnSabahNur",
+      "reason": "En Sabah Nur should be a Captain Britain payoff."
+    },
+    {
+      "before": "CaptainBritain",
+      "after": "CaptainMarvel",
+      "reason": "Captain Marvel should be a Captain Britain payoff."
+    },
+    {
+      "before": "CaptainBritain",
+      "after": "IronLad",
+      "reason": "Iron Lad should be a Captain Britain payoff."
+    },
+    {
+      "before": "CaptainBritain",
+      "after": "DragonLord",
+      "reason": "Dragon Lord should be a Captain Britain payoff."
+    },
+    {
+      "before": "CaptainBritain",
+      "after": "Gorr",
+      "reason": "Gorr should be a Captain Britain payoff."
+    },
+    {
+      "before": "CaptainBritain",
+      "after": "AntiPolarMagneto",
+      "reason": "Anti-Polar Magneto should be a Captain Britain payoff."
+    },
+    {
+      "before": "CaptainBritain",
+      "after": "DrDoomDoomsday",
+      "reason": "Doctor Doom Doomsday should be a Captain Britain payoff."
+    },
+    {
+      "before": "CaptainBritain",
+      "after": "SirPercyBlackKnight",
+      "reason": "Sir Percy Black Knight should be a Captain Britain payoff."
+    },
+    {
+      "before": "ArthurPendragon",
+      "after": "Gorr",
+      "reason": "Arthur Pendragon is an On Reveal card that can increase Gorr's base payoff."
+    },
+    {
+      "before": "Jubilee",
+      "after": "Gorr",
+      "reason": "Play On Reveal density before Gorr when both fits the turn."
+    },
+    {
+      "before": "DragonLord",
+      "after": "Gorr",
+      "reason": "Dragon Lord is an On Reveal card that improves Gorr."
+    },
+    {
+      "before": "AntiPolarMagneto",
+      "after": "Gorr",
+      "reason": "Anti-Polar Magneto is another On Reveal card that improves Gorr."
+    },
+    {
+      "before": "IronLad",
+      "after": "Gorr",
+      "reason": "Iron Lad is another On Reveal card that improves Gorr."
+    },
+    {
+      "before": "Gorr",
+      "after": "DrDoomDoomsday",
+      "reason": "If both become playable together, establish Gorr before Doomsday chooses its Ongoing copy."
+    }
+  ],
+  "priority_on_turns": {
+    "2": [
+      "CaptainBritain"
+    ],
+    "3": [
+      "CaptainBritain",
+      "CalibanHorseman"
+    ],
+    "4": [
+      "CaptainBritain",
+      "ArthurPendragon",
+      "Jubilee",
+      "EnSabahNur",
+      "IronLad",
+      "CaptainMarvel"
+    ],
+    "5": [
+      "CaptainBritain",
+      "DragonLord",
+      "Jubilee",
+      "SirPercyBlackKnight",
+      "ArthurPendragon",
+      "EnSabahNur",
+      "IronLad",
+      "CaptainMarvel"
+    ],
+    "6": [
+      "CaptainBritain",
+      "AntiPolarMagneto",
+      "Gorr",
+      "DrDoomDoomsday",
+      "SirPercyBlackKnight",
+      "DragonLord",
+      "Jubilee",
+      "EnSabahNur",
+      "ArthurPendragon",
+      "IronLad",
+      "CaptainMarvel",
+      "CalibanHorseman"
+    ],
+    "7": [
+      "AntiPolarMagneto",
+      "Gorr",
+      "DrDoomDoomsday",
+      "SirPercyBlackKnight",
+      "DragonLord",
+      "Jubilee",
+      "EnSabahNur",
+      "CaptainMarvel",
+      "IronLad",
+      "ArthurPendragon"
+    ]
+  },
+  "conditional_play": {
+    "DragonLord": {
+      "hard": true,
+      "min_lane_free_slots_if_hand_contains": {
+        "Jubilee": 3
+      }
+    },
+    "AntiPolarMagneto": {
+      "hard": true,
+      "hand_declared_costs_in": [
+        3,
+        4
+      ],
+      "min_matching_hand_cards": 1,
+      "min_other_lanes_with_free_slots": 1
+    }
+  },
+  "placement_rules": {
+    "card_location_preferences": {
+      "ArthurPendragon": [
+        "nonempty",
+        "same_lane_as:CaptainBritain",
+        "losing"
+      ],
+      "IronLad": [
+        "same_lane_as:ArthurPendragon",
+        "same_lane_as:CaptainBritain",
+        "losing"
+      ],
+      "Jubilee": [
+        "front_row_space",
+        "same_lane_as:ArthurPendragon",
+        "losing"
+      ],
+      "DragonLord": [
+        "most_free_slots",
+        "same_lane_as:ArthurPendragon",
+        "losing"
+      ],
+      "EnSabahNur": [
+        "fewest_front_row_cards",
+        "losing"
+      ],
+      "CaptainMarvel": [
+        "losing"
+      ],
+      "AntiPolarMagneto": [
+        "most_other_free_slots",
+        "losing"
+      ],
+      "DrDoomDoomsday": [
+        "losing",
+        "most_free_slots"
+      ]
+    }
+  },
+  "play_selection": {
+    "priority_turns_before_bundle": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "priority_before_bundle": [
+      {
+        "card": "CaptainBritain"
+      },
+      {
+        "card": "CalibanHorseman",
+        "through_turn": 3
+      }
+    ]
+  },
+  "card_combo_rules": {
+    "CaptainBritain": {
+      "role": "first large-card payoff engine",
+      "combos": [
+        {
+          "with": [
+            "CalibanHorseman",
+            "Jubilee",
+            "ArthurPendragon",
+            "EnSabahNur",
+            "CaptainMarvel",
+            "IronLad",
+            "DragonLord",
+            "Gorr",
+            "AntiPolarMagneto",
+            "DrDoomDoomsday",
+            "SirPercyBlackKnight"
+          ],
+          "plan": "Play Captain Britain first. Every later ally whose initial cost is at least 4 gets +1 Power and discounts one random card in hand by 1; a discount never changes whether that ally counts as a 4-or-more-Cost card."
+        }
+      ]
+    },
+    "CalibanHorseman": {
+      "role": "early high-cost objective payoff",
+      "combos": [
+        {
+          "with": [
+            "ArthurPendragon",
+            "IronLad",
+            "CaptainMarvel",
+            "DragonLord",
+            "Gorr",
+            "AntiPolarMagneto",
+            "DrDoomDoomsday"
+          ],
+          "plan": "Play Caliban early when possible so three allies with initial cost 4 or more can complete its objective and afflict the highest-Cost enemy."
+        }
+      ]
+    },
+    "Jubilee": {
+      "role": "front-row deck puller",
+      "combos": [
+        {
+          "with": [
+            "EnSabahNur",
+            "ArthurPendragon"
+          ],
+          "plan": "Keep Jubilee in the first or second slot of a location. En Sabah Nur's completed swap targets the lowest-Power front-row ally, so Jubilee can exchange with a higher-Power card from the deck."
+        }
+      ]
+    },
+    "ArthurPendragon": {
+      "role": "Excalibur Ongoing setup",
+      "combos": [
+        {
+          "with": [
+            "EnSabahNur",
+            "IronLad",
+            "DragonLord",
+            "Gorr"
+          ],
+          "plan": "Avoid making Arthur the first card in a location because Excalibur would occupy the second front-row slot and become an En Sabah Nur swap target. If two cards are played together in an empty location, play the other card first so Excalibur lands in slot three."
+        }
+      ]
+    },
+    "EnSabahNur": {
+      "role": "front-row objective transformer",
+      "combos": [
+        {
+          "with": [
+            "ArthurPendragon",
+            "Jubilee",
+            "IronLad",
+            "CaptainMarvel"
+          ],
+          "plan": "Fill empty front-row slots across locations. After both front rows are full, it transforms and swaps the lowest-Power front-row ally with a deck card."
+        }
+      ]
+    },
+    "CaptainMarvel": {
+      "role": "end-game lane conversion",
+      "combos": [
+        {
+          "with": [
+            "CaptainBritain",
+            "ArthurPendragon",
+            "EnSabahNur"
+          ],
+          "plan": "Use Captain Marvel as a large body that can move at game end to a location that changes the two-lane result."
+        }
+      ]
+    },
+    "IronLad": {
+      "role": "large revealed text copier",
+      "combos": [
+        {
+          "with": [
+            "CaptainBritain",
+            "ArthurPendragon",
+            "Gorr"
+          ],
+          "plan": "Play as a 4-Cost Captain Britain payoff and keep it with the Arthur Pendragon lane when possible."
+        }
+      ]
+    },
+    "DragonLord": {
+      "role": "random hand deployment",
+      "combos": [
+        {
+          "with": [
+            "Jubilee",
+            "Gorr",
+            "ArthurPendragon"
+          ],
+          "plan": "If Jubilee is still in hand, only play Dragon Lord into a location with at least three free slots so Dragon Lord and a pulled Jubilee plus Jubilee's deck pull still fit."
+        }
+      ]
+    },
+    "Gorr": {
+      "role": "Ongoing On Reveal density payoff",
+      "combos": [
+        {
+          "with": [
+            "ArthurPendragon",
+            "Jubilee",
+            "IronLad",
+            "DragonLord",
+            "AntiPolarMagneto",
+            "DrDoomDoomsday"
+          ],
+          "plan": "Delay Gorr until several On Reveal cards are in play. Doomsday may copy Gorr as an Ongoing card."
+        }
+      ]
+    },
+    "AntiPolarMagneto": {
+      "role": "declared 3/4-Cost hand deployment",
+      "combos": [
+        {
+          "with": [
+            "CalibanHorseman",
+            "Jubilee",
+            "ArthurPendragon",
+            "IronLad",
+            "Gorr"
+          ],
+          "plan": "Check that hand cards with initial cost 3 or 4 remain and that other locations have room. It randomly pulls one qualifying card to each other non-full location; discounts do not disqualify a card."
+        }
+      ]
+    },
+    "DrDoomDoomsday": {
+      "role": "dual reveal and Ongoing text copier",
+      "combos": [
+        {
+          "with": [
+            "ArthurPendragon",
+            "Gorr",
+            "DragonLord",
+            "IronLad"
+          ],
+          "plan": "Copy and use the highest-declared-Cost other ally On Reveal, then copy the highest-initial-Power Ongoing card. Its final text follows that Ongoing card; Excalibur and Gorr are the deck's Ongoing cards. Skip whichever copy has no legal target."
+        }
+      ]
+    },
+    "SirPercyBlackKnight": {
+      "role": "declared-cost-discounted large body",
+      "combos": [
+        {
+          "with": [
+            "CaptainBritain",
+            "ArthurPendragon",
+            "DragonLord",
+            "Gorr",
+            "AntiPolarMagneto",
+            "DrDoomDoomsday"
+          ],
+          "plan": "Count each other hand card whose initial cost is at least 4 for its discount. Use initial and current cost separately so it is not misplayed after Captain Britain or other reductions."
+        }
+      ]
+    }
+  },
+  "combo_notes": [
+    "The supplied plan is a deck-specific layer over base-game terrain, snap, retreat, allocation and live-safety rules.",
+    "Captain Britain is prioritized first. Every later 4-Cost-or-more ally is judged by initial/declared cost, not by its discounted current cost.",
+    "Jubilee prefers a front-row slot; Arthur Pendragon prefers a nonempty lane so Excalibur is less likely to be swapped by En Sabah Nur.",
+    "Dragon Lord is hard-restricted to a lane with at least three free slots while Jubilee is in hand.",
+    "Anti-Polar Magneto is hard-restricted to hands containing an initial 3- or 4-Cost card and requires another lane with room.",
+    "Doctor Doom Doomsday copies Ongoing by highest initial Power, not by Cost.",
+    "Sir Percy Black Knight, Captain Britain, Caliban and Anti-Polar Magneto use declared/initial Cost for card-rule checks.",
+    "All shared terrain, disabled-text, fill-protection, snap, retreat and allocation rules are inherited from base-game.strategy.json."
+  ]
+}
