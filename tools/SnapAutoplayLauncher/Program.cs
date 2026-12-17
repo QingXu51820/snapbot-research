@@ -525,15 +525,15 @@ internal sealed class MainForm : Form
         grid.Controls.Add(_autoClanBounties);
         ConfigureCheckBox(
             _allowSkillTasks,
-            "自动接取并优先做技能任务");
+            "允许接取并完成技能任务");
         _allowSkillTasks.AccessibleDescription =
-            "默认关闭；开启后才接取 BountyPlaySkills 类任务。";
+            "默认关闭；关闭时完全不接取技能任务。开启后按与普通任务相同的规则参与选择，不额外提高优先级。";
         grid.Controls.Add(_allowSkillTasks);
         ConfigureCheckBox(
             _allowActivateTasks,
-            "自动接取并优先做激活任务");
+            "允许接取并完成激活任务");
         _allowActivateTasks.AccessibleDescription =
-            "默认关闭；开启后才接取 BountyActivateCards 类任务。";
+            "默认关闭；关闭时完全不接取激活任务。开启后按与普通任务相同的规则参与选择，不额外提高优先级。";
         grid.Controls.Add(_allowActivateTasks);
         _taskBindingPanel.Dock = DockStyle.Fill;
         _taskBindingPanel.AutoSize = true;
