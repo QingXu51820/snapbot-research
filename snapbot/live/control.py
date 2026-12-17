@@ -21,6 +21,8 @@ if TYPE_CHECKING:
 MATCH_START_TIMEOUT = 180.0
 TURN_TRANSITION_TIMEOUT = 180.0
 START_BUTTON_RETRY_SECONDS = 3.0
+MATCH_LOAD_STUCK_SECONDS = 30.0
+EMPTY_TURN_RECOVERY_SECONDS = 8.0
 RECONNECT_RESPONSE_SECONDS = 3.0
 SOURCE_MISS_LIMIT = 20
 TRANSIENT_MENU_TIMEOUT = 8.0
@@ -1059,58 +1061,7 @@ class LiveControlCenter:
                 mode,
                 timeout=MATCH_START_TIMEOUT,
             )
-        if not any(
-            "TeamUpModeView(Clone)/Root/container_FooterUI/"
-            "TeamUp_MatchStart/btn_start" in row["path"]
-            for row in rows
-        ):
-            deadline = time.monotonic() + 150.0
-            last_modes_click = 0.0
-            entry_clicked_at: float | None = None
-            while time.monotonic() <= deadline:
-                self._raise_if_stop_requested()
-                rows = self.bridge.ui()
-                if any(
-                    "TeamUpModeView(Clone)/Root/container_FooterUI/"
-                    "TeamUp_MatchStart/btn_start" in row["path"]
-                    for row in rows
-                ):
-                    break
-                entry_visible = any(
-                    "TeamUp_GameModeButtonRoot" in row["path"]
-                    and row.get("interactable")
-                    for row in rows
-                )
-                now = time.monotonic()
-                if entry_visible and (
-                    entry_clicked_at is None
-                    or now - entry_clicked_at >= 90.0
-                ):
-                    try:
-                        self.bridge.click_matching(
-                            "TeamUp_GameModeButtonRoot"
-                        )
-                        entry_clicked_at = now
-                    except Exception:
-                        pass
-                elif (
-                    not entry_visible
-                    and now - last_modes_click >= 5.0
-                    and any(
-                        "Button_GameModes" in row["path"]
-                        and row.get("interactable")
-                        for row in rows
-                    )
-                ):
-                    try:
-                        self.bridge.click_matching("Button_GameModes")
-                        last_modes_click = now
-                        entry_clicked_at = None
-                    except Exception:
-                        pass
-                self.sleep(self.poll_interval)
-            else:
-                raise TimeoutError("timed out entering Team Clash")
+        rows = self._wait_for_team_clash_start(rows)
 
         if self.team_clash_manager is None:
             raise TeamClashStop(
@@ -1119,7 +1070,11 @@ class LiveControlCenter:
             )
         self.team_clash_manager.prepare()
         self._raise_if_stop_requested()
-        rows = self.bridge.ui()
+        # Confirming a prebuilt deck can return the client to the mode
+        # carousel (often Silver/Gold Conquest). The prepared deck remains
+        # equipped, but the Play button is no longer mounted until Team Clash
+        # is entered again.
+        rows = self._wait_for_team_clash_start(self.bridge.ui())
         start = next(
             (
                 row
@@ -1137,6 +1092,57 @@ class LiveControlCenter:
             mode,
             timeout=MATCH_START_TIMEOUT,
         )
+
+    def _wait_for_team_clash_start(
+        self,
+        rows: Sequence[dict[str, Any]],
+    ) -> Sequence[dict[str, Any]]:
+        """Reach the Team Clash screen that owns its Play button."""
+
+        deadline = time.monotonic() + 150.0
+        last_modes_click = 0.0
+        entry_clicked_at: float | None = None
+        while time.monotonic() <= deadline:
+            self._raise_if_stop_requested()
+            if any(
+                "TeamUpModeView(Clone)/Root/container_FooterUI/"
+                "TeamUp_MatchStart/btn_start" in row["path"]
+                for row in rows
+            ):
+                return rows
+            entry_visible = any(
+                "TeamUp_GameModeButtonRoot" in row["path"]
+                and row.get("interactable")
+                for row in rows
+            )
+            now = time.monotonic()
+            if entry_visible and (
+                entry_clicked_at is None
+                or now - entry_clicked_at >= 90.0
+            ):
+                try:
+                    self.bridge.click_matching("TeamUp_GameModeButtonRoot")
+                    entry_clicked_at = now
+                except Exception:
+                    pass
+            elif (
+                not entry_visible
+                and now - last_modes_click >= 5.0
+                and any(
+                    "Button_GameModes" in row["path"]
+                    and row.get("interactable")
+                    for row in rows
+                )
+            ):
+                try:
+                    self.bridge.click_matching("Button_GameModes")
+                    last_modes_click = now
+                    entry_clicked_at = None
+                except Exception:
+                    pass
+            self.sleep(self.poll_interval)
+            rows = self.bridge.ui()
+        raise TimeoutError("timed out entering Team Clash")
 
     def _start_grand_arena_bridge_mode(
         self,
@@ -1387,11 +1393,48 @@ class LiveControlCenter:
         deadline = time.monotonic() + timeout
         last_start_attempt = time.monotonic()
         last_reconnect_attempt = 0.0
+        load_overlay_since: float | None = None
         while time.monotonic() <= deadline:
             self._raise_if_stop_requested()
             if self.bridge is not None:
                 rows = self.bridge.ui()
                 controller_active = self._controller_active()
+                now = time.monotonic()
+                load_overlay = any(
+                    "MatchLoadViewController" in str(row.get("path", ""))
+                    for row in rows
+                )
+                if load_overlay and not controller_active:
+                    if load_overlay_since is None:
+                        load_overlay_since = now
+                    elif (
+                        now - load_overlay_since
+                        >= MATCH_LOAD_STUCK_SECONDS
+                    ):
+                        cancel = next(
+                            (
+                                row
+                                for row in rows
+                                if row.get("interactable")
+                                and "MatchLoadViewController" in row["path"]
+                                and "Footer_BackButton/btn_hex_red"
+                                in row["path"]
+                            ),
+                            None,
+                        )
+                        if cancel is not None:
+                            try:
+                                self.bridge.click(
+                                    int(cancel["instance_id"])
+                                )
+                                load_overlay_since = None
+                                last_start_attempt = 0.0
+                                self.sleep(self.poll_interval)
+                                continue
+                            except Exception:
+                                pass
+                else:
+                    load_overlay_since = None
                 from snapbot.live.bepinex_backend import (
                     confirm_daily_season_xp_cap,
                 )
@@ -1932,6 +1975,7 @@ class LiveControlCenter:
         )
         last_observed_energy = max(0, current.energy)
         turn_first_seen = time.monotonic()
+        empty_action_since: float | None = None
         trial_opening_snap = (
             self._target_mode is not None
             and self._target_mode.key == "ai-test"
@@ -1980,6 +2024,7 @@ class LiveControlCenter:
                 )
                 last_observed_energy = max(0, current.energy)
                 turn_first_seen = time.monotonic()
+                empty_action_since = None
                 attempted_secondary.clear()
                 failed_actions.clear()
                 play_retry_counts.clear()
@@ -2070,6 +2115,14 @@ class LiveControlCenter:
                 )
                 not in failed_actions
             ]
+            if not legal and any(
+                action_type == ActionType.PLAY.value
+                for action_type, _card_eid, _location in failed_actions
+            ):
+                # A definitive StageCard rejection means the snapshot's play
+                # hint is stale. Retry the play decision against another
+                # action; if none remains, passing is the only legal action.
+                legal = [Action.end_turn()]
             forced_opening_snap = (
                 opening_snap_pending
                 and current.phase is LivePhase.IN_MATCH
@@ -2091,27 +2144,45 @@ class LiveControlCenter:
                             "SNAP stopped returning live observations"
                         )
                     continue
-                idle_polls += 1
-                bridge_result = self._finished_bridge_result()
-                if bridge_result is not None:
-                    winner, cubes = bridge_result
-                    return self._session_result(**{
-                        "ok": True,
-                        "reason": "match ended",
-                        "decisions": decisions,
-                        "log": list(self.log),
-                        "winner": winner,
-                        "cubes": cubes,
-                    })
-                self.sleep(self.poll_interval)
-                after_wait = self.source.observe()
-                if after_wait is not None:
-                    current = after_wait
-                elif idle_polls >= SOURCE_MISS_LIMIT:
-                    raise LiveSourceUnavailable(
-                        "SNAP stopped returning live observations"
-                    )
-                continue
+                now = time.monotonic()
+                if empty_action_since is None:
+                    empty_action_since = now
+                if (
+                    now - empty_action_since
+                    >= EMPTY_TURN_RECOVERY_SECONDS
+                    and current.phase is LivePhase.IN_MATCH
+                    and "end_turn_pending"
+                    not in current.visible_warnings
+                ):
+                    # Fail-safe: an active bridge turn must never sit with no
+                    # operation until inactivity timeout. If observation
+                    # produced nothing for a whole grace period, submit one
+                    # normal pass. Undo/waiting states remain protected above.
+                    legal = [Action.end_turn()]
+                else:
+                    idle_polls += 1
+                    bridge_result = self._finished_bridge_result()
+                    if bridge_result is not None:
+                        winner, cubes = bridge_result
+                        return self._session_result(**{
+                            "ok": True,
+                            "reason": "match ended",
+                            "decisions": decisions,
+                            "log": list(self.log),
+                            "winner": winner,
+                            "cubes": cubes,
+                        })
+                    self.sleep(self.poll_interval)
+                    after_wait = self.source.observe()
+                    if after_wait is not None:
+                        current = after_wait
+                    elif idle_polls >= SOURCE_MISS_LIMIT:
+                        raise LiveSourceUnavailable(
+                            "SNAP stopped returning live observations"
+                        )
+                    continue
+            else:
+                empty_action_since = None
             idle_polls = 0
             play_actions = [
                 action
@@ -2132,6 +2203,16 @@ class LiveControlCenter:
                 decision_trace = {
                     "decision_source": "mode_rule",
                     "rule": opening_snap_rule,
+                    "final_action": action.to_json(),
+                }
+            elif (
+                len(legal) == 1
+                and legal[0].type is ActionType.END_TURN
+            ):
+                action = legal[0]
+                decision_trace = {
+                    "decision_source": "mode_rule",
+                    "rule": "only_end_turn_available",
                     "final_action": action.to_json(),
                 }
             else:
@@ -2224,8 +2305,8 @@ class LiveControlCenter:
                 if (
                     action.type is not ActionType.PLAY
                     or (
-                        retries >= 3
-                        and not transient_play_failure
+                        not transient_play_failure
+                        or retries >= 8
                     )
                 ):
                     failed_actions.add(
@@ -2404,8 +2485,6 @@ class LiveControlCenter:
                 self.on_event(event)
             if transient_play_streak >= 8 or rejected_play_streak >= 8:
                 self.sleep(max(self.poll_interval, 2.0))
-                play_retry_counts.clear()
-                failed_actions.clear()
                 rejected_play_streak = 0
                 transient_play_streak = 0
                 refreshed = self.source.observe()

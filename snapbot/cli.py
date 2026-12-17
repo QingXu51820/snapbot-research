@@ -86,6 +86,7 @@ def cmd_coverage(args: argparse.Namespace) -> int:
 
 
 def cmd_catalog_audit(args: argparse.Namespace) -> int:
+    from snapbot.catalog import CatalogStore
     from snapbot.cards import Registry
     from snapbot.ml.gate import behavior_test_blockers, runtime_execution_blockers
 
@@ -389,10 +390,12 @@ def cmd_train_il(args: argparse.Namespace) -> int:
         d_model=args.d_model,
         layers=args.layers,
         heads=args.heads,
+        block_snap=args.block_snap,
     )
     result = train_il(
         dataset,
         vocab_size=len(vocab),
+        vocab=vocab,
         config=config,
         output_dir=Path(args.out),
         resume=Path(args.resume) if args.resume else None,
@@ -406,19 +409,77 @@ def cmd_train_ppo(args: argparse.Namespace) -> int:
     from snapbot.agents import ComboAgent, GreedyAgent
     from snapbot.catalog import CatalogStore
     from snapbot.live.deck_strategy import DeckStrategy
-    from snapbot.meta.snapcomplete import SnapCompleteMetaClient, train_test_split
+    from snapbot.meta.snapcomplete import (
+        SnapCompleteMetaClient,
+        load_saved_opponent_decks,
+        train_test_split,
+    )
     from snapbot.ml.decks import (
         build_generalist_deck_pool,
         executable_cards,
     )
     from snapbot.ml.gate import training_blockers
     from snapbot.ml.league import LeagueConfig
-    from snapbot.ml.ppo import PPOConfig, train_ppo
+    from snapbot.ml.ppo import (
+        PPOConfig,
+        evaluation_seed_blockers,
+        train_ppo,
+    )
+    from snapbot.ml.evaluation_splits import resolve_exam_seeds
+    from snapbot.ml.promotion import load_production_floor
     from snapbot.knowledge.active_locations import active_location_ids
+
+    training_profile = None
+    if args.training_profile:
+        from snapbot.ml.training_profiles import (
+            apply_training_profile,
+            load_training_profile,
+            profile_requirement_blockers,
+        )
+
+        training_profile = load_training_profile(args.training_profile)
+        explicit_overrides = {
+            token
+            for token in sys.argv[1:]
+            if token.startswith("--")
+        }
+        apply_training_profile(
+            args,
+            training_profile,
+            explicit_overrides=explicit_overrides,
+        )
 
     if args.fresh_init and args.resume:
         print(
             "--fresh-init cannot be combined with --resume",
+            file=sys.stderr,
+        )
+        return 2
+    if (
+        args.snap_retreat_only
+        and args.curriculum_stage != "cube"
+    ):
+        print(
+            "Snap/retreat training requires --curriculum-stage cube",
+            file=sys.stderr,
+        )
+        return 2
+    if (
+        args.curriculum_stage == "cube"
+        and args.curriculum_cube_weight is not None
+        and args.curriculum_cube_weight <= 0
+    ):
+        print(
+            "cube training requires --curriculum-cube-weight > 0",
+            file=sys.stderr,
+        )
+        return 2
+    if (
+        args.experiment_budget == "evidence"
+        and args.min_training_samples <= 0
+    ):
+        print(
+            "--min-training-samples must be positive for evidence runs",
             file=sys.stderr,
         )
         return 2
@@ -442,10 +503,14 @@ def cmd_train_ppo(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
-    if args.curriculum_stage != "power" and not args.resume:
+    if (
+        args.curriculum_stage != "power"
+        and not args.resume
+        and not args.warm_start
+    ):
         print(
-            "later curriculum stages require --resume from a passed "
-            "previous-stage checkpoint",
+            "later curriculum stages require --resume or --warm-start from "
+            "a passed previous-stage checkpoint",
             file=sys.stderr,
         )
         return 2
@@ -487,6 +552,26 @@ def cmd_train_ppo(args: argparse.Namespace) -> int:
     if not 0.0 <= args.exploration <= 1.0:
         print("--exploration must be between 0 and 1", file=sys.stderr)
         return 2
+    if args.experiment_budget == "evidence":
+        if args.opponent_deck:
+            print(
+                "evidence runs require league opponents; "
+                "--opponent-deck forces latest-only self-play",
+                file=sys.stderr,
+            )
+            return 2
+        if args.training_opponent != "league":
+            print(
+                "evidence runs require league opponents",
+                file=sys.stderr,
+            )
+            return 2
+        if not args.opponent_library:
+            print(
+                "evidence runs require --opponent-library",
+                file=sys.stderr,
+            )
+            return 2
     fixed_deck = None
     training_decks = None
     training_deck_weights = None
@@ -581,6 +666,29 @@ def cmd_train_ppo(args: argparse.Namespace) -> int:
         evaluation_decks = [
             list(candidate) for candidate in deck_pool.evaluation_decks
         ]
+    if args.training_locations:
+        requested_locations = tuple(
+            value.strip()
+            for value in args.training_locations.split(",")
+            if value.strip()
+        )
+        active_locations = active_location_ids(registry)
+        invalid_locations = sorted(
+            set(requested_locations) - set(active_locations)
+        )
+        if not requested_locations or invalid_locations:
+            print(
+                "training locations must be a non-empty subset of the "
+                "active location pool"
+                + (
+                    ": " + ", ".join(invalid_locations)
+                    if invalid_locations
+                    else ""
+                ),
+                file=sys.stderr,
+            )
+            return 2
+        training_locations = tuple(sorted(set(requested_locations)))
     if args.opponent_strategy:
         opponent_strategy = DeckStrategy.load(Path(args.opponent_strategy))
     opponent_decks = None
@@ -593,6 +701,23 @@ def cmd_train_ppo(args: argparse.Namespace) -> int:
     elif args.opponent_deck:
         opponent_config = DeckConfig.load(Path(args.opponent_deck))
         opponent_decks = [list(opponent_config.card_def_ids)]
+    elif args.opponent_decks_json:
+        cached_decks = [
+            deck
+            for deck in load_saved_opponent_decks(
+                Path(args.opponent_decks_json)
+            )
+            if all(registry.try_card(card) is not None for card in deck)
+        ]
+        if args.opponent_limit:
+            cached_decks = cached_decks[: args.opponent_limit]
+        if not cached_decks:
+            print(
+                "no executable cached opponent deck is available",
+                file=sys.stderr,
+            )
+            return 2
+        opponent_decks = [list(deck) for deck in cached_decks]
     elif args.opponent_pool == "snapcomplete-meta":
         meta_decks = SnapCompleteMetaClient().fetch(
             period=args.meta_period,
@@ -655,16 +780,35 @@ def cmd_train_ppo(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 2
-    league = (
-        LeagueConfig(
-            latest_weight=1.0,
-            history_weight=0.0,
-            scripted_weight=0.0,
-            history_size=0,
+    try:
+        league = (
+            LeagueConfig(
+                latest_weight=1.0,
+                history_weight=0.0,
+                calibrated_weight=0.0,
+                history_size=0,
+            )
+            if args.opponent_deck
+            else LeagueConfig(
+                latest_weight=args.opponent_self_weight,
+                history_weight=args.opponent_history_weight,
+                calibrated_weight=args.opponent_calibrated_weight,
+                history_size=args.opponent_history_size,
+            )
         )
-        if args.opponent_deck
-        else LeagueConfig()
-    )
+    except ValueError as error:
+        print(str(error), file=sys.stderr)
+        return 2
+    if (
+        args.experiment_budget == "evidence"
+        and (league.history_weight <= 0 or league.history_size < 1)
+    ):
+        print(
+            "evidence runs require --opponent-history-weight > 0 "
+            "and history capacity",
+            file=sys.stderr,
+        )
+        return 2
     if args.training_opponent != "league":
         expert_strategy = opponent_strategy or strategy
         if expert_strategy is None:
@@ -692,6 +836,19 @@ def cmd_train_ppo(args: argparse.Namespace) -> int:
         if isinstance(value, (int, float))
         and not isinstance(value, bool)
     }
+    production_floor = (
+        load_production_floor(Path(args.production_floor))
+        if args.production_floor
+        else None
+    )
+    if training_profile is not None:
+        profile_blockers = profile_requirement_blockers(
+            training_profile,
+            production_floor_provided=production_floor is not None,
+        )
+        if profile_blockers:
+            print("; ".join(profile_blockers), file=sys.stderr)
+            return 2
     from snapbot.ml.curriculum import (
         CurriculumConfig,
         CurriculumStage,
@@ -721,6 +878,7 @@ def cmd_train_ppo(args: argparse.Namespace) -> int:
         for key, value in (
             ("power_weight", args.curriculum_power_weight),
             ("allocation_weight", args.curriculum_allocation_weight),
+            ("cube_weight", args.curriculum_cube_weight),
             ("power_floor", power_floor),
             ("power_floor_weight", power_floor_weight),
             ("auxiliary_coef", args.auxiliary_coef),
@@ -732,27 +890,110 @@ def cmd_train_ppo(args: argparse.Namespace) -> int:
             curriculum,
             **weight_overrides,
         )
+    validation_seed = (
+        args.seed + 1
+        if args.validation_seed is None
+        else args.validation_seed
+    )
+    if args.gate_seeds is None:
+        promotion_seeds = tuple(
+            validation_seed + offset
+            for offset in (1, 2, 3, 4)
+        )
+    else:
+        try:
+            promotion_seeds = tuple(
+                int(value.strip())
+                for value in args.gate_seeds.split(",")
+                if value.strip()
+            )
+        except ValueError:
+            print("--gate-seeds must be comma-separated integers", file=sys.stderr)
+            return 2
+        if not promotion_seeds:
+            print("--gate-seeds cannot be empty", file=sys.stderr)
+            return 2
+    if args.exam_seeds is None:
+        exam_seeds = resolve_exam_seeds(
+            validation_seed=validation_seed,
+            promotion_seeds=promotion_seeds,
+        )
+    else:
+        try:
+            exam_seeds = tuple(
+                int(value.strip())
+                for value in args.exam_seeds.split(",")
+                if value.strip()
+            )
+        except ValueError:
+            print("--exam-seeds must be comma-separated integers", file=sys.stderr)
+            return 2
+        if not exam_seeds:
+            print("--exam-seeds cannot be empty", file=sys.stderr)
+            return 2
+    gate_matches = 0 if args.experiment_budget == "smoke" else args.gate_matches
+    if gate_matches >= 2:
+        seed_blockers = evaluation_seed_blockers(
+            validation_seed=validation_seed,
+            promotion_seeds=promotion_seeds,
+            exam_seeds=exam_seeds,
+        )
+        if seed_blockers:
+            print("; ".join(seed_blockers), file=sys.stderr)
+            return 2
+    minimum_training_samples = (
+        0
+        if args.experiment_budget == "smoke"
+        else args.min_training_samples
+    )
 
     config = PPOConfig(
+        seed=args.seed,
+        validation_seed=validation_seed,
+        promotion_seeds=promotion_seeds,
+        exam_seeds=exam_seeds,
+        minimum_training_samples=minimum_training_samples,
         updates=args.updates,
         matches_per_update=args.matches,
         parallel_envs=args.parallel_envs,
+        parallel_rollout_workers=args.parallel_rollout_workers,
         epochs=args.epochs,
         minibatch=args.minibatch,
+        gamma=args.gamma,
+        clip=args.clip,
+        max_grad_norm=args.max_grad_norm,
+        lam=args.lam,
+        entropy_coef=args.entropy_coef,
         target_kl=args.target_kl,
         lr=args.lr,
         device=args.device,
+        opponent_device=args.opponent_device,
+        d_model=args.d_model,
+        layers=args.layers,
+        heads=args.heads,
         eval_every=args.eval_every,
         eval_matches=args.eval_matches,
+        snapshot_every=args.snapshot_every,
         league=league,
         alternate_decks=bool(args.opponent_deck),
         trace_matches=args.trace_matches,
         min_retreat_turn=args.min_retreat_turn,
+        min_snap_turn=args.min_snap_turn,
+        allow_end_turn_with_play=args.allow_end_turn_with_play,
+        snap_retreat_only=args.snap_retreat_only,
+        block_snap=args.block_snap,
         exploration=args.exploration,
         learner_temperature=args.learner_temperature,
         learner_mix=args.learner_mix,
         bc_coef=args.bc_coef,
         bc_batch=args.bc_batch,
+        bc_steps_per_update=args.bc_steps_per_update,
+        bc_snap_negative_multiplier=(
+            args.bc_snap_negative_multiplier
+        ),
+        bc_retreat_negative_multiplier=(
+            args.bc_retreat_negative_multiplier
+        ),
         separate_critic=args.separate_critic,
         critic_warmup=args.critic_warmup,
         critic_epochs=args.critic_epochs,
@@ -760,9 +1001,22 @@ def cmd_train_ppo(args: argparse.Namespace) -> int:
         critic_device=args.critic_device,
         pfsp_floor=args.pfsp_floor,
         hard_deck_threshold=args.hard_deck_threshold,
-        gate_matches=args.gate_matches,
+        gate_matches=gate_matches,
         gate_min_gain=args.gate_min_gain,
         gate_min_champion_rate=args.gate_min_champion_rate,
+        production_floor=production_floor,
+        reset_history=args.reset_history,
+        phase_log=args.phase_log,
+        profile_evidence_eligible=(
+            training_profile.evidence_eligible
+            if training_profile is not None
+            else None
+        ),
+        actual_quota_required=(
+            training_profile.actual_quota_required
+            if training_profile is not None
+            else None
+        ),
         hybrid_margin=args.hybrid_margin,
         long_horizon_coef=args.long_horizon_coef,
         curriculum=curriculum,
@@ -775,6 +1029,23 @@ def cmd_train_ppo(args: argparse.Namespace) -> int:
         if args.bc_dataset
         else None
     )
+    opponent_library = None
+    if args.opponent_library:
+        from snapbot.ml.opponent_library import (
+            OpponentLibrary,
+            opponent_library_evidence_blockers,
+        )
+
+        opponent_library = OpponentLibrary.load(
+            Path(args.opponent_library)
+        )
+        if args.experiment_budget == "evidence":
+            library_blockers = opponent_library_evidence_blockers(
+                opponent_library
+            )
+            if library_blockers:
+                print("; ".join(library_blockers), file=sys.stderr)
+                return 2
     metadata = {
         "catalogue_version": catalog_version,
         "deck_path": str(Path(args.deck).resolve()) if args.deck else None,
@@ -811,29 +1082,57 @@ def cmd_train_ppo(args: argparse.Namespace) -> int:
             if opponent_decks is not None
             else 1
         ),
+        "opponent_weights": {
+            "self": league.latest_weight,
+            "history": league.history_weight,
+            "calibrated": league.calibrated_weight,
+        },
+        "experiment_budget": args.experiment_budget,
+        "minimum_training_samples": minimum_training_samples,
+        "training_profile": (
+            training_profile.name if training_profile is not None else None
+        ),
+        "training_profile_evidence_eligible": (
+            training_profile.evidence_eligible
+            if training_profile is not None
+            else None
+        ),
+        "training_profile_actual_quota_required": (
+            training_profile.actual_quota_required
+            if training_profile is not None
+            else None
+        ),
+        "validation_seed": validation_seed,
+        "promotion_seeds": list(promotion_seeds),
+        "exam_seeds": list(exam_seeds),
         "deck_pool": deck_pool_manifest,
         "training_location_pool": (
             list(training_locations) if training_locations else None
         ),
     }
-    result = train_ppo(
-        config=config,
-        output_dir=Path(args.out),
-        resume=Path(args.resume) if args.resume else None,
-        warm_start=(
-            Path(args.warm_start) if args.warm_start else None
-        ),
-        registry=registry,
-        deck=fixed_deck,
-        training_decks=training_decks,
-        training_deck_weights=training_deck_weights,
-        opponent_decks=opponent_decks,
-        evaluation_decks=evaluation_decks,
-        strategy=strategy,
-        opponent_agents=opponent_agents,
-        bc_dataset=bc_dataset,
-        metadata=metadata,
-    )
+    try:
+        result = train_ppo(
+            config=config,
+            output_dir=Path(args.out),
+            resume=Path(args.resume) if args.resume else None,
+            warm_start=(
+                Path(args.warm_start) if args.warm_start else None
+            ),
+            registry=registry,
+            deck=fixed_deck,
+            training_decks=training_decks,
+            training_deck_weights=training_deck_weights,
+            opponent_decks=opponent_decks,
+            evaluation_decks=evaluation_decks,
+            strategy=strategy,
+            opponent_agents=opponent_agents,
+            bc_dataset=bc_dataset,
+            metadata=metadata,
+            opponent_library=opponent_library,
+        )
+    except ValueError as error:
+        print(str(error), file=sys.stderr)
+        return 2
     print(json.dumps({k: v for k, v in result.items() if k != "history"}, indent=2))
     return 0
 
@@ -1122,6 +1421,27 @@ def _build_autoplay_policy(
     online_learning: bool,
 ):
     if policy_manifest.get("class") == (
+        "snapbot.ml.policy_agent.SnapRetreatAgent"
+    ):
+        from snapbot.ml.policy_agent import SnapRetreatAgent
+
+        return SnapRetreatAgent(
+            model,
+            registry=registry,
+            device=device,
+            deterministic=not online_learning,
+            block_snap=bool(policy_manifest.get("block_snap", False)),
+            min_retreat_turn=int(
+                policy_manifest.get("min_retreat_turn", 0)
+            ),
+            allow_end_turn_with_play=bool(
+                policy_manifest.get(
+                    "allow_end_turn_with_play",
+                    False,
+                )
+            ),
+        )
+    if policy_manifest.get("class") == (
         "snapbot.ml.hybrid.ConfidenceHybridAgent"
     ):
         from snapbot.ml.hybrid import ConfidenceHybridAgent
@@ -1324,6 +1644,83 @@ def _load_task_binding_policy(
     )
 
 
+def cmd_shadow_promote(args: argparse.Namespace) -> int:
+    from snapbot.live.shadow_gate import (
+        _signed_cubes,
+        build_promotion_manifest,
+    )
+
+    def load_json(path: Path) -> dict:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict):
+            raise ValueError(f"{path} must contain a JSON object")
+        return payload
+
+    shadow = load_json(Path(args.shadow_gate))
+    production = load_json(Path(args.production_floor))
+    exam = load_json(Path(args.exam_result))
+    shadow_passed = bool(shadow.get("passed", False))
+    shadow_blockers = tuple(str(item) for item in shadow.get("blockers", ()))
+    if not shadow_passed and shadow_blockers == (
+        "paired deterministic exam outcomes are missing",
+    ):
+        live_outcomes = shadow.get("outcomes") or ()
+        paired = exam.get("paired_outcomes") or {}
+        consistent = bool(live_outcomes) and all(
+            str(row.get("match_index")) in paired
+            and _signed_cubes(row.get("winner"), row.get("cubes"))
+            == _signed_cubes(
+                paired[str(row.get("match_index"))].get("winner"),
+                paired[str(row.get("match_index"))].get("cubes"),
+            )
+            for row in live_outcomes
+        )
+        shadow_passed = consistent
+    production_passed = bool(
+        production.get(
+            "production_floor_passed",
+            production.get("accepted", False),
+        )
+    )
+    exam_passed = bool(
+        exam.get(
+            "exam_split_passed",
+            exam.get("passed", exam.get("accepted", False)),
+        )
+    )
+    previous_champion = Path(args.previous_champion)
+    if not previous_champion.is_file():
+        raise ValueError(
+            f"previous champion archive not found: {previous_champion}"
+        )
+    previous_hash = hashlib.sha256(
+        previous_champion.read_bytes()
+    ).hexdigest()
+    if args.previous_champion_sha256 != previous_hash:
+        raise ValueError(
+            "previous champion hash does not match archive checkpoint"
+        )
+    manifest = build_promotion_manifest(
+        policy_class=args.policy_class,
+        strategy=None,
+        block_snap=bool(args.block_snap),
+        production_floor_passed=production_passed,
+        exam_split_passed=exam_passed,
+        shadow_gate_passed=shadow_passed,
+        checkpoint_sha256=args.checkpoint_sha256,
+        previous_champion_path=str(previous_champion.resolve()),
+        previous_champion_sha256=previous_hash,
+    )
+    output = Path(args.out)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    print(json.dumps(manifest, indent=2, ensure_ascii=False))
+    return 0 if manifest["live_use_allowed"] else 1
+
+
 def _default_deck_strategy_path(deck_path: Path) -> Path:
     path = Path(deck_path)
     if path.name.lower().endswith(".deck.json"):
@@ -1373,10 +1770,13 @@ def cmd_autoplay(args: argparse.Namespace) -> int:
         return 2
     task_config = None
     if args.auto_clan_bounties:
-        if mode.key != "ranked" and not mode.key.startswith("conquest-"):
+        if (
+            mode.key not in {"ranked", "ai-test"}
+            and mode.navigation != "conquest"
+        ):
             print(
-                "automatic clan bounties are supported only in ranked "
-                "and conquest modes",
+                "automatic clan bounties are supported only in ranked, "
+                "trial grounds, and conquest modes",
                 file=sys.stderr,
             )
             return 2
@@ -1435,6 +1835,11 @@ def cmd_autoplay(args: argparse.Namespace) -> int:
     device = resolve_device(args.device)
     model = SnapPolicy.load(checkpoint).to(device)
     vocab = _load_model_vocab(model_dir, registry)
+    policy_manifest = (
+        manifest.get("policy", {})
+        if isinstance(manifest, dict)
+        else {}
+    )
     strategy_path = (
         Path(args.deck_strategy)
         if args.deck_strategy
@@ -1445,6 +1850,8 @@ def cmd_autoplay(args: argparse.Namespace) -> int:
         if strategy_path.exists()
         else None
     )
+    if not bool(policy_manifest.get("use_deck_strategy", True)):
+        strategy = None
     strategy_model_id = (
         manifest.get("strategy_id")
         if isinstance(manifest, dict)
@@ -1496,11 +1903,6 @@ def cmd_autoplay(args: argparse.Namespace) -> int:
         )
         if args.online_learning
         else None
-    )
-    policy_manifest = (
-        manifest.get("policy", {})
-        if isinstance(manifest, dict)
-        else {}
     )
     if policy_manifest.get("class") == (
         "snapbot.ml.hybrid.ConfidenceHybridAgent"
@@ -1584,38 +1986,62 @@ def cmd_autoplay(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
-    shadow_strategy_path = (
-        Path(args.shadow_strategy)
-        if args.shadow_strategy
-        else strategy_path
+    shadow_strategy_none = bool(
+        getattr(args, "shadow_strategy_none", False)
     )
-    shadow_strategy = strategy
-    if (
-        shadow_strategy_path is not None
-        and shadow_strategy_path != strategy_path
-    ):
-        shadow_strategy = (
-            DeckStrategy.load(shadow_strategy_path)
-            if shadow_strategy_path.exists()
-            else None
+    if shadow_strategy_none:
+        shadow_strategy_path = None
+        shadow_strategy = None
+    else:
+        shadow_strategy_path = (
+            Path(args.shadow_strategy)
+            if args.shadow_strategy
+            else strategy_path
         )
-    shadow_policy = (
-        PolicyAgent(
-            SnapPolicy.load(shadow_checkpoint).to(device),
-            registry=registry,
-            vocab=(
-                _load_model_vocab(shadow_checkpoint.parent, registry)
-                if shadow_checkpoint is not None
+        shadow_strategy = strategy
+        if (
+            shadow_strategy_path is not None
+            and shadow_strategy_path != strategy_path
+        ):
+            shadow_strategy = (
+                DeckStrategy.load(shadow_strategy_path)
+                if shadow_strategy_path.exists()
                 else None
-            ),
-            device=device,
-            deterministic=True,
-            name="shadow-allocation-candidate",
-            strategy=shadow_strategy,
+            )
+    shadow_policy = None
+    if shadow_checkpoint is not None:
+        shadow_model = SnapPolicy.load(shadow_checkpoint).to(device)
+        shadow_manifest_path = shadow_checkpoint.with_name("model.json")
+        shadow_policy_manifest = (
+            json.loads(
+                shadow_manifest_path.read_text(encoding="utf-8")
+            ).get("policy", {})
+            if shadow_manifest_path.is_file()
+            else {}
         )
-        if shadow_checkpoint is not None
-        else None
-    )
+        if shadow_strategy_none and (
+            shadow_policy_manifest.get("class")
+            != "snapbot.ml.policy_agent.SnapRetreatAgent"
+            or not bool(shadow_policy_manifest.get("block_snap", False))
+        ):
+            print(
+                "--shadow-strategy-none requires a SnapRetreatAgent "
+                "checkpoint with block_snap=true",
+                file=sys.stderr,
+            )
+            return 2
+        shadow_policy = _build_autoplay_policy(
+            shadow_model,
+            registry=registry,
+            vocab=_load_model_vocab(
+                shadow_checkpoint.parent,
+                registry,
+            ),
+            strategy=shadow_strategy,
+            device=device,
+            policy_manifest=shadow_policy_manifest,
+            online_learning=False,
+        )
     teacher_strategy_path = (
         Path(args.teacher_strategy)
         if args.teacher_strategy
@@ -1688,6 +2114,7 @@ def cmd_autoplay(args: argparse.Namespace) -> int:
                 else "allocation-teacher"
             ),
             metadata=live_metadata,
+            expected_cards=tuple(deck_config.card_def_ids),
         )
         if shadow_policy is not None or teacher_policy is not None
         else None
@@ -1745,6 +2172,7 @@ def cmd_autoplay(args: argparse.Namespace) -> int:
             reward_options,
             stop_file=RUNS_DIR / "STOP",
             pause_file=RUNS_DIR / "PAUSE",
+            state_file=RUNS_DIR / "reward-collection-state.json",
             on_status=lambda message: print(message, flush=True),
         )
         if reward_options.any
@@ -1848,6 +2276,7 @@ def cmd_autoplay(args: argparse.Namespace) -> int:
             learner.complete_match if learner is not None else None
         ),
         reward_collector=reward_collector,
+        collect_rewards_at_start=not args.skip_startup_reward_check,
         clan_bounty_manager=clan_bounty_manager,
     )
     try:
@@ -1872,6 +2301,25 @@ def cmd_autoplay(args: argparse.Namespace) -> int:
         "team_clash_missions_complete",
         "team_clash_no_tickets",
     } else 2
+
+
+def cmd_orchestrate(args: argparse.Namespace) -> int:
+    from snapbot.orchestration import PlanError
+    from snapbot.orchestration_runtime import orchestrate
+    from snapbot.paths import PROJECT_ROOT
+
+    try:
+        return orchestrate(
+            Path(args.plan),
+            project_root=PROJECT_ROOT,
+            output_root=Path(args.out),
+            claim_mission_rewards=args.claim_mission_rewards,
+            claim_shop_rewards=args.claim_shop_rewards,
+            claim_token_rewards=args.claim_token_rewards,
+        )
+    except PlanError as exc:
+        print(f"计划无法运行：{exc}", file=sys.stderr)
+        return 2
 
 
 def cmd_daily_token(args: argparse.Namespace) -> int:
@@ -2404,6 +2852,11 @@ def build_parser() -> argparse.ArgumentParser:
     il.add_argument("--layers", type=int, default=4)
     il.add_argument("--heads", type=int, default=4)
     il.add_argument("--device", default="cpu")
+    il.add_argument(
+        "--block-snap",
+        action="store_true",
+        help="remove Snap from IL targets and legal masks",
+    )
     il.add_argument("--deck", default=None)
     il.add_argument(
         "--generalist",
@@ -2426,14 +2879,80 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="require a new randomly initialized model with no resumed weights",
     )
+    ppo.add_argument(
+        "--training-profile",
+        choices=["smoke", "pilot", "evidence", "production"],
+        default=None,
+        help="apply a predefined evidence-scale training budget",
+    )
     ppo.add_argument("--updates", type=int, default=100)
     ppo.add_argument("--matches", type=int, default=512)
+    ppo.add_argument("--seed", type=int, default=0)
+    ppo.add_argument(
+        "--validation-seed",
+        type=int,
+        default=None,
+        help="fixed seed used for comparable in-training evaluation",
+    )
+    ppo.add_argument(
+        "--gate-seeds",
+        default=None,
+        help=(
+            "comma-separated unseen seeds for the final promotion panel; "
+            "defaults to validation seed + 1,+2,+3"
+        ),
+    )
+    ppo.add_argument(
+        "--exam-seeds",
+        default=None,
+        help=(
+            "comma-separated final exam seeds; must differ from validation "
+            "and promotion seeds, defaults to the next four free seeds"
+        ),
+    )
+    ppo.add_argument(
+        "--experiment-budget",
+        choices=["smoke", "evidence"],
+        default="evidence",
+        help=(
+            "evidence runs enforce a minimum learner-decision budget; "
+            "smoke disables that check for wiring and failure tests"
+        ),
+    )
+    ppo.add_argument(
+        "--min-training-samples",
+        type=int,
+        default=100_000,
+        help="minimum planned learner decisions for an evidence run",
+    )
     ppo.add_argument("--parallel-envs", type=int, default=16)
+    ppo.add_argument(
+        "--parallel-rollout-workers",
+        type=int,
+        default=4,
+        help=(
+            "process workers for quota-required rollouts; zero keeps "
+            "parallel environments in the training process"
+        ),
+    )
     ppo.add_argument("--epochs", type=int, default=4)
     ppo.add_argument("--minibatch", type=int, default=128)
+    ppo.add_argument("--gamma", type=float, default=1.0)
+    ppo.add_argument("--clip", type=float, default=0.2)
+    ppo.add_argument("--max-grad-norm", type=float, default=1.0)
+    ppo.add_argument("--lam", type=float, default=0.95)
+    ppo.add_argument("--entropy-coef", type=float, default=0.01)
     ppo.add_argument("--target-kl", type=float, default=0.03)
     ppo.add_argument("--lr", type=float, default=1e-4)
     ppo.add_argument("--device", default="auto")
+    ppo.add_argument(
+        "--opponent-device",
+        default=None,
+        help="device for frozen/scripted opponent agents; defaults to --device",
+    )
+    ppo.add_argument("--d-model", type=int, default=128)
+    ppo.add_argument("--layers", type=int, default=4)
+    ppo.add_argument("--heads", type=int, default=4)
     ppo.add_argument(
         "--generalist",
         action="store_true",
@@ -2448,6 +2967,14 @@ def build_parser() -> argparse.ArgumentParser:
     opponent = ppo.add_mutually_exclusive_group()
     opponent.add_argument("--opponent-pool", default="same-deck")
     opponent.add_argument("--opponent-deck", default=None)
+    opponent.add_argument(
+        "--opponent-decks-json",
+        default=None,
+        help=(
+            "load opponent decks from a deck_stats.json report instead of "
+            "refreshing the live SnapComplete meta"
+        ),
+    )
     ppo.add_argument(
         "--opponent-limit",
         type=int,
@@ -2471,17 +2998,102 @@ def build_parser() -> argparse.ArgumentParser:
         default="league",
         help="replace league sampling with a fixed simulator opponent pool",
     )
+    ppo.add_argument("--opponent-self-weight", type=float, default=0.3)
+    ppo.add_argument("--opponent-history-weight", type=float, default=0.3)
+    ppo.add_argument("--opponent-history-size", type=int, default=8)
+    ppo.add_argument(
+        "--opponent-calibrated-weight",
+        type=float,
+        default=0.4,
+    )
+    ppo.add_argument(
+        "--opponent-library",
+        default=None,
+        help=(
+            "JSON opponent library whose train split defines calibrated "
+            "league entries"
+        ),
+    )
     ppo.add_argument("--catalog-root", default=str(DATA_DIR / "catalog"))
+    ppo.add_argument(
+        "--training-locations",
+        default=None,
+        help="comma-separated active location subset for targeted training",
+    )
     ppo.add_argument("--eval-every", type=int, default=20)
     ppo.add_argument("--eval-matches", type=int, default=800)
+    ppo.add_argument(
+        "--snapshot-every",
+        type=int,
+        default=0,
+        help=(
+            "optionally save periodic checkpoints every N updates; "
+            "zero keeps only best.pt and latest.pt"
+        ),
+    )
     ppo.add_argument("--trace-matches", action="store_true")
     ppo.add_argument("--min-retreat-turn", type=int, default=5)
+    ppo.add_argument("--min-snap-turn", type=int, default=0)
+    ppo.add_argument(
+        "--allow-end-turn-with-play",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help=(
+            "let the learner deliberately pass even when an affordable legal "
+            "play exists"
+        ),
+    )
+    ppo.add_argument(
+        "--snap-retreat-only",
+        action="store_true",
+        help=(
+            "train only between the expert continuation action and legal "
+            "Snap/retreat choices"
+        ),
+    )
+    ppo.add_argument(
+        "--block-snap",
+        action="store_true",
+        help="temporarily remove Snap from learner and pure-policy choices",
+    )
     ppo.add_argument("--exploration", type=float, default=0.15)
     ppo.add_argument("--learner-temperature", type=float, default=0.5)
     ppo.add_argument("--learner-mix", type=float, default=0.1)
     ppo.add_argument("--bc-dataset", default=None)
-    ppo.add_argument("--bc-coef", type=float, default=0.2)
+    ppo.add_argument(
+        "--bc-coef",
+        type=float,
+        default=0.0,
+        help=(
+            "optional BC auxiliary weight; disabled by default after "
+            "the bootstrap phase"
+        ),
+    )
     ppo.add_argument("--bc-batch", type=int, default=128)
+    ppo.add_argument(
+        "--bc-steps-per-update",
+        type=int,
+        default=1,
+        help="number of behaviour-cloning batches per PPO update",
+    )
+    ppo.add_argument(
+        "--bc-snap-negative-multiplier",
+        type=float,
+        default=1.0,
+        help=(
+            "relative BC weight for expert examples that did not Snap "
+            "while Snap was legal"
+        ),
+    )
+    ppo.add_argument(
+        "--bc-retreat-negative-multiplier",
+        type=float,
+        default=1.0,
+        help=(
+            "relative BC weight for expert examples that did not retreat "
+            "while retreat was legal"
+        ),
+    )
     ppo.add_argument(
         "--separate-critic",
         action=argparse.BooleanOptionalAction,
@@ -2493,9 +3105,17 @@ def build_parser() -> argparse.ArgumentParser:
     ppo.add_argument("--critic-device", default="auto")
     ppo.add_argument("--pfsp-floor", type=float, default=0.05)
     ppo.add_argument("--hard-deck-threshold", type=float, default=0.55)
-    ppo.add_argument("--gate-matches", type=int, default=800)
+    ppo.add_argument("--gate-matches", type=int, default=1000)
     ppo.add_argument("--gate-min-gain", type=float, default=0.03)
     ppo.add_argument("--gate-min-champion-rate", type=float, default=0.55)
+    ppo.add_argument(
+        "--production-floor",
+        default=None,
+        help=(
+            "JSON file with absolute candidate_win_rate and "
+            "candidate_mean_cubes promotion floors"
+        ),
+    )
     ppo.add_argument("--hybrid-margin", type=float, default=0.5)
     ppo.add_argument(
         "--curriculum-stage",
@@ -2508,6 +3128,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=None,
     )
+    ppo.add_argument("--curriculum-cube-weight", type=float, default=None)
     ppo.add_argument("--curriculum-power-floor", type=float, default=None)
     ppo.add_argument(
         "--curriculum-power-floor-weight",
@@ -2521,6 +3142,19 @@ def build_parser() -> argparse.ArgumentParser:
         default=0.2,
     )
     ppo.add_argument("--curriculum-baseline", default=None)
+    ppo.add_argument(
+        "--reset-history",
+        action="store_true",
+        help=(
+            "start a new experiment from resumed weights without "
+            "inheriting prior episode/history evidence"
+        ),
+    )
+    ppo.add_argument(
+        "--phase-log",
+        action="store_true",
+        help="print rollout and PPO update phase timing to the run log",
+    )
     ppo.set_defaults(func=cmd_train_ppo)
 
     ev = sub.add_parser("eval", help="evaluate a checkpoint or the greedy baseline")
@@ -2603,10 +3237,16 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="trial candidate evaluated in shadow mode; never controls input",
     )
-    autoplay.add_argument(
+    shadow_strategy_group = autoplay.add_mutually_exclusive_group()
+    shadow_strategy_group.add_argument(
         "--shadow-strategy",
         default=None,
         help="strategy used only by the shadow candidate",
+    )
+    shadow_strategy_group.add_argument(
+        "--shadow-strategy-none",
+        action="store_true",
+        help="explicit pure shadow candidate with no deck strategy",
     )
     autoplay.add_argument(
         "--teacher-strategy",
@@ -2652,11 +3292,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="claim the free daily token pack after the 3:00 refresh",
     )
     autoplay.add_argument(
+        "--skip-startup-reward-check",
+        action="store_true",
+        help=(
+            "do not repeat reward checks before the first match; rewards "
+            "are still collected after a completed match"
+        ),
+    )
+    autoplay.add_argument(
         "--auto-clan-bounties",
         action="store_true",
         help=(
             "keep three clan bounty tasks active and prefer task progress "
-            "during ranked or conquest matches"
+            "during ranked, trial grounds, or conquest matches"
         ),
     )
     autoplay.add_argument(
@@ -2677,6 +3325,46 @@ def build_parser() -> argparse.ArgumentParser:
     autoplay.add_argument("--online-minibatch", type=int, default=128)
     autoplay.add_argument("--online-epochs", type=int, default=1)
     autoplay.set_defaults(func=cmd_autoplay)
+
+    orchestrate = sub.add_parser(
+        "orchestrate",
+        help="run an ordered autoplay plan one safe match at a time",
+    )
+    orchestrate.add_argument("--plan", required=True)
+    orchestrate.add_argument(
+        "--out",
+        default=str(RUNS_DIR / "autoplay" / "plans" / "current"),
+    )
+    orchestrate.add_argument("--claim-mission-rewards", action="store_true")
+    orchestrate.add_argument("--claim-shop-rewards", action="store_true")
+    orchestrate.add_argument("--claim-token-rewards", action="store_true")
+    orchestrate.set_defaults(func=cmd_orchestrate)
+
+    shadow_promote = sub.add_parser(
+        "shadow-promote",
+        help="write a fail-closed promotion manifest from shadow evidence",
+    )
+    shadow_promote.add_argument("--shadow-gate", required=True)
+    shadow_promote.add_argument("--production-floor", required=True)
+    shadow_promote.add_argument("--exam-result", required=True)
+    shadow_promote.add_argument("--previous-champion", required=True)
+    shadow_promote.add_argument(
+        "--previous-champion-sha256",
+        required=True,
+    )
+    shadow_promote.add_argument("--checkpoint-sha256", required=True)
+    shadow_promote.add_argument(
+        "--policy-class",
+        default="model_only_no_snap",
+    )
+    shadow_promote.add_argument(
+        "--no-block-snap",
+        dest="block_snap",
+        action="store_false",
+    )
+    shadow_promote.set_defaults(block_snap=True)
+    shadow_promote.add_argument("--out", required=True)
+    shadow_promote.set_defaults(func=cmd_shadow_promote)
 
     daily_token = sub.add_parser(
         "daily-token",

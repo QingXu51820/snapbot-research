@@ -956,6 +956,17 @@ def test_control_center_dismisses_connection_status_error() -> None:
         def inspect(self):
             return {"controller": False}
 
+        def battle(self):
+            return BridgeBattleState(
+                1,
+                1,
+                False,
+                1,
+                "ConquestSilver",
+                [],
+                [],
+            )
+
         def ui(self):
             return [
                 {
@@ -1835,8 +1846,7 @@ def test_control_center_retries_rejected_play_without_ending_turn() -> None:
     result = center.play_until_end(before, max_decisions=10)
 
     assert result["ok"]
-    assert executor.actions
-    assert all(action is ActionType.PLAY for action in executor.actions)
+    assert executor.actions == [ActionType.PLAY, ActionType.END_TURN]
     assert len(policy.calls) >= 1
     event = result["log"][0]
     assert event["attempt_id"] == 1
@@ -1845,7 +1855,69 @@ def test_control_center_retries_rejected_play_without_ending_turn() -> None:
     assert event["state_advanced"] is True
 
 
-def test_control_center_stops_after_repeated_rejected_plays() -> None:
+def test_control_center_recovers_when_observation_has_no_actions(
+    monkeypatch,
+) -> None:
+    import snapbot.live.control as control_module
+
+    monkeypatch.setattr(
+        control_module,
+        "EMPTY_TURN_RECOVERY_SECONDS",
+        0.0,
+    )
+
+    class Source:
+        def observe(self):
+            return GameObservation(
+                "ended",
+                2,
+                LivePhase.MATCH_ENDED,
+            )
+
+    class Executor:
+        def __init__(self):
+            self.actions = []
+
+        def execute(self, action, observation):
+            self.actions.append(action.type)
+            return "submitted end turn: end turn submitted"
+
+    class NoDecisionPolicy:
+        def act(self, observation, available):
+            raise AssertionError("model must not be called for a forced pass")
+
+    for legal_actions in (
+        [ActionRef("end_turn", "end_turn")],
+        [],
+    ):
+        observation = GameObservation(
+            "final",
+            1,
+            LivePhase.IN_MATCH,
+            turn=6,
+            energy=1,
+            hand=[],
+            board=[[[], [], []], [[], [], []]],
+            locations=[{"def_id": "Ruins"}] * 3,
+            legal_actions=legal_actions,
+        )
+        executor = Executor()
+        center = LiveControlCenter(
+            source=Source(),
+            pointer=RecordingPointer(),
+            policy=NoDecisionPolicy(),
+            window=lambda: Rect(0, 0, 1000, 800),
+            sleep=lambda _seconds: None,
+        )
+        center.executor = executor
+
+        result = center.play_until_end(observation, max_decisions=2)
+
+        assert result["ok"] is True
+        assert executor.actions == [ActionType.END_TURN]
+
+
+def test_control_center_blacklists_definitive_rejected_play_for_turn() -> None:
     legal_actions = [
         ActionRef(
             f"play:{slot}:0",
@@ -1901,9 +1973,16 @@ def test_control_center_stops_after_repeated_rejected_plays() -> None:
     class FirstPlayPolicy:
         def act(self, observation, available):
             return next(
-                action
-                for action in available
-                if action.type is ActionType.PLAY
+                (
+                    action
+                    for action in available
+                    if action.type is ActionType.PLAY
+                ),
+                next(
+                    action
+                    for action in available
+                    if action.type is ActionType.END_TURN
+                ),
             )
 
     center = LiveControlCenter(
@@ -1920,7 +1999,7 @@ def test_control_center_stops_after_repeated_rejected_plays() -> None:
 
     assert result["ok"] is True
     assert result["reason"] == "match ended"
-    assert executor.actions
+    assert executor.actions == [ActionType.PLAY]
 
 
 def test_control_center_transient_zone_failures_do_not_exhaust_budget() -> None:
@@ -1988,9 +2067,16 @@ def test_control_center_transient_zone_failures_do_not_exhaust_budget() -> None:
     class FirstPlayPolicy:
         def act(self, observation, available):
             return next(
-                action
-                for action in available
-                if action.type is ActionType.PLAY
+                (
+                    action
+                    for action in available
+                    if action.type is ActionType.PLAY
+                ),
+                next(
+                    action
+                    for action in available
+                    if action.type is ActionType.END_TURN
+                ),
             )
 
     source = Source()
@@ -2008,8 +2094,9 @@ def test_control_center_transient_zone_failures_do_not_exhaust_budget() -> None:
 
     assert result["ok"] is True
     assert result["reason"] == "match ended"
-    assert result["decisions"] == 0
+    assert result["decisions"] <= 1
     assert executor.actions
+    assert 0 < executor.actions.count(ActionType.PLAY) <= 8
 
 
 def test_control_center_does_not_end_turn_when_bridge_late_shows_play() -> None:
@@ -2793,6 +2880,82 @@ def test_bridge_start_responds_to_reconnect_within_three_seconds(
     assert error is None
     assert observation is not None
     assert observation.phase == LivePhase.IN_MATCH
+
+
+def test_wait_for_in_match_recovers_from_stuck_load_overlay(monkeypatch):
+    import snapbot.live.control as control_module
+
+    monkeypatch.setattr(control_module, "MATCH_LOAD_STUCK_SECONDS", 0.0)
+
+    class Bridge:
+        def __init__(self):
+            self.cancelled = False
+            self.clicks = []
+
+        def ui(self):
+            if not self.cancelled:
+                return [
+                    {
+                        "instance_id": 70,
+                        "path": (
+                            "MatchLoadViewController/Canvas-MatchLoad/"
+                            "ViewAnchor/"
+                            "MatchLoadOverlay_ConquestMode_Silver(Clone)/"
+                            "FooterAnchor/Footer_BackButton/btn_hex_red"
+                        ),
+                        "label": "Cancel",
+                        "interactable": True,
+                    }
+                ]
+            return []
+
+        def click(self, instance_id):
+            self.clicks.append(instance_id)
+            self.cancelled = True
+            return "OK"
+
+        def inspect(self):
+            return {"controller": False}
+
+        def battle(self):
+            return BridgeBattleState(
+                1,
+                1,
+                False,
+                1,
+                "ConquestSilver",
+                [],
+                [],
+            )
+
+    class Source:
+        def observe(self):
+            if not bridge.cancelled:
+                return GameObservation(
+                    "menu",
+                    1,
+                    LivePhase.MENU,
+                )
+            return GameObservation(
+                "silver",
+                2,
+                LivePhase.IN_MATCH,
+            )
+
+    bridge = Bridge()
+    center = LiveControlCenter(
+        source=Source(),
+        bridge=bridge,
+        policy=None,
+        poll_interval=0,
+        sleep=lambda _seconds: None,
+    )
+    gold = next(item for item in LIVE_MODES if item.key == "conquest-gold")
+
+    observation = center.wait_for_in_match(gold, timeout=1.0)
+
+    assert observation.phase == LivePhase.IN_MATCH
+    assert bridge.clicks == [70]
 
 
 def test_wait_for_in_match_clicks_reconnect_button() -> None:

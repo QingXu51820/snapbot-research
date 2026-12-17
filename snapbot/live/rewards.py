@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
+import json
 from pathlib import Path
 import sys
 import time as time_module
@@ -138,6 +139,7 @@ class RewardCollector:
         timeout: float = 20.0,
         on_status: Callable[[str], None] | None = None,
         click_control: Callable[[int], None] | None = None,
+        state_file: Path | None = None,
     ):
         self.bridge = bridge
         self.options = options
@@ -149,8 +151,47 @@ class RewardCollector:
         self.timeout = float(timeout)
         self.on_status = on_status or (lambda _message: None)
         self.click_control = click_control or self._click_bridge_control
+        self.state_file = state_file
         self._handled_shop_slot: str | None = None
         self._handled_token_slot: str | None = None
+        self._load_refresh_state()
+
+    def _load_refresh_state(self) -> None:
+        if self.state_file is None or not self.state_file.exists():
+            return
+        try:
+            payload = json.loads(
+                self.state_file.read_text(encoding="utf-8-sig")
+            )
+        except (OSError, json.JSONDecodeError):
+            return
+        if isinstance(payload.get("shop_slot"), str):
+            self._handled_shop_slot = payload["shop_slot"]
+        if isinstance(payload.get("token_slot"), str):
+            self._handled_token_slot = payload["token_slot"]
+
+    def _save_refresh_state(self) -> None:
+        if self.state_file is None:
+            return
+        try:
+            self.state_file.parent.mkdir(parents=True, exist_ok=True)
+            temporary = self.state_file.with_suffix(
+                self.state_file.suffix + ".tmp"
+            )
+            temporary.write_text(
+                json.dumps(
+                    {
+                        "shop_slot": self._handled_shop_slot,
+                        "token_slot": self._handled_token_slot,
+                    },
+                    indent=2,
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            temporary.replace(self.state_file)
+        except OSError:
+            pass
 
     def collect(self) -> RewardCollectionReport:
         report = RewardCollectionReport(events=[])
@@ -185,6 +226,7 @@ class RewardCollector:
             and window.shop_slot.isoformat() != self._handled_shop_slot
         ):
             self._handled_shop_slot = window.shop_slot.isoformat()
+            self._save_refresh_state()
             self._collect_shop_rewards(report, window)
         if self._control_requested() == "stop_requested":
             self._event(
@@ -199,6 +241,8 @@ class RewardCollector:
             and window.token_slot is not None
             and window.token_slot.isoformat() != self._handled_token_slot
         ):
+            self._handled_token_slot = window.token_slot.isoformat()
+            self._save_refresh_state()
             self._collect_token_reward(report, window)
         return report
 
@@ -792,6 +836,7 @@ class RewardCollector:
                     detail = "free token claim still visible"
             if status != "unconfirmed":
                 self._handled_token_slot = slot
+                self._save_refresh_state()
             self._event(
                 report,
                 "token",

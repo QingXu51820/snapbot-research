@@ -59,6 +59,7 @@ class AutoplaySupervisor:
             Callable[[dict[str, Any]], dict[str, Any] | None] | None
         ) = None,
         reward_collector=None,
+        collect_rewards_at_start: bool = True,
         clan_bounty_manager=None,
         sleep: Callable[[float], None] = time.sleep,
     ):
@@ -81,6 +82,7 @@ class AutoplaySupervisor:
         self.on_match_start = on_match_start
         self.on_match_complete = on_match_complete
         self.reward_collector = reward_collector
+        self.collect_rewards_at_start = bool(collect_rewards_at_start)
         self.clan_bounty_manager = clan_bounty_manager
         self.sleep = sleep
         self._conquest_run_locked = False
@@ -88,7 +90,8 @@ class AutoplaySupervisor:
     def run(self, *, max_matches: int) -> AutoplayResult:
         self.output_dir.mkdir(parents=True, exist_ok=True)
         result = AutoplayResult()
-        result.reward_claims.extend(self._collect_rewards())
+        if self.collect_rewards_at_start:
+            result.reward_claims.extend(self._collect_rewards())
         restarts = 0
         consecutive_restarts = 0
         soft_recoveries = 0

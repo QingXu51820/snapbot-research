@@ -933,6 +933,8 @@ class BepInExObservationSource:
         self._active_turn = -1
         self._turn_ready = False
         self._turn_energy_limit = 0
+        self._last_ui_energy = 0
+        self._stale_ui_energy: int | None = None
         self._last_terminal_result: tuple[int | None, int] | None = None
         self.empty_turn_grace = float(empty_turn_grace)
         self.turn_start_grace = (
@@ -1013,11 +1015,12 @@ class BepInExObservationSource:
                     winner=winner,
                     cubes=cubes,
                 )
-            energy = max(0, max(battle.energy, _ui_energy(ui)))
+            bridge_energy = max(0, battle.energy)
+            ui_energy = max(0, _ui_energy(ui))
             if not battle.finished and battle.turn > 0:
                 self._last_terminal_result = None
             now = time.monotonic()
-            if (
+            turn_changed = (
                 battle.turn > 0
                 and (
                     self._active_turn < 0
@@ -1027,7 +1030,33 @@ class BepInExObservationSource:
                         and self._active_turn != 1
                     )
                 )
+            )
+            if turn_changed and self._last_ui_energy > bridge_energy:
+                # The Energy/SDButton text often stays on the previous turn's
+                # value for a few frames. Ignore that exact value until the
+                # UI changes or the bridge catches up.
+                self._stale_ui_energy = self._last_ui_energy
+            if (
+                self._active_turn < 0
+                and battle.turn == 1
+                and bridge_energy > 0
+                and ui_energy > max(2, bridge_energy)
             ):
+                # A fresh observation source can first see an old turn/match
+                # energy label. Turn one cannot start above two without a
+                # bridge-confirmed bonus.
+                self._stale_ui_energy = ui_energy
+            effective_ui_energy = ui_energy
+            if self._stale_ui_energy is not None:
+                if (
+                    ui_energy == self._stale_ui_energy
+                    and ui_energy > bridge_energy
+                ):
+                    effective_ui_energy = 0
+                else:
+                    self._stale_ui_energy = None
+            energy = max(bridge_energy, effective_ui_energy)
+            if turn_changed:
                 self._active_turn = battle.turn
                 self._turn_started_at = now
                 self._turn_ready = False
@@ -1049,6 +1078,8 @@ class BepInExObservationSource:
             digest = self._digest(inspect, ui, battle, locations)
             self._revision += 1
             if battle.finished:
+                if ui_energy > 0:
+                    self._stale_ui_energy = ui_energy
                 winner = self._terminal_winner(battle)
                 self._last_terminal_result = (
                     winner,
@@ -1064,6 +1095,8 @@ class BepInExObservationSource:
                     cubes=battle.cube_value,
                 )
             if battle.turn <= 0:
+                if ui_energy > 0:
+                    self._stale_ui_energy = ui_energy
                 self._reset_turn_tracking()
                 return GameObservation(
                     digest,
@@ -1131,7 +1164,14 @@ class BepInExObservationSource:
                 )
                 for row in end_turn_buttons
             )
-            staging_ready = end_turn_ready and not end_turn_pending
+            # "Playing..." can remain on screen after a completed reveal or
+            # turn transition. It blocks input during the start grace, but a
+            # stuck transitional label must not suppress every action forever
+            # while the bridge already reports an active, energized turn.
+            staging_ready = (
+                (end_turn_ready or self._turn_ready)
+                and not end_turn_pending
+            )
             actions: list[ActionRef] = []
             if staging_ready and self._turn_ready:
                 location_play_limits = [
@@ -1231,6 +1271,7 @@ class BepInExObservationSource:
                     and now - self._turn_started_at >= end_turn_grace
                 ):
                     actions.append(ActionRef("end_turn", "end_turn"))
+            self._last_ui_energy = ui_energy
             return GameObservation(
                 digest,
                 self._revision,

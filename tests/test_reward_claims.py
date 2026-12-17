@@ -515,6 +515,55 @@ def test_shop_collector_claims_free_daily_credits_once_per_slot() -> None:
     assert first.events[-1]["status"] == "claimed"
 
 
+def test_refresh_slots_are_shared_across_one_match_worker_processes(
+    tmp_path,
+) -> None:
+    state_file = tmp_path / "reward-collection-state.json"
+
+    def collector(hour: int):
+        now = datetime(2026, 12, 17, hour, 20, tzinfo=SHANGHAI)
+        value = RewardCollector(
+            object(),
+            RewardClaimOptions(shop=True),
+            now=lambda: now,
+            state_file=state_file,
+            sleep=lambda _seconds: None,
+        )
+        calls = []
+        value._collect_shop_rewards = (
+            lambda report, window: calls.append(window.shop_slot)
+        )
+        value.collect()
+        return calls
+
+    assert len(collector(12)) == 1
+    assert len(collector(12)) == 0
+    assert len(collector(19)) == 1
+    assert len(collector(19)) == 0
+
+    def token_collector(day: int, hour: int):
+        now = datetime(2026, 12, day, hour, 10, tzinfo=SHANGHAI)
+        value = RewardCollector(
+            object(),
+            RewardClaimOptions(token=True),
+            now=lambda: now,
+            state_file=state_file,
+            sleep=lambda _seconds: None,
+        )
+        calls = []
+        value._collect_token_reward = (
+            lambda report, window: calls.append(window.token_slot)
+        )
+        value.collect()
+        return calls
+
+    assert len(token_collector(17, 3)) == 1
+    assert len(token_collector(17, 3)) == 0
+    # The 11:00/19:00 credits refreshes do not recheck the 03:00 token.
+    assert len(token_collector(17, 12)) == 0
+    assert len(token_collector(18, 3)) == 1
+
+
 def test_shop_collector_does_not_retry_an_unconfirmed_slot() -> None:
     class Bridge:
         pass

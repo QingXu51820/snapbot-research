@@ -90,6 +90,32 @@ def test_bridge_parses_hand_locations_and_ui():
     assert ui[1]["path"] == "Canvas/btn_conquestbattle"
 
 
+def test_bridge_preserves_current_and_initial_hand_cost():
+    responses = _bridge_responses()
+    responses["BATTLE"] = (
+        "OK turn=2;energy=4;finished=False;localPlayer=1;"
+        "league=RankedIntermediate;"
+        "hand0=101:Hulk:cost2:defcost6:power12:defpower12:draggableTrue;"
+        "loc0=15:Ruins:p1=0:p2=0:winner=0;"
+        "loc1=16:Wakanda:p1=0:p2=0:winner=0;"
+        "loc2=17:Nexus:p1=0:p2=0:winner=0"
+    )
+    bridge = FakeBridge(responses)
+
+    battle = bridge.battle()
+    observation = BepInExObservationSource(
+        bridge,
+        empty_turn_grace=0,
+        turn_start_grace=0,
+    ).observe()
+
+    assert battle.hand[0]["cost"] == 2
+    assert battle.hand[0]["initial_cost"] == 6
+    assert observation is not None
+    assert observation.hand[0]["cost"] == 2
+    assert observation.hand[0]["initial_cost"] == 6
+
+
 def test_bridge_detects_and_dismisses_non_button_card_overlay():
     bridge = FakeBridge(_bridge_responses())
 
@@ -459,10 +485,7 @@ def test_bepinex_observation_waits_for_turn_start_energy_after_grace():
         "4|GameUI/Energy/SDButton|0|True",
     )
     bridge = FakeBridge(responses)
-    source = BepInExObservationSource(
-        bridge,
-        turn_start_grace=5.0,
-    )
+    source = BepInExObservationSource(bridge)
 
     stale = source.observe()
 
@@ -540,13 +563,23 @@ def test_bepinex_observation_does_not_stage_during_playing_transition():
         "EndTurnSDButton|Playing...|True"
     )
     bridge = FakeBridge(responses)
-    source = BepInExObservationSource(bridge)
+    source = BepInExObservationSource(
+        bridge,
+        turn_start_grace=5.0,
+    )
 
     observation = source.observe()
 
     assert observation is not None
     assert observation.phase == LivePhase.IN_MATCH
     assert observation.legal_actions == []
+
+    expired = BepInExObservationSource(
+        bridge,
+        turn_start_grace=0.0,
+    ).observe()
+    assert expired is not None
+    assert any(action.kind == "play" for action in expired.legal_actions)
 
 
 def test_bepinex_observation_waits_for_first_turn_energy():
@@ -609,6 +642,48 @@ def test_bepinex_observation_uses_ui_energy_when_battle_energy_is_stale():
         "play",
         "play",
     ]
+
+
+def test_observation_ignores_previous_turn_ui_energy_at_new_turn_start():
+    responses = _bridge_responses()
+    responses["BATTLE"] = (
+        "OK turn=6;energy=6;finished=False;localPlayer=1;"
+        "league=ConquestGold;"
+        "hand0=101:AntMan:cost1:defcost1:power1:defpower1:draggableTrue;"
+        "loc0=15:Ruins:p1=0:p2=0:winner=0;"
+        "loc1=16:Wakanda:p1=0:p2=0:winner=0;"
+        "loc2=17:Nexus:p1=0:p2=0:winner=0"
+    )
+    responses["UI"] = (
+        "OK 3|GameUI/BottomHudContainer/EndTurnButton/"
+        "EndTurnSDButton|End Turn|True;"
+        "4|GameUI/Energy/SDButton|6|True"
+    )
+    bridge = FakeBridge(responses)
+    source = BepInExObservationSource(
+        bridge,
+        empty_turn_grace=0,
+        turn_start_grace=0,
+    )
+
+    previous = source.observe()
+    assert previous is not None
+    assert previous.energy == 6
+
+    # The new round's bridge says 1, while the UI label still shows the last
+    # turn's 6 for a few frames. Do not make Hulk appear playable.
+    responses["BATTLE"] = (
+        "OK turn=1;energy=1;finished=False;localPlayer=1;"
+        "league=ConquestGold;"
+        "hand0=102:Hulk:cost6:defcost6:power12:defpower12:draggableTrue;"
+        "loc0=15:Ruins:p1=0:p2=0:winner=0;"
+        "loc1=16:Wakanda:p1=0:p2=0:winner=0;"
+        "loc2=17:Nexus:p1=0:p2=0:winner=0"
+    )
+    fresh = source.observe()
+    assert fresh is not None
+    assert fresh.energy == 1
+    assert not any(action.kind == "play" for action in fresh.legal_actions)
 
 
 def test_bepinex_observation_plays_affordable_card_with_stale_draggable_flag():
@@ -1478,6 +1553,74 @@ def test_advance_match_result_waits_for_next_conquest_turn() -> None:
     )
 
     assert bridge.battle_calls >= 2
+
+
+def test_advance_match_result_reports_complete_conquest_run_with_stale_battle() -> None:
+    class CompletedRunBridge:
+        def inspect(self):
+            return {"controller": True}
+
+        def battle(self):
+            return BridgeBattleState(
+                turn=2,
+                energy=0,
+                finished=False,
+                local_player=1,
+                league_def_id="ConquestGold",
+                hand=[],
+                locations=[],
+            )
+
+        def ui(self):
+            return [
+                {
+                    "instance_id": 90,
+                    "path": (
+                        "ConquestMode/Root/container_Bottom/"
+                        "PlayConquest/btn_start"
+                    ),
+                    "label": "开战",
+                    "interactable": True,
+                }
+            ]
+
+    result = advance_match_result(
+        CompletedRunBridge(),
+        timeout=1,
+        settle_grace=0,
+        sleep=lambda _seconds: None,
+    )
+
+    assert result is True
+
+
+def test_advance_match_result_reports_next_conquest_battle() -> None:
+    class NextBattleBridge:
+        def inspect(self):
+            return {"controller": True}
+
+        def battle(self):
+            return BridgeBattleState(
+                turn=1,
+                energy=0,
+                finished=False,
+                local_player=1,
+                league_def_id="ConquestGold",
+                hand=[],
+                locations=[],
+            )
+
+        def ui(self):
+            return []
+
+    result = advance_match_result(
+        NextBattleBridge(),
+        timeout=1,
+        settle_grace=0,
+        sleep=lambda _seconds: None,
+    )
+
+    assert result is False
 
 
 def test_early_retreat_result_uses_stable_conquest_buttons_without_labels() -> None:

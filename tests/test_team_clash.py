@@ -656,6 +656,42 @@ def test_team_clash_center_prepares_deck_before_play() -> None:
     assert manager.events == [("Button_GameModes", "TeamUp_GameModeButtonRoot")]
 
 
+def test_team_clash_center_reenters_after_deck_confirmation_returns_home() -> None:
+    from snapbot.live.control import LiveControlCenter
+
+    class Manager:
+        def prepare(self):
+            # Confirming the mission deck closes Team Clash and returns to
+            # the mode carousel, where the Team entry must be clicked again.
+            bridge.stage = 1
+            return object()
+
+    bridge = _TeamClashNavBridge()
+    center = LiveControlCenter(
+        source=_Source(
+            [
+                _observation("menu", "MENU"),
+                _observation("match", "IN_MATCH"),
+            ]
+        ),
+        bridge=bridge,
+        policy=None,
+        team_clash_manager=Manager(),
+        poll_interval=0,
+        sleep=lambda _seconds: None,
+    )
+    mode = next(item for item in LIVE_MODES if item.key == "team-clash")
+
+    center.start_mode(mode)
+
+    assert bridge.clicks == [
+        "Button_GameModes",
+        "TeamUp_GameModeButtonRoot",
+        "TeamUp_GameModeButtonRoot",
+        21,
+    ]
+
+
 def test_team_clash_center_does_not_click_play_without_ticket() -> None:
     from snapbot.live.control import LiveControlCenter
 
