@@ -1,343 +1,267 @@
-# Snapbot 研究版
+# MARVEL SNAP research stack
 
-这是一个非官方的 MARVEL SNAP 研究项目，包含规则模拟器、卡组解析、
-模仿学习、PPO 自对弈、模型评估，以及可选的 Windows 实机控制层。
+Passive match recorder + self-contained rules engine + imitation learning /
+self-play RL + a UI-level agent for the real PC client.
 
-Python 包名为 `snapbot`，源代码使用 Apache-2.0 许可证。仓库主要提供：
+This follows the *methodology* of [FirstLight_CR](https://gitlab.com/firstlight3/FirstLight_CR)
+(replays → imitation learning → self-play RL → evaluation) but not its
+infrastructure: Marvel Snap has no offline client build and no public replay
+dataset, and the client is server-authoritative. What we do have is the local
+state the client writes to disk, and that is enough to bootstrap both an
+imitation-learning corpus and a rules-engine conformance suite.
 
-- 可离线运行的卡牌、地点和回合规则模拟器；
-- 本地客户端状态文件解析器；
-- 行为克隆和 PPO 自对弈训练；
-- 带合法动作掩码的实体 Transformer 模型；
-- checkpoint、联赛、评估和晋级工具；
-- 与 [snapbot-live](https://github.com/QingXu51820/snapbot-live)
-  配套的实机决策代码。
+> **Status: full-pool foundation, training gated.** The project imports a
+> SnapComplete-only Ranked snapshot of 831 released cards, generated objects and
+> locations. The existing deterministic rules exactly execute 87 of them; 744
+> effects still require compilation and tests, so PPO training with the selected
+> fixed deck is intentionally blocked. PyTorch 2.11.0+cu128 is installed and CUDA
+> compute is verified on the RTX 5060.
 
-MARVEL SNAP、卡牌名称、卡图和游戏文本的权利归各自权利人所有。本项目与
-Second Dinner、Marvel、Nuverse 没有隶属或授权关系。游戏数据不会因为本仓库
-的代码许可证而重新授权，详见 [DATA_NOTICE.md](DATA_NOTICE.md)。
-
-## 先看结论
-
-- 只想训练：使用本仓库和仓库内置的小型规则集即可开始。
-- 想直接对战：还需要下载模型，并构建
-  [snapbot-live](https://github.com/QingXu51820/snapbot-live)。
-- 想使用完整环境和当前赛季全部卡牌：必须自己提供有权使用的完整
-  `data/catalog` 目录。
-- 没有完整目录时，新版本会回退到内置规则继续启动，但新卡牌和特殊地点可能
-  识别不完整。
-- 自动操作可能违反游戏服务条款，存在账号处罚风险。请先用被动或辅助模式。
-
-## 一、环境要求
-
-推荐环境：
-
-- Windows 10/11 x64；
-- Python 3.11、3.12 或 3.13；
-- NVIDIA 显卡可选；
-- 实际对战需要 Steam 版 MARVEL SNAP；
-- 实际对战需要 .NET 8 SDK、BepInEx 6 IL2CPP 和已生成的 Interop DLL。
-
-不建议使用来源不明的 Python 环境，也不要把整个项目放在包含空格或中文路径的
-目录中。本文示例使用：
-
-```text
-D:\workspace\
-  snapbot-research\
-  snapbot-live\
-```
-
-## 二、安装训练仓库
+## Quickstart
 
 ```powershell
-cd D:\workspace
-git clone https://github.com/QingXu51820/snapbot-research.git
-cd snapbot-research
-
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install -e ".[dev,ml,live]"
-```
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 
-如果使用 RTX 50 系列或其他 Blackwell 显卡，建议单独安装 CUDA 12.8 版本：
+# GPU training on the RTX 5060 (Blackwell / sm_120) needs the CUDA 12.8 build:
+#   .\.venv\Scripts\python.exe -m pip install --index-url https://download.pytorch.org/whl/cu128 torch
 
-```powershell
-.\.venv\Scripts\python.exe -m pip install `
-  --index-url https://download.pytorch.org/whl/cu128 torch
-```
-
-安装后检查：
-
-```powershell
-.\.venv\Scripts\python.exe -m snapbot.cli --help
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-完整测试中，需要私有 `data/catalog` 的集成测试会自动跳过；这不代表代码失败。
+## 图形启动器
 
-## 三、不依赖真实对局数据完成训练
+双击 `dist\SNAP自动对战\SNAP自动对战.exe`，选择对战模式与策略后直接开始。
 
-下面是最小可运行流程，不需要账号、录像或完整卡牌目录：
+需要依次执行多种模式时，在“按阶段执行”中编辑计划，再勾选“使用编排计划”。
+阶段可在每局结束后按真实任务和票数切换；任务或资源阶段还能选择在
+03:00、11:00、19:00 检查是否重新执行。规则和结果文件见
+[docs/autoplay-plans.md](docs/autoplay-plans.md)。
+每个训练模型都会作为独立候选出现在启动器；低胜率只显示为“候选可用（未晋级）”，
+不会阻止启动。`runs/models/*/model.json` 的技术可用性检查只拒绝无法加载的
+checkpoint、损坏清单等实际故障；通用模型可以与启动器中选择的任意合法卡组组合。
+暂停在当前对局结束后生效；`F12` 或“停止”会在安全点结束任务。
+“奖励领取”中的任务奖励和每日免费代币默认开启，商店信用点默认关闭。
+任务与每日代币会在自动对战启动时先检查一次，不需要先完成一局。三类奖励
+可分别自动领取已完成任务、3:00/11:00/19:00 刷新的 `Shop > Credits`
+免费信用点，以及每日 3:00 刷新的免费代币。
+商店奖励在刷新五分钟后、下一次对局结束时检查。
 
-```powershell
-.\.venv\Scripts\python.exe -m snapbot.cli demo-data `
-  --out runs\demo
-
-.\.venv\Scripts\python.exe -m snapbot.cli dataset `
-  --out runs\demo\il.npz `
-  --expert-episodes 64
-
-.\.venv\Scripts\python.exe -m snapbot.cli train-il `
-  --dataset runs\demo\il.npz `
-  --out runs\demo\il `
-  --epochs 5 `
-  --device auto
-```
-
-运行一个很短的 PPO 自对弈烟测：
+也可以不加载模型、不开始对局，单独领取每日免费代币：
 
 ```powershell
-.\.venv\Scripts\python.exe -m snapbot.cli train-ppo `
-  --out runs\demo\ppo `
-  --updates 2 `
-  --matches 8 `
-  --eval-matches 8 `
-  --device auto
+.\.venv\Scripts\python.exe -m snapbot.cli daily-token
 ```
 
-短时间训练只用于验证环境能正常运行，不能用于证明模型强度。选择或发布模型前，
-至少应使用固定随机种子进行数百到数千场确定性评估，并同时查看胜率、平均魔方
-收益和撤退行为。
-
-## 四、下载现成模型
-
-模型不直接放在 Git 历史中，而是放在
-[模型发布页](https://github.com/QingXu51820/snapbot-research/releases/tag/models-v1.0.2)。
-
-安装两个模型：
+如果让本程序自己持续运行，可使用 `--watch`；加入 `--start-snap` 后，
+若领取时间已到且 SNAP 未启动，程序会启动游戏再领取。这两种模式都只在
+手动启动的程序进程内运行，不加 Windows 计划任务或登录启动项：
 
 ```powershell
-.\models\download-models.ps1 -Model all
+.\.venv\Scripts\python.exe -m snapbot.cli daily-token --watch --start-snap
 ```
 
-只安装一个：
+领取结果写在 `runs\daily-token\last-result.json`。
+
+从源码重新发布：
 
 ```powershell
-.\models\download-models.ps1 -Model generalist-base-v2
-.\models\download-models.ps1 -Model strong-guy
+dotnet publish tools\SnapAutoplayLauncher\SnapAutoplayLauncher.csproj `
+  -c Release -o dist\SNAP自动对战
 ```
 
-两个模型的区别：
-
-| 模型 | 适用方式 | 状态 |
-|---|---|---|
-| `generalist-base-v2` | 可作为第一个通用卡组项的模型 | 可加载候选，但未通过 50% 晋级门槛 |
-| `strong-guy` | 固定 Strong Guy 十二卡卡组 | 已通过 800 场配对晋级门禁，推荐首次实机验证 |
-
-下载脚本会校验 ZIP 的 SHA-256，然后解压并复制到 `runs\models`。安装完成后，
-重新打开控制台或点击“刷新配置”。
-
-没有完整 `data/catalog` 时，优先选择 `Generalist Starter`；这个入门卡组的
-全部 12 张卡都包含在仓库内置规则中。
-
-详细模型说明、指标和校验值见 [MODELS.md](MODELS.md)。
-
-## 五、构建对战端
-
-模型仓库只负责决策，Windows 控制面板和 BepInEx 桥接在另一个仓库：
+The CLI is `snapbot`:
 
 ```powershell
-cd D:\workspace
-git clone https://github.com/QingXu51820/snapbot-live.git
-cd snapbot-live
-
-$env:MARVEL_SNAP_DIR = "D:\steam\steamapps\common\MARVEL SNAP"
-.\build.ps1
+.\.venv\Scripts\python.exe -m snapbot.cli coverage
+.\.venv\Scripts\python.exe -m snapbot.cli demo-data --out runs\demo
+.\.venv\Scripts\python.exe -m snapbot.cli record --interval 0.5
+.\.venv\Scripts\python.exe -m snapbot.cli dataset --out runs\demo\il.npz --expert-episodes 64
+.\.venv\Scripts\python.exe -m snapbot.cli train-il --dataset runs\demo\il.npz --out runs\il --epochs 5
+.\.venv\Scripts\python.exe -m snapbot.cli train-ppo --out runs\ppo --updates 200 --matches 32
+.\.venv\Scripts\python.exe -m snapbot.cli catalog-sync --source snapcomplete
+.\.venv\Scripts\python.exe -m snapbot.cli catalog-audit
+.\.venv\Scripts\python.exe -m snapbot.cli deck-select --out runs\fixed-deck.json
+.\.venv\Scripts\python.exe -m snapbot.cli coverage --ranked-only --require-tested
+.\.venv\Scripts\python.exe -m snapbot.cli benchmark --matches 4000 --workers 14
+.\.venv\Scripts\python.exe -m snapbot.cli live --mode assist      # dry run, prints suggestions
 ```
 
-如果游戏不在默认 Steam 目录，请把 `MARVEL_SNAP_DIR` 改成真实的
-`SNAP.exe` 所在目录。
+## Pipeline
 
-构建成功后运行：
+```
+live client (GameState.json, CollectionState.json, SchemaState.json, ...)
+        │  snapbot record           (poll 10-20 Hz, gzip raw, dedupe, emit episodes)
+        ▼
+recorded episodes  ──────────────►  calibration report (draw/energy/snap/cube math)
+        │                                   │
+        │  snapbot dataset                  │  engine RuleSpec updated from evidence
+        ▼                                   ▼
+IL samples  ──►  behaviour cloning  ──►  policy ──►  PPO self-play league
+                                            │
+                                            ▼
+                                   live agent (shadow → assist → semi → auto)
+```
+
+## Commands
+
+| Command | Purpose |
+| --- | --- |
+| `coverage` | Implemented vs. released cards/locations by series. |
+| `record` | Poll the client state directory; archive raw snapshots and emit episodes. |
+| `import` | Parse an archived `GameState.json` into an episode. |
+| `view` | Render an episode turn by turn. |
+| `calibrate` | Check engine assumptions (turns, stake, snap turns) against recorded matches. |
+| `conformance` | Replay recorded matches through the engine and report board mismatches. |
+| `demo-data` | Write a synthetic client state + episode (works without the game). |
+| `dataset` | Build an IL dataset from expert rollouts and/or recorded episodes. |
+| `train-il` | Behaviour cloning with top-1/top-3 metrics. |
+| `train-ppo` | Self-play PPO against a league of checkpoints + scripted bots. |
+| `catalog-sync` | Validate and store a release-gated SnapComplete Ranked snapshot. |
+| `catalog-audit` | Show exact compile/test coverage and training blockers. |
+| `deck-select` | Select the weekly Ranked Infinite 250+ fixed deck. |
+| `eval` | Win rate and cube EV against greedy/random. |
+| `benchmark` | Multiprocess self-play throughput. |
+| `live-calibrate` | Verify the SNAP window and write the input layout file. |
+| `live` | Run the live agent (`shadow`/`assist`/`semi`/`auto`). |
+| `agent-run` | Run the fixed-deck continuous ladder supervisor and per-match MCP Agent loop. |
+
+## Continuous MCP Agent
+
+The continuous runner uses a local stdio MCP server for visibility-filtered
+observations, semantic actions, card effects, synergy edges, and persistent
+Combo Memory. It uses one Agents SDK run per match and an outer supervisor for
+settlement detection, cooldown, and the next match.
+
+Effect parsing and rule generation use SnapComplete English descriptions only.
+Chinese names or translations may be used for display, but never as a source of
+game logic.
+
+Copy [examples/deck.example.json](examples/deck.example.json) to
+`runs/deck.json` and replace the card list with the fixed deck configured in
+the PC client. The catalogue must contain all twelve `def_id` values.
 
 ```powershell
-.\dist\SNAP自动对战\SNAP自动对战.exe
+.\.venv\Scripts\python.exe -m snapbot.cli catalog-sync
+$env:OPENAI_API_KEY = "sk-..."
+.\.venv\Scripts\python.exe -m snapbot.cli agent-run --config runs\deck.json --max-matches 5 --live
 ```
 
-建议第一次实机运行时：
+Without `--live`, `agent-run` performs the ladder setup without model calls or
+mouse input. Live runs require a calibrated `data/live_layout.json`, an
+installed SNAP client, a selected fixed deck, and `OPENAI_API_KEY`. Start with
+`--max-matches 1` and verify the current layout before increasing the run.
 
-1. 先关闭游戏内的自动领取奖励；
-2. 回到游戏主界面，不要在对局或加载页启动控制台；
-3. 选择 `Strong Guy · strong-guy`；
-4. 对局数设为 `1`；
-5. 确认日志出现“match started”；
-6. 观察一局结束后再增加对局数。
+## What is implemented
 
-## 六、屏幕方向、分辨率和窗口兼容性
+- **Recorder/parser** – reads `GameState.json`, `AccountState.json`,
+  `CollectionState.json`, `SchemaState.json`, `PlayState.json`, resolves the
+  client's `$ref`/`$id` JSON graph, reconstructs per-turn boards from
+  `_to[i]._player{1,2}Cards[].TurnResolved`, snap turns, cubes and result, and
+  reports unknown fields instead of guessing.
+- **Rules engine** – 1-6 energy curve, 3 locations revealed over turns 1-3,
+  initial 3 cards + 1 draw/turn, face-down play then priority-ordered reveal,
+  lane capacity 4, snap/retreat stake maths, 7-turn Limbo games, 27 locations,
+  57 cards + 3 tokens driven by a JSON DSL.
+- **RL stack** – canonical 39-action space, entity-transformer policy,
+  training-only privileged critic, masked behaviour cloning, batched PPO with
+  GAE, PFSP league of past checkpoints + scripted bots, paired
+  champion/challenger promotion evidence, and cube-EV evaluation.
+- **Live layer** – window finder, normalized layout, SendInput drag/click with
+  human-like curves and jitter, safety envelope (action/game rate caps,
+  forced breaks, F12 / `runs/STOP` kill switch), and shadow/assist/semi/auto
+  modes with post-action verification.
+- **Conformance harness** – replays a recorded episode's plays/lands/turns
+  through the engine and diffs per-lane power and the winner; this is the gate
+  for promoting a card from "implemented" to "trusted".
 
-部分电脑只有在竖屏、窄高窗口或特定分辨率下才能正常识别 UI 和按钮。根据实际
-反馈，以下设置更容易成功：
+## Adding a card
 
-- 游戏窗口保持竖屏或窄高比例；
-- 不要使用被系统强制拉伸的全屏模式；
-- Windows 缩放建议先使用 100%；
-- 游戏窗口必须完整可见，不能被控制台、任务栏或其他窗口遮挡；
-- 切换方向或分辨率后，必须重启游戏和 BepInEx 桥接；
-- 运行中不要旋转屏幕、改变 DPI 缩放或拖动改变窗口比例。
+1. Add its spec to `snapbot/cards/data/implemented.json` (event + ops).
+2. If a genuinely new op/condition/static is needed, implement it in
+   `snapbot/engine/effects.py` (or `state.py` for statics).
+3. Add a focused test in `tests/test_cards_effects.py`; the DSL validator test
+   rejects unknown ops automatically.
+4. Re-run `pytest` and `snapbot coverage`. A card is only "done" once its
+   effect test passes and recorded-replay conformance agrees (conformance
+   harness pending real data).
 
-如果当前是横屏且点击位置错误，可以按以下顺序排查：
+## Fixed-deck training loop
 
-1. 退出正在运行的自动任务；
-2. 完全关闭 SNAP；
-3. 把游戏切为竖屏/窄高窗口；
-4. 重新打开 SNAP，确认进入主界面；
-5. 重新打开控制台；
-6. 只运行 1 局进行验证。
-
-使用 BepInEx 直接点击时，理论上不依赖横竖屏；但旧版坐标点击、旧布局文件和
-某些 UI 重排场景仍然会受宽高比影响。本项目现已优先使用桥接提供的 UI 路径和
-实例 ID，教程仍把“竖屏可运行”保留为兼容性排查项，而不是写死为规则。
-
-## 七、常见错误
-
-### `no active SnapComplete catalogue snapshot`
-
-旧版代码会把完整目录当作必需条件，所以下载了模型也会直接退出。
-
-解决方式：
-
-1. 更新 `snapbot-research` 到最新版；
-2. 重新构建或至少重新打开控制台；
-3. 没有完整目录时，新版本会提示后回退到内置规则；
-4. 如果要使用当前赛季全部卡牌，请把有权使用的目录放到
-   `data\catalog`，再运行：
+Build a fresh, deck-scoped catalogue from the retained executable snapshot:
 
 ```powershell
-.\.venv\Scripts\python.exe -m snapbot.cli catalog-audit `
-  --root data\catalog
+.\.venv\Scripts\python.exe tools\build_fixed_deck_catalog.py `
+  --deck runs\spectrum-zoo.deck.json `
+  --source-root runs\spectrum-zoo.catalog `
+  --out runs\spectrum-zoo-fixed.catalog `
+  --version spectrum-zoo-fixed
 ```
 
-### `TimeoutError: home navigation button not found`
-
-这通常表示：
-
-- 游戏还没进入主界面；
-- 游戏正在加载；
-- 当前界面不是控制代码认识的页面；
-- 窗口被遮挡；
-- 横竖屏或 DPI 切换后 UI 层级发生变化。
-
-处理：回到主界面、关闭自动领取、重启游戏，再启动任务。奖励领取失败应被视为
-非致命提示，不应阻止进入对战。
-
-### `TimeoutError: match is still active`
-
-自动领取奖励时对局已经开始或尚未结算。关闭“自动领取任务奖励/商店奖励/
-每日代币”，先打完当前对局，或等回到主界面后再开启。
-
-### `checkpoint not found`
-
-通常是模型没有安装到正确位置。重新运行：
-
-```powershell
-.\models\download-models.ps1 -Model strong-guy -Force
-```
-
-然后检查：
-
-```text
-runs\models\strong-guy\best.pt
-runs\models\strong-guy\model.json
-runs\models\strong-guy\vocab.json
-```
-
-### 能找到模型，但没有卡组或策略
-
-重新打开控制台，或点击“刷新配置”。Strong Guy 包应同时安装：
-
-```text
-runs\strong-guy.deck.json
-runs\strong-guy.strategy.json
-```
-
-### 控制台退出码为 2
-
-向上查看第一条红色错误。退出码本身不是根因；常见根因包括目录缺失、
-checkpoint 不存在、Python 路径错误、桥接未启动、模型清单不可用。
-
-### 对局能开始但没有点击
-
-检查：
-
-- 游戏窗口是否完整可见；
-- `127.0.0.1:51888` 是否能连接；
-- 日志中是否出现 `match started`；
-- `runs\STOP` 是否残留；
-- 是否切换过横竖屏但没有重启游戏。
-
-## 八、使用更大的卡牌目录
-
-仓库内置目录故意较小。要训练当前赛季全卡牌，需要有权限使用的完整目录快照，
-放到 `data\catalog`。本仓库不会携带 SnapComplete 数据库快照、抓取资源、
-真实账号录像或他人对局数据。
-
-远程目录接口默认关闭；只有在明确拥有使用权限时才配置环境变量。
-
-## 九、固定卡组训练
-
-卡组必须包含 12 个唯一且可执行的卡牌 ID：
-
-```json
-{
-  "name": "我的卡组",
-  "card_def_ids": [
-    "AntMan",
-    "Angela",
-    "Armor",
-    "Bishop",
-    "CaptainAmerica",
-    "Gamora",
-    "Hawkeye",
-    "Hulk",
-    "IronMan",
-    "MistyKnight",
-    "Punisher",
-    "SquirrelGirl"
-  ],
-  "model_id": "my-deck-v1"
-}
-```
-
-训练命令：
+PPO defaults to 16 lockstep games, 512 games per update, low-temperature
+sampling, a 5,000-decision critic warm-up, an explicit 30% current-policy /
+30% history / 40% calibrated-scripted opponent mix, and a final gate with the
+validation seed plus three additional 800-match promotion seeds. New runs use
+the `evidence` budget and reject less than 100,000 planned learner decisions.
+Use `--experiment-budget smoke` only for wiring, failure and crash tests.
 
 ```powershell
 .\.venv\Scripts\python.exe -m snapbot.cli train-ppo `
-  --deck runs\my-deck.json `
-  --catalog-root data\catalog `
-  --out runs\my-deck-v1 `
-  --updates 200 `
-  --matches 32 `
+  --out runs\spectrum-zoo-next `
+  --deck runs\spectrum-zoo.deck.json `
+  --deck-strategy runs\spectrum-zoo.strategy.json `
+  --catalog-root runs\spectrum-zoo-fixed.catalog `
+  --updates 24 `
+  --matches 1024 `
+  --experiment-budget evidence `
+  --gate-seeds 101,202,303 `
   --device auto
 ```
 
-模型、训练课程和评估原理见：
+BC is disabled by default. For a bootstrap run that still needs supervised
+retention, pass both `--bc-dataset` and an explicit nonzero `--bc-coef`
+(normally `0.05-0.1`). Do not keep accumulating same-policy DAgger data after
+the external gate stops improving.
 
-- [ARCHITECTURE.md](ARCHITECTURE.md)
-- [CURRICULUM.md](CURRICULUM.md)
-- [GENERALIST.md](GENERALIST.md)
-- [RISK.md](RISK.md)
+Each run writes full resumable `latest.pt`/checkpoint state plus
+`opponent_stats.json`, `deck_stats.json`, `league.json`, `gate.json` and
+`metrics.json`. `gate.json` reports pure-policy and model-plus-strategy results
+separately, including per-opponent-class training metrics and the final
+validation-plus-promotion seed panel. A challenger is promoted only by paired
+95% evidence, positive cube EV and no benchmark regression above three
+percentage points. Online-learning checkpoints remain data-only until they
+pass the same offline gates.
 
-## 十、日志、隐私和停止方式
+The staged Power -> Allocation -> Cube curriculum, its 841-entity catalogue
+gate, profile artifacts and fail-closed stage commands are documented in
+[docs/curriculum-training.md](docs/curriculum-training.md).
 
-- 正常日志在控制台显示；
-- 完整结果在 `runs\autoplay`；
-- 停止时写入 `runs\STOP`；
-- 暂停时写入 `runs\PAUSE`；
-- 不要公开 `runs`、`GameState.json`、`AccountState.json`、账号截图或桥接诊断；
-- 中途停止应只结束对应的 Python 进程，不要终止整棵可能包含 SNAP 的进程树。
+## Generalist base model
 
-## 许可证
+`train-ppo --generalist` trains one policy across SnapComplete meta decks plus
+deterministic decks that cover every one of the 514 cards legal in a 12-card
+deck. It requires no fixed deck and no hand-written per-card strategy file.
+All 607 model card entities and 249 locations are present in the vocabulary.
 
-原创源代码使用 [Apache-2.0](LICENSE)。第三方说明见 [NOTICE](NOTICE)。
-提交规则见 [CONTRIBUTING.md](CONTRIBUTING.md)，安全问题见
-[SECURITY.md](SECURITY.md)。
+```powershell
+.\.venv\Scripts\python.exe -m snapbot.cli train-ppo `
+  --generalist `
+  --out runs\generalist-v1\cube-v1 `
+  --resume runs\generalist-v1\allocation-v1\latest.pt `
+  --curriculum-stage cube `
+  --device cuda
+```
+
+The completed bootstrap run and its cross-seed evaluation are documented in
+[docs/generalist-training.md](docs/generalist-training.md). The packaged
+candidate is `runs/models/generalist-base-v1`. It is usable with a
+caller-selected deck; `promotion_passed=false` records that it has not reached
+the stronger 50% win-rate champion gate.
+
+## Risk
+
+Automating the live client on your main account is very likely a Terms of
+Service violation and can get the account banned. The code includes a safety
+envelope, but it cannot guarantee detection is impossible. Read
+[docs/risk.md](docs/risk.md) before running anything other than `shadow` or
+`assist`.
