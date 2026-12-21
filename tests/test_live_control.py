@@ -2890,6 +2890,7 @@ def test_wait_for_in_match_recovers_from_stuck_load_overlay(monkeypatch):
     class Bridge:
         def __init__(self):
             self.cancelled = False
+            self.loading = False
             self.clicks = []
 
         def ui(self):
@@ -2907,7 +2908,18 @@ def test_wait_for_in_match_recovers_from_stuck_load_overlay(monkeypatch):
                         "interactable": True,
                     }
                 ]
-            return []
+            return [
+                {
+                    "instance_id": 71,
+                    "path": (
+                        "SubSceneController/BaseScreenContainer/"
+                        "GameModeScreen/ConquestMode/Root/"
+                        "container_Bottom/PlayConquest/btn_start"
+                    ),
+                    "label": "Play",
+                    "interactable": True,
+                }
+            ]
 
         def click(self, instance_id):
             self.clicks.append(instance_id)
@@ -2915,7 +2927,13 @@ def test_wait_for_in_match_recovers_from_stuck_load_overlay(monkeypatch):
             return "OK"
 
         def inspect(self):
-            return {"controller": False}
+            return {"controller": self.loading}
+
+        def click_matching(self, fragment):
+            self.clicks.append(fragment)
+            if fragment == "PlayConquest/btn_start":
+                self.loading = True
+            return "OK"
 
         def battle(self):
             return BridgeBattleState(
@@ -2930,7 +2948,7 @@ def test_wait_for_in_match_recovers_from_stuck_load_overlay(monkeypatch):
 
     class Source:
         def observe(self):
-            if not bridge.cancelled:
+            if not bridge.loading:
                 return GameObservation(
                     "menu",
                     1,
@@ -2955,7 +2973,7 @@ def test_wait_for_in_match_recovers_from_stuck_load_overlay(monkeypatch):
     observation = center.wait_for_in_match(gold, timeout=1.0)
 
     assert observation.phase == LivePhase.IN_MATCH
-    assert bridge.clicks == [70]
+    assert bridge.clicks == [70, "PlayConquest/btn_start"]
 
 
 def test_wait_for_in_match_clicks_reconnect_button() -> None:
