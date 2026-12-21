@@ -1060,6 +1060,7 @@ class LiveControlCenter:
             return self.wait_for_in_match(
                 mode,
                 timeout=MATCH_START_TIMEOUT,
+                cancel_stale_overlay=True,
             )
         rows = self._wait_for_team_clash_start(rows)
 
@@ -1389,6 +1390,7 @@ class LiveControlCenter:
         mode: LiveModePreset,
         *,
         timeout: float,
+        cancel_stale_overlay: bool = False,
     ) -> GameObservation:
         deadline = time.monotonic() + timeout
         last_start_attempt = time.monotonic()
@@ -1404,7 +1406,11 @@ class LiveControlCenter:
                     "MatchLoadViewController" in str(row.get("path", ""))
                     for row in rows
                 )
-                if load_overlay and not controller_active:
+                if (
+                    cancel_stale_overlay
+                    and load_overlay
+                    and not controller_active
+                ):
                     if load_overlay_since is None:
                         load_overlay_since = now
                     elif (

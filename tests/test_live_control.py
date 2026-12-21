@@ -2970,10 +2970,23 @@ def test_wait_for_in_match_recovers_from_stuck_load_overlay(monkeypatch):
     )
     gold = next(item for item in LIVE_MODES if item.key == "conquest-gold")
 
-    observation = center.wait_for_in_match(gold, timeout=1.0)
+    observation = center.wait_for_in_match(
+        gold,
+        timeout=1.0,
+        cancel_stale_overlay=True,
+    )
 
     assert observation.phase == LivePhase.IN_MATCH
     assert bridge.clicks == [70, "PlayConquest/btn_start"]
+
+    # A load overlay created by pressing Play is normal matchmaking and
+    # must not be cancelled by the stale-overlay guard.
+    bridge = Bridge()
+    center.source = Source()
+    center.bridge = bridge
+    with pytest.raises(TimeoutError):
+        center.wait_for_in_match(gold, timeout=0.01)
+    assert bridge.clicks == []
 
 
 def test_wait_for_in_match_clicks_reconnect_button() -> None:
