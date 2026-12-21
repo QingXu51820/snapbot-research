@@ -179,6 +179,7 @@ class AutoplayMatchExecutor:
         claim_mission_rewards: bool = False,
         claim_shop_rewards: bool = False,
         claim_token_rewards: bool = False,
+        claim_login_rewards: bool = False,
     ) -> None:
         self.plan = plan
         self.project_root = project_root
@@ -188,6 +189,7 @@ class AutoplayMatchExecutor:
         self.claim_mission_rewards = claim_mission_rewards
         self.claim_shop_rewards = claim_shop_rewards
         self.claim_token_rewards = claim_token_rewards
+        self.claim_login_rewards = claim_login_rewards
         self.run_number = 0
 
     def _arguments(self, stage: PlanStage, output_dir: Path) -> list[str]:
@@ -221,6 +223,8 @@ class AutoplayMatchExecutor:
             arguments.append("--claim-shop-rewards")
         if self.claim_token_rewards:
             arguments.append("--claim-token-rewards")
+        if self.claim_login_rewards:
+            arguments.append("--claim-login-rewards")
         if self.run_number > 1 and (
             self.claim_mission_rewards
             or self.claim_shop_rewards
@@ -341,6 +345,7 @@ def orchestrate(
     claim_mission_rewards: bool = False,
     claim_shop_rewards: bool = False,
     claim_token_rewards: bool = False,
+    claim_login_rewards: bool = False,
 ) -> int:
     from snapbot.live.bepinex_backend import BepInExBridgeClient
     from snapbot.live.control import LIVE_MODES
@@ -407,6 +412,7 @@ def orchestrate(
         claim_mission_rewards=claim_mission_rewards,
         claim_shop_rewards=claim_shop_rewards,
         claim_token_rewards=claim_token_rewards,
+        claim_login_rewards=claim_login_rewards,
     )
     status_path = status_root / "plan-status.json"
     result_path = status_root / "last-plan-result.json"

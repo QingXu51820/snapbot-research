@@ -238,6 +238,7 @@ internal sealed class MainForm : Form
     private readonly CheckBox _claimMissionRewards = new();
     private readonly CheckBox _claimShopRewards = new();
     private readonly CheckBox _claimTokenRewards = new();
+    private readonly CheckBox _claimLoginRewards = new();
     private readonly CheckBox _autoClanBounties = new();
     private readonly CheckBox _allowSkillTasks = new();
     private readonly CheckBox _allowActivateTasks = new();
@@ -597,6 +598,14 @@ internal sealed class MainForm : Form
         _claimTokenRewards.AccessibleDescription =
             "每天 3:05 后，在自动对战启动时或下一局结束时领取免费代币奖励。";
         grid.Controls.Add(_claimTokenRewards);
+
+        ConfigureCheckBox(
+            _claimLoginRewards,
+            "自动领取活动登录奖励并关闭活动提示");
+        _claimLoginRewards.Checked = true;
+        _claimLoginRewards.AccessibleDescription =
+            "只识别 LoginBonus 活动奖励面板：领取可领取奖励后关闭该面板；不会关闭普通弹窗。";
+        grid.Controls.Add(_claimLoginRewards);
 
         ConfigureButton(
             _claimCollectionRewardsButton,
@@ -2749,6 +2758,10 @@ internal sealed class MainForm : Form
             {
                 arguments.Add("--claim-token-rewards");
             }
+            if (_claimLoginRewards.Checked)
+            {
+                arguments.Add("--claim-login-rewards");
+            }
         }
         else
         {
@@ -2783,6 +2796,10 @@ internal sealed class MainForm : Form
             if (_claimTokenRewards.Checked)
             {
                 arguments.Add("--claim-token-rewards");
+            }
+            if (_claimLoginRewards.Checked)
+            {
+                arguments.Add("--claim-login-rewards");
             }
             if (_autoClanBounties.Checked)
             {
@@ -3223,6 +3240,7 @@ internal sealed class MainForm : Form
         _claimMissionRewards.Enabled = !running;
         _claimShopRewards.Enabled = !running;
         _claimTokenRewards.Enabled = !running;
+        _claimLoginRewards.Enabled = !running;
         _claimCollectionRewardsButton.Enabled = !running;
         _autoClanBounties.Enabled = !running;
         _allowSkillTasks.Enabled = !running;

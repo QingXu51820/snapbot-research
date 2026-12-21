@@ -35,10 +35,17 @@ class RewardClaimOptions:
     shop: bool = False
     token: bool = False
     collection: bool = False
+    login_bonus: bool = False
 
     @property
     def any(self) -> bool:
-        return self.missions or self.shop or self.token or self.collection
+        return (
+            self.missions
+            or self.shop
+            or self.token
+            or self.collection
+            or self.login_bonus
+        )
 
 
 @dataclass
@@ -154,6 +161,7 @@ class RewardCollector:
         self.state_file = state_file
         self._handled_shop_slot: str | None = None
         self._handled_token_slot: str | None = None
+        self._handled_login_bonus_date: str | None = None
         self._load_refresh_state()
 
     def _load_refresh_state(self) -> None:
@@ -169,6 +177,10 @@ class RewardCollector:
             self._handled_shop_slot = payload["shop_slot"]
         if isinstance(payload.get("token_slot"), str):
             self._handled_token_slot = payload["token_slot"]
+        if isinstance(payload.get("login_bonus_date"), str):
+            self._handled_login_bonus_date = payload[
+                "login_bonus_date"
+            ]
 
     def _save_refresh_state(self) -> None:
         if self.state_file is None:
@@ -183,6 +195,9 @@ class RewardCollector:
                     {
                         "shop_slot": self._handled_shop_slot,
                         "token_slot": self._handled_token_slot,
+                        "login_bonus_date": (
+                            self._handled_login_bonus_date
+                        ),
                     },
                     indent=2,
                 )
@@ -205,6 +220,9 @@ class RewardCollector:
                 "stop requested",
             )
             return report
+
+        if self.options.login_bonus:
+            self._collect_login_bonus_rewards(report)
 
         if self.options.missions:
             self._collect_mission_rewards(report)
@@ -245,6 +263,108 @@ class RewardCollector:
             self._save_refresh_state()
             self._collect_token_reward(report, window)
         return report
+
+    @staticmethod
+    def _login_bonus_rows(
+        rows: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        return [
+            row
+            for row in rows
+            if row.get("interactable")
+            and "LoginBonusSubSceneContainer" in row["path"]
+            and "LoginRewardsPrompt" in row["path"]
+        ]
+
+    def _collect_login_bonus_rewards(
+        self,
+        report: RewardCollectionReport,
+    ) -> None:
+        """Claim a visible event login reward, then close only that event.
+
+        Matching is deliberately limited to the game's LoginBonus scene and
+        its ClaimButton controls. Generic dialogs and unrelated overlays are
+        never closed by this path.
+        """
+
+        date_key = self.now().astimezone().date().isoformat()
+        if self._handled_login_bonus_date == date_key:
+            return
+        try:
+            rows = self.bridge.ui()
+            prompt = self._login_bonus_rows(rows)
+            if not prompt:
+                return
+            buttons = [
+                row
+                for row in prompt
+                if "ClaimButton" in row["path"]
+            ]
+            claimed = 0
+            for button in buttons:
+                instance_id = int(button["instance_id"])
+                try:
+                    self.bridge.click(instance_id)
+                except (BridgeError, OSError):
+                    continue
+                self.sleep(self.poll_interval)
+                self._settle_reward_overlays()
+                refreshed = self._login_bonus_rows(self.bridge.ui())
+                still_present = any(
+                    int(row["instance_id"]) == instance_id
+                    for row in refreshed
+                )
+                if not still_present:
+                    claimed += 1
+                    break
+            self._close_login_bonus_prompt()
+            if claimed:
+                self._handled_login_bonus_date = date_key
+                self._save_refresh_state()
+                self._event(
+                    report,
+                    "login_bonus",
+                    "claimed",
+                    f"claimed {claimed} event login rewards",
+                    count=claimed,
+                )
+            else:
+                self._event(
+                    report,
+                    "login_bonus",
+                    "closed",
+                    "event login prompt had no claimable reward",
+                )
+        except (BridgeError, TimeoutError, OSError) as exc:
+            self._event(
+                report,
+                "login_bonus",
+                "failed",
+                f"{type(exc).__name__}: {exc}",
+            )
+
+    def _close_login_bonus_prompt(self) -> None:
+        rows = self.bridge.ui()
+        close = next(
+            (
+                row
+                for row in rows
+                if row.get("interactable")
+                and "LoginBonusSubSceneContainer" in row["path"]
+                and "Footer_BackButton/btn_hex_red" in row["path"]
+            ),
+            None,
+        )
+        if close is None:
+            return
+        self.bridge.click(int(close["instance_id"]))
+        self._wait_until(
+            lambda: not any(
+                "LoginBonusSubSceneContainer" in row["path"]
+                for row in self.bridge.ui()
+            ),
+            timeout=5.0,
+        )
 
     def _collect_mission_rewards(
         self,

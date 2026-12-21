@@ -564,6 +564,84 @@ def test_refresh_slots_are_shared_across_one_match_worker_processes(
     assert len(token_collector(18, 3)) == 1
 
 
+def test_login_event_reward_is_claimed_then_only_its_prompt_is_closed(
+    tmp_path,
+) -> None:
+    class Bridge:
+        def __init__(self):
+            self.open = True
+            self.claimed = False
+            self.clicks = []
+
+        def ui(self):
+            if not self.open:
+                return []
+            buttons = [
+                {
+                    "instance_id": 1,
+                    "path": (
+                        "LoginBonusSubSceneContainer/Canvas/"
+                        "LoginRewardsPrompt/Cell0/ClaimButton"
+                    ),
+                    "label": "Future Reward",
+                    "interactable": True,
+                }
+            ]
+            if not self.claimed:
+                buttons.append(
+                    {
+                        "instance_id": 2,
+                        "path": (
+                            "LoginBonusSubSceneContainer/Canvas/"
+                            "LoginRewardsPrompt/Cell1/ClaimButton"
+                        ),
+                        "label": "Daily Reward",
+                        "interactable": True,
+                    }
+                )
+            buttons.append(
+                {
+                    "instance_id": 3,
+                    "path": (
+                        "LoginBonusSubSceneContainer/Canvas/"
+                        "LoginRewardsPrompt/Footer_BackButton/"
+                        "btn_hex_red"
+                    ),
+                    "label": "",
+                    "interactable": True,
+                }
+            )
+            return buttons
+
+        def click(self, instance_id):
+            self.clicks.append(instance_id)
+            if instance_id == 2:
+                self.claimed = True
+            if instance_id == 3:
+                self.open = False
+            return "OK"
+
+        def dismiss_overlays(self):
+            return False
+
+    bridge = Bridge()
+    state = tmp_path / "reward-state.json"
+    collector = RewardCollector(
+        bridge,
+        RewardClaimOptions(login_bonus=True),
+        now=lambda: datetime(2026, 12, 17, 9, 0, tzinfo=SHANGHAI),
+        state_file=state,
+        sleep=lambda _seconds: None,
+    )
+
+    report = collector.collect()
+
+    assert report.events[-1]["kind"] == "login_bonus"
+    assert report.events[-1]["status"] == "claimed"
+    assert bridge.clicks == [1, 2, 3]
+    assert bridge.open is False
+
+
 def test_shop_collector_does_not_retry_an_unconfirmed_slot() -> None:
     class Bridge:
         pass
