@@ -161,10 +161,17 @@ internal sealed class LauncherSettings
     public bool TaskModeEnabled { get; set; }
     public bool AllowSkillTasks { get; set; }
     public bool AllowActivateTasks { get; set; }
+    public List<DesiredCardSetting> DesiredCards { get; set; } = [];
     public Dictionary<string, TaskDeckBindingSetting> TaskBindings { get; set; } =
         new(StringComparer.OrdinalIgnoreCase);
     public LauncherPlanDocument Plan { get; set; } = new();
     public bool UsePlan { get; set; }
+}
+
+internal sealed class DesiredCardSetting
+{
+    public string CardDefId { get; set; } = "";
+    public string DisplayName { get; set; } = "";
 }
 
 internal sealed class MatchStats
@@ -226,6 +233,7 @@ internal sealed class MainForm : Form
     private readonly string _stopFile;
     private readonly string _pauseFile;
     private readonly string _launcherSettingsPath;
+    private CardNameIndex _cardNameIndex = null!;
 
     private readonly ComboBox _modeCombo = new();
     private readonly ComboBox _strategyCombo = new();
@@ -239,6 +247,10 @@ internal sealed class MainForm : Form
     private readonly CheckBox _claimShopRewards = new();
     private readonly CheckBox _claimTokenRewards = new();
     private readonly CheckBox _claimLoginRewards = new();
+    private readonly TextBox _cardLockNames = new();
+    private readonly FlowLayoutPanel _cardChipsPanel = new();
+    private readonly ListBox _cardSuggestionList = new();
+    private readonly Label _cardSuggestionEmpty = new();
     private readonly CheckBox _autoClanBounties = new();
     private readonly CheckBox _allowSkillTasks = new();
     private readonly CheckBox _allowActivateTasks = new();
@@ -270,6 +282,10 @@ internal sealed class MainForm : Form
     private readonly System.Windows.Forms.Timer _statsTimer = new()
     {
         Interval = 1500,
+    };
+    private readonly System.Windows.Forms.Timer _cardLookupTimer = new()
+    {
+        Interval = 300,
     };
 
     private Process? _process;
@@ -318,6 +334,11 @@ internal sealed class MainForm : Form
         _launcherSettingsPath = Path.Combine(
             _runsRoot,
             "launcher-settings.json");
+        if (_projectRoot is not null)
+        {
+            _cardNameIndex = CardNameIndex.Load(
+                Path.Combine(_projectRoot, "configs", "card-name-index.json"));
+        }
 
         BuildLayout();
         BindEvents();
@@ -606,7 +627,48 @@ internal sealed class MainForm : Form
         _claimLoginRewards.AccessibleDescription =
             "只识别 LoginBonus 活动奖励面板：领取可领取奖励后关闭该面板；不会关闭普通弹窗。";
         grid.Controls.Add(_claimLoginRewards);
-
+        var cardLockLabel = FieldLabel("输入卡名加入换卡心愿单；自动监视 03:00 / 11:00 / 19:00 轮换");
+        grid.Controls.Add(cardLockLabel);
+        _cardLockNames.PlaceholderText =
+            "输入一张卡名后按 Enter，例如：黑天鹅";
+        _cardLockNames.BackColor = FieldBackground;
+        _cardLockNames.ForeColor = Foreground;
+        _cardLockNames.BorderStyle = BorderStyle.FixedSingle;
+        _cardLockNames.Dock = DockStyle.Fill;
+        _cardLockNames.Height = 30;
+        _cardLockNames.Margin = new Padding(0, 3, 0, 5);
+        grid.Controls.Add(_cardLockNames);
+        _cardChipsPanel.Dock = DockStyle.Fill;
+        _cardChipsPanel.AutoSize = true;
+        _cardChipsPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _cardChipsPanel.WrapContents = true;
+        _cardChipsPanel.BackColor = Color.Transparent;
+        _cardChipsPanel.Margin = new Padding(0, 2, 0, 6);
+        grid.Controls.Add(_cardChipsPanel);
+        _cardSuggestionList.Height = 142;
+        _cardSuggestionList.Dock = DockStyle.Fill;
+        _cardSuggestionList.Visible = false;
+        _cardSuggestionList.BackColor = FieldBackground;
+        _cardSuggestionList.ForeColor = Foreground;
+        _cardSuggestionList.BorderStyle = BorderStyle.FixedSingle;
+        _cardSuggestionList.IntegralHeight = false;
+        _cardSuggestionList.HorizontalScrollbar = true;
+        _cardSuggestionList.Margin = new Padding(0, 0, 0, 6);
+        grid.Controls.Add(_cardSuggestionList);
+        grid.Controls.SetChildIndex(
+            _cardSuggestionList,
+            grid.Controls.GetChildIndex(_cardLockNames) + 1);
+        _cardSuggestionEmpty.Text = "没有找到相关基础卡";
+        _cardSuggestionEmpty.ForeColor = MutedText;
+        _cardSuggestionEmpty.Dock = DockStyle.Fill;
+        _cardSuggestionEmpty.AutoSize = true;
+        _cardSuggestionEmpty.MaximumSize = new Size(300, 0);
+        _cardSuggestionEmpty.Visible = false;
+        _cardSuggestionEmpty.Margin = new Padding(0, 2, 0, 6);
+        grid.Controls.Add(_cardSuggestionEmpty);
+        grid.Controls.SetChildIndex(
+            _cardSuggestionEmpty,
+            grid.Controls.GetChildIndex(_cardSuggestionList) + 1);
         ConfigureButton(
             _claimCollectionRewardsButton,
             "领取收藏树全部奖励",
@@ -1057,6 +1119,37 @@ internal sealed class MainForm : Form
         _refreshButton.Click += (_, _) => RefreshOptions();
         _clearStatsButton.Click += (_, _) => ClearMatchStats();
         _editPlanButton.Click += (_, _) => EditPlan();
+        _cardLockNames.KeyDown += (_, eventArgs) =>
+        {
+            if (eventArgs.KeyCode == Keys.Enter)
+            {
+                eventArgs.SuppressKeyPress = true;
+                CommitSelectedSuggestion();
+            }
+        };
+        _cardLockNames.TextChanged += (_, _) =>
+        {
+            _cardLookupTimer.Stop();
+            _cardSuggestionList.Visible = false;
+            _cardSuggestionEmpty.Visible = false;
+            var query = _cardLockNames.Text.Trim();
+            var ready = query.Length >= 2
+                || query.Any(character => character > 127);
+            if (ready && _process is null)
+            {
+                _cardLookupTimer.Start();
+            }
+        };
+        _cardLookupTimer.Tick += (_, _) =>
+        {
+            _cardLookupTimer.Stop();
+            if (_process is null && _cardLockNames.Text.Trim().Length > 0)
+            {
+                QueryCardSuggestions();
+            }
+        };
+        _cardSuggestionList.DoubleClick += (_, _) =>
+            CommitSelectedSuggestion();
         _usePlan.CheckedChanged += (_, _) =>
         {
             UpdatePlanSummary();
@@ -1612,6 +1705,7 @@ internal sealed class MainForm : Form
                 StringComparer.OrdinalIgnoreCase);
             _settings.Plan ??= new LauncherPlanDocument();
             _settings.Plan.Stages ??= [];
+            _settings.DesiredCards ??= [];
             foreach (var stage in _settings.Plan.Stages)
             {
                 if (stage.Goal.Kind is not ("task" or "consume_resource"))
@@ -1629,6 +1723,7 @@ internal sealed class MainForm : Form
             _usePlan.Checked = _settings.UsePlan;
             UpdateTaskBindingVisibility();
             UpdatePlanSummary();
+            RefreshCardChips();
         }
         catch (Exception exc)
         {
@@ -2590,6 +2685,284 @@ internal sealed class MainForm : Form
                 : "；未开启定时检查");
     }
 
+    private void StartCardLock()
+    {
+        if (_process is not null)
+        {
+            MessageBox.Show(
+                this,
+                "当前有任务正在运行，请先等待或停止它。",
+                "锁定 Card 商店",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+            return;
+        }
+        var names = _settings.DesiredCards
+            .Select(card => card.CardDefId)
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (names.Length == 0 || _projectRoot is null)
+        {
+            MessageBox.Show(
+                this,
+                "请先通过输入框添加至少一张期望锁定的卡牌。",
+                "锁定 Card 商店",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+            return;
+        }
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = _pythonPath,
+            WorkingDirectory = _projectRoot,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+        };
+        startInfo.Environment["PYTHONUTF8"] = "1";
+        foreach (var argument in new[]
+                 {
+                     "-m", "snapbot.cli", "card-lock",
+                     "--glossary",
+                     Path.Combine(_projectRoot, "configs", "snap-glossary.json"),
+                     "--names",
+                 }.Concat(names))
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+        try
+        {
+            var process = new Process
+            {
+                StartInfo = startInfo,
+                EnableRaisingEvents = true,
+            };
+            process.OutputDataReceived += (_, eventArgs) =>
+                QueueProcessLine(eventArgs.Data, false);
+            process.ErrorDataReceived += (_, eventArgs) =>
+                QueueProcessLine(eventArgs.Data, true);
+            process.Exited += (_, _) => QueueProcessExit(process);
+            AppendLog($"锁定 Card 商店：{string.Join("、", names)}", LogKind.Info);
+            _activeProcessName = "卡牌锁定";
+            process.Start();
+            _process = process;
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            SetRunningState(true);
+            SetStatus("锁定卡牌中", Amber);
+        }
+        catch (Exception exc)
+        {
+            _activeProcessName = "";
+            AppendLog($"启动卡牌锁定失败：{exc.Message}", LogKind.Error);
+        }
+    }
+
+    private void QueryCardSuggestions()
+    {
+        _cardLookupTimer.Stop();
+        if (_process is not null || _projectRoot is null)
+        {
+            return;
+        }
+        var query = _cardLockNames.Text.Trim();
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return;
+        }
+        var localSuggestions = _cardNameIndex.Search(query);
+        if (localSuggestions.Count == 0)
+        {
+            _cardSuggestionList.Visible = false;
+            _cardSuggestionEmpty.Text = "没有找到相关基础卡";
+            _cardSuggestionEmpty.Visible = true;
+            return;
+        }
+        _cardSuggestionEmpty.Visible = false;
+        _cardSuggestionList.BeginUpdate();
+        try
+        {
+            _cardSuggestionList.Items.Clear();
+            foreach (var suggestion in localSuggestions)
+            {
+                _cardSuggestionList.Items.Add(suggestion);
+            }
+            _cardSuggestionList.SelectedIndex = 0;
+            _cardSuggestionList.Visible = true;
+        }
+        finally
+        {
+            _cardSuggestionList.EndUpdate();
+        }
+        return;
+        try
+        {
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = _pythonPath,
+                WorkingDirectory = _projectRoot,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8,
+            };
+            startInfo.Environment["PYTHONUTF8"] = "1";
+            foreach (var argument in new[]
+                     {
+                         "-m", "snapbot.cli", "card-search",
+                         "--glossary",
+                         Path.Combine(_projectRoot, "configs", "snap-glossary.json"),
+                         "--query", query,
+                     })
+            {
+                startInfo.ArgumentList.Add(argument);
+            }
+            using var process = Process.Start(startInfo)
+                ?? throw new InvalidOperationException("无法启动卡牌查找。");
+            var output = process.StandardOutput.ReadToEnd();
+            var error = process.StandardError.ReadToEnd();
+            process.WaitForExit();
+            if (process.ExitCode != 0)
+            {
+                throw new InvalidOperationException(error.Trim());
+            }
+            using var document = JsonDocument.Parse(output);
+            var suggestions = document.RootElement
+                .EnumerateArray()
+                .Select(item => new CardSuggestion
+                {
+                    CardDefId = ReadString(item, "card_def_id") ?? "",
+                    DisplayName = ReadString(item, "display_name") ?? "",
+                    Score = item.TryGetProperty("score", out var score)
+                        ? score.GetDouble()
+                        : 0,
+                    InCurrentShop =
+                        item.TryGetProperty("in_current_shop", out var current)
+                        && current.GetBoolean(),
+                })
+                .Where(item => item.CardDefId.Length > 0)
+                .ToList();
+            if (suggestions.Count == 0)
+            {
+                _cardSuggestionList.Visible = false;
+                _cardSuggestionEmpty.Visible = true;
+                return;
+            }
+            _cardSuggestionEmpty.Visible = false;
+            _cardSuggestionList.Items.Clear();
+            foreach (var item in suggestions)
+            {
+                _cardSuggestionList.Items.Add(item);
+            }
+            _cardSuggestionList.SelectedIndex = 0;
+            _cardSuggestionList.Visible = true;
+        }
+        catch (Exception exc)
+        {
+            _cardSuggestionList.Visible = false;
+            _cardSuggestionEmpty.Text = $"查找失败：{exc.Message}";
+            _cardSuggestionEmpty.Visible = true;
+        }
+    }
+
+    private void CommitSelectedSuggestion()
+    {
+        if (!_cardSuggestionList.Visible
+            || _cardSuggestionList.SelectedItem is not CardSuggestion selected)
+        {
+            if (_cardLockNames.Text.Trim().Length > 0)
+            {
+                QueryCardSuggestions();
+            }
+            return;
+        }
+        if (!_settings.DesiredCards.Any(card =>
+                string.Equals(
+                    card.CardDefId,
+                    selected.CardDefId,
+                    StringComparison.OrdinalIgnoreCase)))
+        {
+            _settings.DesiredCards.Add(new DesiredCardSetting
+            {
+                CardDefId = selected.CardDefId,
+                DisplayName = selected.DisplayName,
+            });
+        }
+        _cardSuggestionList.Visible = false;
+        _cardSuggestionEmpty.Visible = false;
+        _cardLockNames.Clear();
+        SaveLauncherSettings();
+        RefreshCardChips();
+    }
+
+    private void RefreshCardChips()
+    {
+        _cardChipsPanel.SuspendLayout();
+        try
+        {
+            _cardChipsPanel.Controls.Clear();
+            foreach (var card in _settings.DesiredCards)
+            {
+                var chip = new Panel
+                {
+                    AutoSize = false,
+                    BackColor = ColorTranslator.FromHtml("#1D4ED8"),
+                    Margin = new Padding(0, 2, 7, 2),
+                    Padding = new Padding(8, 3, 3, 3),
+                };
+                var label = new Label
+                {
+                    Text = card.DisplayName == card.CardDefId
+                        ? card.CardDefId
+                        : $"{card.DisplayName}\n{card.CardDefId}",
+                    ForeColor = Foreground,
+                    AutoSize = true,
+                    Margin = new Padding(0, 0, 6, 0),
+                };
+                var remove = new Button
+                {
+                    Text = "×",
+                    Tag = card.CardDefId,
+                    Width = 26,
+                    Height = 26,
+                    FlatStyle = FlatStyle.Flat,
+                    BackColor = ColorTranslator.FromHtml("#334155"),
+                    ForeColor = Foreground,
+                    Padding = Padding.Empty,
+                    Margin = Padding.Empty,
+                    AccessibleName = $"从待锁定清单移除 {card.DisplayName}",
+                };
+                remove.Click += (_, _) =>
+                {
+                    _settings.DesiredCards.RemoveAll(item =>
+                        string.Equals(
+                            item.CardDefId,
+                            card.CardDefId,
+                            StringComparison.OrdinalIgnoreCase));
+                    SaveLauncherSettings();
+                    RefreshCardChips();
+                };
+                chip.Controls.Add(label);
+                chip.Controls.Add(remove);
+                label.Location = new Point(8, 7);
+                remove.Location = new Point(label.Right + 4, 3);
+                chip.Width = remove.Right + 3;
+                chip.Height = Math.Max(34, label.Height + 10);
+                _cardChipsPanel.Controls.Add(chip);
+            }
+        }
+        finally
+        {
+            _cardChipsPanel.ResumeLayout();
+        }
+    }
+
     private string? PlanValidationMessage()
     {
         var stages = _settings.Plan?.Stages ?? [];
@@ -3241,6 +3614,7 @@ internal sealed class MainForm : Form
         _claimShopRewards.Enabled = !running;
         _claimTokenRewards.Enabled = !running;
         _claimLoginRewards.Enabled = !running;
+        _cardLockNames.Enabled = !running;
         _claimCollectionRewardsButton.Enabled = !running;
         _autoClanBounties.Enabled = !running;
         _allowSkillTasks.Enabled = !running;

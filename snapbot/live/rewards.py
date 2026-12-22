@@ -36,6 +36,7 @@ class RewardClaimOptions:
     token: bool = False
     collection: bool = False
     login_bonus: bool = False
+    card_wishlist: bool = False
 
     @property
     def any(self) -> bool:
@@ -45,6 +46,7 @@ class RewardClaimOptions:
             or self.token
             or self.collection
             or self.login_bonus
+            or self.card_wishlist
         )
 
 
@@ -147,6 +149,7 @@ class RewardCollector:
         on_status: Callable[[str], None] | None = None,
         click_control: Callable[[int], None] | None = None,
         state_file: Path | None = None,
+        wishlist_file: Path | None = None,
     ):
         self.bridge = bridge
         self.options = options
@@ -159,9 +162,11 @@ class RewardCollector:
         self.on_status = on_status or (lambda _message: None)
         self.click_control = click_control or self._click_bridge_control
         self.state_file = state_file
+        self.wishlist_file = wishlist_file
         self._handled_shop_slot: str | None = None
         self._handled_token_slot: str | None = None
         self._handled_login_bonus_date: str | None = None
+        self._handled_card_wishlist_slot: str | None = None
         self._load_refresh_state()
 
     def _load_refresh_state(self) -> None:
@@ -181,6 +186,10 @@ class RewardCollector:
             self._handled_login_bonus_date = payload[
                 "login_bonus_date"
             ]
+        if isinstance(payload.get("card_wishlist_slot"), str):
+            self._handled_card_wishlist_slot = payload[
+                "card_wishlist_slot"
+            ]
 
     def _save_refresh_state(self) -> None:
         if self.state_file is None:
@@ -197,6 +206,9 @@ class RewardCollector:
                         "token_slot": self._handled_token_slot,
                         "login_bonus_date": (
                             self._handled_login_bonus_date
+                        ),
+                        "card_wishlist_slot": (
+                            self._handled_card_wishlist_slot
                         ),
                     },
                     indent=2,
@@ -238,6 +250,17 @@ class RewardCollector:
         if self.options.collection:
             self._collect_collection_rewards(report)
         window = reward_schedule(self.now())
+        if (
+            self.options.card_wishlist
+            and window.shop_slot is not None
+            and window.shop_slot.isoformat()
+            != self._handled_card_wishlist_slot
+        ):
+            self._handled_card_wishlist_slot = (
+                window.shop_slot.isoformat()
+            )
+            self._save_refresh_state()
+            self._collect_card_wishlist(report)
         if (
             self.options.shop
             and window.shop_slot is not None
@@ -342,6 +365,64 @@ class RewardCollector:
                 "failed",
                 f"{type(exc).__name__}: {exc}",
             )
+
+    def _collect_card_wishlist(
+        self,
+        report: RewardCollectionReport,
+    ) -> None:
+        from snapbot.live.card_shop import (
+            CardNameDictionary,
+            pin_requested_cards,
+        )
+
+        if self.wishlist_file is None or not self.wishlist_file.exists():
+            return
+        payload = json.loads(
+            self.wishlist_file.read_text(encoding="utf-8-sig")
+        )
+        wanted = [
+            str(item.get("card_def_id") or "")
+            for item in payload.get("desired_cards", ())
+            if isinstance(item, dict) and item.get("card_def_id")
+        ]
+        if not wanted:
+            return
+        try:
+            self._ensure_home()
+            if not self._click_ui(self.SHOP_BUTTON):
+                raise TimeoutError("shop navigation button not found")
+            self._wait_for_path("ShopScreenWithCardShop")
+            self._click_ui(self.CARDS_TAB)
+            self.sleep(self.poll_interval)
+            dictionary = CardNameDictionary({})
+            result = pin_requested_cards(
+                self.bridge,
+                dictionary,
+                wanted,
+                sleep=self.sleep,
+            )
+            detail = (
+                f"locked={len(result.locked)} "
+                f"already={len(result.already_pinned)} "
+                f"problems={len(result.problems)}"
+            )
+            self._event(
+                report,
+                "card_wishlist",
+                "claimed" if result.locked else "checked",
+                detail,
+                locked=list(result.locked),
+                problems=list(result.problems),
+            )
+        except (BridgeError, TimeoutError, OSError) as exc:
+            self._event(
+                report,
+                "card_wishlist",
+                "failed",
+                f"{type(exc).__name__}: {exc}",
+            )
+        finally:
+            self._return_home()
 
     def _close_login_bonus_prompt(self) -> None:
         rows = self.bridge.ui()

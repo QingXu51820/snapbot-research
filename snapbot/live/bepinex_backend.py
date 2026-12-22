@@ -649,6 +649,22 @@ class BepInExBridgeClient:
             if isinstance(item, dict)
         ]
 
+    def card_shop_offers(self) -> list[dict[str, Any]]:
+        body = self.ok("CARDSHOP")
+        try:
+            payload = json.loads(body)
+        except json.JSONDecodeError as exc:
+            raise BridgeError(
+                f"invalid CARDSHOP response: {body[:200]!r}"
+            ) from exc
+        if not isinstance(payload, list):
+            raise BridgeError("CARDSHOP response must be an array")
+        return [
+            dict(item)
+            for item in payload
+            if isinstance(item, dict)
+        ]
+
     def select_deck(self, slot: int) -> str:
         return self.ok(f"SELECTDECK {int(slot)}")
 

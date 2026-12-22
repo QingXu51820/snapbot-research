@@ -2178,6 +2178,7 @@ def cmd_autoplay(args: argparse.Namespace) -> int:
         shop=args.claim_shop_rewards,
         token=args.claim_token_rewards,
         login_bonus=args.claim_login_rewards,
+        card_wishlist=True,
     )
     reward_collector = (
         RewardCollector(
@@ -2186,6 +2187,7 @@ def cmd_autoplay(args: argparse.Namespace) -> int:
             stop_file=RUNS_DIR / "STOP",
             pause_file=RUNS_DIR / "PAUSE",
             state_file=RUNS_DIR / "reward-collection-state.json",
+            wishlist_file=RUNS_DIR / "launcher-settings.json",
             on_status=lambda message: print(message, flush=True),
         )
         if reward_options.any
@@ -2334,6 +2336,63 @@ def cmd_orchestrate(args: argparse.Namespace) -> int:
     except PlanError as exc:
         print(f"计划无法运行：{exc}", file=sys.stderr)
         return 2
+
+
+def cmd_card_lock(args: argparse.Namespace) -> int:
+    from snapbot.live.card_shop import (
+        CardNameDictionary,
+        pin_requested_cards,
+    )
+    from snapbot.live.bepinex_backend import BepInExBridgeClient
+
+    dictionary = CardNameDictionary.load(Path(args.glossary))
+    result = pin_requested_cards(
+        BepInExBridgeClient(),
+        dictionary,
+        args.names,
+    )
+    print(
+        json.dumps(
+            {
+                "locked": result.locked,
+                "already_pinned": result.already_pinned,
+                "problems": result.problems,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    return 0 if result.locked or (
+        result.already_pinned and not result.problems
+    ) else 2
+
+
+def cmd_card_search(args: argparse.Namespace) -> int:
+    from snapbot.live.bepinex_backend import BepInExBridgeClient
+    from snapbot.live.card_shop import CardNameDictionary, catalog_offers
+
+    dictionary = CardNameDictionary.load(Path(args.glossary))
+    offers = dictionary.suggestions(catalog_offers(), args.query)
+    current_ids = set()
+    try:
+        current_ids = {
+            str(offer.get("card_def_id"))
+            for offer in BepInExBridgeClient().card_shop_offers()
+            if offer.get("card_def_id")
+            and offer.get("art_variant_id") in {"", "None", None}
+        }
+    except Exception:
+        pass
+    for offer in offers:
+        offer["in_current_shop"] = offer["card_def_id"] in current_ids
+    print(
+        json.dumps(
+            offers,
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    return 0
 
 
 def cmd_daily_token(args: argparse.Namespace) -> int:
@@ -3379,6 +3438,21 @@ def build_parser() -> argparse.ArgumentParser:
     orchestrate.add_argument("--claim-token-rewards", action="store_true")
     orchestrate.add_argument("--claim-login-rewards", action="store_true")
     orchestrate.set_defaults(func=cmd_orchestrate)
+
+    card_lock = sub.add_parser(
+        "card-lock",
+        help="pin Card shop offers matched by English or Chinese card name",
+    )
+    card_lock.add_argument("--glossary", required=True)
+    card_lock.add_argument("--names", nargs="+", required=True)
+    card_lock.set_defaults(func=cmd_card_lock)
+    card_search = sub.add_parser(
+        "card-search",
+        help="fuzzy-search currently available base cards by name",
+    )
+    card_search.add_argument("--glossary", required=True)
+    card_search.add_argument("--query", required=True)
+    card_search.set_defaults(func=cmd_card_search)
 
     shadow_promote = sub.add_parser(
         "shadow-promote",
