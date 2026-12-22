@@ -216,6 +216,24 @@ def test_bridge_reads_button_screen_center() -> None:
     }
 
 
+def test_bridge_clicks_visible_player_when_result_leaves_duplicate_buttons() -> None:
+    responses = _bridge_responses()
+    responses["UI"] = (
+        "OK 10|ConquestMode/Root/PlayConquest/btn_start|Play|True;"
+        "20|ConquestMode/Root/PlayConquest/btn_start|Play|True"
+    )
+    responses["BUTTONSCREEN 10"] = "OK 1241.5|62|232|310"
+    responses["BUTTONSCREEN 20"] = "OK 116|62|232|310"
+    responses["CLICK 20"] = "OK clicked visible Play"
+    bridge = FakeBridge(responses)
+
+    result = bridge.click_matching("PlayConquest/btn_start")
+
+    assert result == "clicked visible Play"
+    assert bridge.calls[-1] == "CLICK 20"
+    assert "CLICK 10" not in bridge.calls
+
+
 def test_bridge_scrolls_button_into_view() -> None:
     responses = _bridge_responses()
     responses["SCROLLTO 42"] = "OK scrolled 42"
@@ -2099,6 +2117,118 @@ def test_bepinex_observation_keeps_terminal_cube_result_on_results_screen() -> N
     assert results.phase == LivePhase.MATCH_ENDED
     assert results.winner == 0
     assert results.cubes == 4
+
+
+def test_bepinex_observation_recovers_result_after_controller_exits() -> None:
+    class ResultBridge:
+        def inspect(self):
+            return {"provider": True, "controller": False}
+
+        def ui(self):
+            return [
+                {
+                    "path": "GameResultsFlowView/Result",
+                    "interactable": True,
+                }
+            ]
+
+        def match_result(self):
+            return BridgeBattleState(
+                6,
+                0,
+                True,
+                2,
+                "ConquestGold",
+                [],
+                [],
+                winner_entity_id=2,
+                cube_value=2,
+            )
+
+    source = BepInExObservationSource(ResultBridge())
+
+    observation = source.observe()
+
+    assert observation is not None
+    assert observation.phase == LivePhase.MATCH_ENDED
+    assert observation.winner == 0
+    assert observation.cubes == 2
+
+
+def test_bepinex_observation_waits_for_delayed_abnormal_exit_winner(
+    monkeypatch,
+) -> None:
+    clock = [0.0]
+    monkeypatch.setattr(
+        "snapbot.live.bepinex_backend.time.monotonic",
+        lambda: clock[0],
+    )
+
+    class DelayedResultBridge:
+        def __init__(self):
+            self.winner = 0
+            self.cubes = 0
+
+        def inspect(self):
+            return {"provider": True, "controller": True}
+
+        def ui(self):
+            return [
+                {
+                    "path": "GameView/GameCanvases/GameCanvas",
+                    "interactable": False,
+                }
+            ]
+
+        def battle(self):
+            return BridgeBattleState(
+                6,
+                0,
+                True,
+                2,
+                "ConquestGold",
+                [],
+                [],
+                winner_entity_id=self.winner,
+                cube_value=self.cubes,
+            )
+
+        def locations(self):
+            return {}
+
+        def special(self):
+            return {}
+
+    bridge = DelayedResultBridge()
+    source = BepInExObservationSource(bridge)
+
+    assert source.observe() is None
+
+    bridge.winner = 2
+    bridge.cubes = 2
+    clock[0] = 0.5
+    observation = source.observe()
+
+    assert observation is not None
+    assert observation.phase == LivePhase.MATCH_ENDED
+    assert observation.winner == 0
+    assert observation.cubes == 2
+
+
+def test_bepinex_bridge_reads_result_after_controller_exits() -> None:
+    responses = _bridge_responses()
+    responses["MATCHRESULT"] = (
+        "OK turn=6;energy=0;finished=True;localPlayer=2;"
+        "cubeValue=2;league=ConquestGold;winnerEntityId=2"
+    )
+    bridge = FakeBridge(responses)
+
+    result = bridge.match_result()
+
+    assert bridge.calls[-1] == "MATCHRESULT"
+    assert result.finished is True
+    assert result.winner_entity_id == 2
+    assert result.cube_value == 2
 
 
 def test_bepinex_observation_recognizes_continue_result_screen() -> None:

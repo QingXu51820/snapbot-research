@@ -166,8 +166,14 @@ class BepInExBridgeClient:
         return result
 
     def battle(self) -> BridgeBattleState:
+        return self._battle_from_command("BATTLE")
+
+    def match_result(self) -> BridgeBattleState:
+        return self._battle_from_command("MATCHRESULT")
+
+    def _battle_from_command(self, command: str) -> BridgeBattleState:
         values: dict[str, str] = {}
-        for item in self.ok("BATTLE").split(";"):
+        for item in self.ok(command).split(";"):
             if "=" in item:
                 key, value = item.split("=", 1)
                 values[key] = value
@@ -473,6 +479,20 @@ class BepInExBridgeClient:
         ]
         if not matches:
             raise BridgeError(f"button path not found: {fragment}")
+        if len(matches) > 1:
+            visible: list[dict[str, Any]] = []
+            for row in matches:
+                try:
+                    point = self.button_screen(int(row["instance_id"]))
+                except (BridgeError, KeyError, TypeError, ValueError):
+                    continue
+                if (
+                    0 <= point["x"] <= point["screen_width"]
+                    and 0 <= point["y"] <= point["screen_height"]
+                ):
+                    visible.append(row)
+            if visible:
+                matches = visible
         # Unity instance IDs for newer scene objects are normally lower.
         return self.click(int(min(matches, key=lambda row: row["instance_id"])["instance_id"]))
 
@@ -968,6 +988,7 @@ class BepInExObservationSource:
         self._last_ui_energy = 0
         self._stale_ui_energy: int | None = None
         self._last_terminal_result: tuple[int | None, int] | None = None
+        self._terminal_result_pending_since: float | None = None
         self.empty_turn_grace = float(empty_turn_grace)
         self.turn_start_grace = (
             self.TURN_START_GRACE_SECONDS
@@ -988,6 +1009,13 @@ class BepInExObservationSource:
                     )
                     else LivePhase.MENU
                 )
+                if (
+                    phase == LivePhase.MATCH_ENDED
+                    and not self._terminal_result_complete()
+                ):
+                    self._capture_terminal_result()
+                    if self._terminal_result_still_pending():
+                        return None
                 winner, cubes = (
                     self._last_terminal_result
                     if phase == LivePhase.MATCH_ENDED
@@ -996,6 +1024,7 @@ class BepInExObservationSource:
                 )
                 if phase == LivePhase.MENU:
                     self._last_terminal_result = None
+                    self._terminal_result_pending_since = None
                 digest = self._digest(inspect, ui)
                 self._revision += 1
                 return GameObservation(
@@ -1009,6 +1038,10 @@ class BepInExObservationSource:
 
             if self._is_result_screen(ui):
                 self._reset_turn_tracking()
+                if not self._terminal_result_complete():
+                    self._capture_terminal_result()
+                    if self._terminal_result_still_pending():
+                        return None
                 winner, cubes = (
                     self._last_terminal_result
                     if self._last_terminal_result is not None
@@ -1051,6 +1084,7 @@ class BepInExObservationSource:
             ui_energy = max(0, _ui_energy(ui))
             if not battle.finished and battle.turn > 0:
                 self._last_terminal_result = None
+                self._terminal_result_pending_since = None
             now = time.monotonic()
             turn_changed = (
                 battle.turn > 0
@@ -1113,10 +1147,15 @@ class BepInExObservationSource:
                 if ui_energy > 0:
                     self._stale_ui_energy = ui_energy
                 winner = self._terminal_winner(battle)
-                self._last_terminal_result = (
+                self._remember_terminal_result(
                     winner,
                     battle.cube_value,
                 )
+                if not self._terminal_result_complete():
+                    if self._terminal_result_pending_since is None:
+                        self._terminal_result_pending_since = time.monotonic()
+                    if self._terminal_result_still_pending():
+                        return None
                 self._reset_turn_tracking()
                 return GameObservation(
                     digest,
@@ -1332,6 +1371,74 @@ class BepInExObservationSource:
         self._turn_started_at = 0.0
         self._turn_ready = False
         self._turn_energy_limit = 0
+
+    def _terminal_result_complete(self) -> bool:
+        return (
+            self._last_terminal_result is not None
+            and self._last_terminal_result[0] in {0, 1}
+            and self._last_terminal_result[1] > 0
+        )
+
+    def _remember_terminal_result(
+        self,
+        winner: int | None,
+        cubes: int,
+    ) -> None:
+        previous_winner = None
+        previous_cubes = 0
+        if self._last_terminal_result is not None:
+            previous_winner, previous_cubes = self._last_terminal_result
+        if winner not in {0, 1} and previous_winner in {0, 1}:
+            winner = previous_winner
+        if cubes <= 0 and previous_cubes > 0:
+            cubes = previous_cubes
+        self._last_terminal_result = (winner, int(cubes))
+        if winner in {0, 1}:
+            self._terminal_result_pending_since = None
+
+    def _terminal_result_still_pending(self) -> bool:
+        if self._terminal_result_complete():
+            self._terminal_result_pending_since = None
+            return False
+        if self._terminal_result_pending_since is None:
+            return False
+        return (
+            time.monotonic() - self._terminal_result_pending_since
+            < 5.0
+        )
+
+    def _capture_terminal_result(self) -> None:
+        reader = getattr(self.bridge, "match_result", None)
+        battle: BridgeBattleState | None = None
+        if reader is not None:
+            try:
+                battle = reader()
+            except KeyError:
+                return
+            except BridgeError:
+                try:
+                    battle = self.bridge.battle()
+                except BridgeError:
+                    return
+        else:
+            try:
+                battle = self.bridge.battle()
+            except BridgeError:
+                return
+        if battle is None:
+            return
+        if not battle.finished and not battle.winner_entity_id:
+            return
+        self._remember_terminal_result(
+            self._terminal_winner(battle),
+            battle.cube_value,
+        )
+        if (
+            battle.finished
+            and not self._terminal_result_complete()
+            and self._terminal_result_pending_since is None
+        ):
+            self._terminal_result_pending_since = time.monotonic()
 
     @staticmethod
     def _terminal_winner(battle: BridgeBattleState) -> int | None:
