@@ -1150,6 +1150,7 @@ class RewardCollector:
                 settle_grace=3.0,
                 sleep=self.sleep,
             )
+        self._settle_reward_overlays()
         self._close_collection_reward_popup()
         self._close_collection_screen()
         rows = self.bridge.ui()
@@ -1159,11 +1160,17 @@ class RewardCollector:
         ):
             return
         if self._click_all(self.MISSION_BACK_BUTTONS):
-            self._wait_for_any(self.MISSION_BUTTONS)
+            self._wait_for_ui(
+                self.MISSION_BUTTONS,
+                settle_rewards=True,
+            )
             return
         if not self._click_ui(self.HOME_BUTTON):
             raise TimeoutError("home navigation button not found")
-        self._wait_for_any(self.MISSION_BUTTONS)
+        self._wait_for_ui(
+            self.MISSION_BUTTONS,
+            settle_rewards=True,
+        )
 
     def _return_home(self) -> None:
         try:
@@ -1379,11 +1386,21 @@ class RewardCollector:
         self._wait_for_any((fragment,))
 
     def _wait_for_any(self, fragments: tuple[str, ...]) -> None:
+        self._wait_for_ui(fragments)
+
+    def _wait_for_ui(
+        self,
+        fragments: tuple[str, ...],
+        *,
+        settle_rewards: bool = False,
+    ) -> None:
         deadline = time_module.monotonic() + self.timeout
         while time_module.monotonic() <= deadline:
             if self._control_requested() == "stop_requested":
                 raise TimeoutError("stop requested")
             rows = self.bridge.ui()
+            if settle_rewards and self._settle_reward_overlays():
+                continue
             if any(
                 any(fragment in str(row.get("path", "")) for fragment in fragments)
                 for row in rows
@@ -1409,10 +1426,11 @@ class RewardCollector:
             self.sleep(self.poll_interval)
         return predicate()
 
-    def _settle_reward_overlays(self) -> None:
+    def _settle_reward_overlays(self) -> bool:
+        settled = False
         for _ in range(8):
             if self._control_requested() == "stop_requested":
-                return
+                return settled
             rows = self.bridge.ui()
             target = next(
                 (
@@ -1434,9 +1452,11 @@ class RewardCollector:
                 None,
             )
             if target is None:
-                return
+                return settled
             self.bridge.click(int(target["instance_id"]))
+            settled = True
             self.sleep(self.poll_interval)
+        return settled
 
     def _dismiss_overlays(self) -> None:
         dismiss = getattr(self.bridge, "dismiss_overlays", None)

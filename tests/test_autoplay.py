@@ -656,6 +656,119 @@ def test_autoplay_continues_when_reward_collection_fails(
     assert result.reward_claims[0]["status"] == "failed"
 
 
+def test_autoplay_retries_unconfirmed_missions_before_next_match(
+    tmp_path: Path,
+) -> None:
+    events: list[str] = []
+
+    class Center:
+        def start_mode(self, _mode):
+            events.append("start_match")
+            return GameObservation("match", 1, LivePhase.IN_MATCH)
+
+        def play_until_end(self, _observation, max_decisions):
+            return {"ok": True, "reason": "match ended", "decisions": 1}
+
+    class Collector:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def collect(self):
+            self.calls += 1
+            if self.calls == 1:
+                events.append("missions_failed")
+                event = {
+                    "kind": "missions",
+                    "status": "failed",
+                    "detail": "mission button still loading",
+                }
+            else:
+                events.append("missions_claimed")
+                event = {
+                    "kind": "missions",
+                    "status": "claimed",
+                    "detail": "claimed 1 rewards",
+                }
+            return RewardCollectionReport(events=[event])
+
+    collector = Collector()
+    supervisor = AutoplaySupervisor(
+        center=Center(),
+        mode=object(),
+        source=object(),
+        bridge=object(),
+        restart_game=lambda: None,
+        output_dir=tmp_path,
+        reward_collector=collector,
+        collect_rewards_at_start=False,
+        sleep=lambda _seconds: None,
+    )
+
+    result = supervisor.run(max_matches=2)
+
+    assert result.matches == 2
+    assert collector.calls == 3
+    assert events == [
+        "start_match",
+        "missions_failed",
+        "missions_claimed",
+        "start_match",
+        "missions_claimed",
+    ]
+
+
+def test_autoplay_does_not_start_next_match_when_missions_stay_unconfirmed(
+    tmp_path: Path,
+) -> None:
+    class Center:
+        def __init__(self) -> None:
+            self.starts = 0
+
+        def start_mode(self, _mode):
+            self.starts += 1
+            return GameObservation("match", 1, LivePhase.IN_MATCH)
+
+        def play_until_end(self, _observation, max_decisions):
+            return {"ok": True, "reason": "match ended", "decisions": 1}
+
+    class Collector:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def collect(self):
+            self.calls += 1
+            return RewardCollectionReport(
+                events=[
+                    {
+                        "kind": "missions",
+                        "status": "failed",
+                        "detail": "mission button not found",
+                    }
+                ]
+            )
+
+    center = Center()
+    collector = Collector()
+    supervisor = AutoplaySupervisor(
+        center=center,
+        mode=object(),
+        source=object(),
+        bridge=object(),
+        restart_game=lambda: None,
+        output_dir=tmp_path,
+        reward_collector=collector,
+        collect_rewards_at_start=False,
+        sleep=lambda _seconds: None,
+    )
+
+    result = supervisor.run(max_matches=2)
+
+    assert result.matches == 1
+    assert center.starts == 1
+    assert collector.calls == 3
+    assert result.stopped_reason == "mission_rewards_unconfirmed"
+
+
 def test_autoplay_waits_for_pause_file_before_next_match(
     tmp_path: Path,
 ) -> None:

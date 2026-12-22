@@ -306,6 +306,118 @@ def test_mission_collector_claims_only_when_enabled() -> None:
     assert report.events[0]["status"] == "claimed"
 
 
+def test_mission_collector_settles_delayed_result_reward_before_home() -> None:
+    class Bridge:
+        def __init__(self) -> None:
+            self.screen = "conquest"
+            self.transition_polls = 0
+            self.claimable = True
+            self.clicks: list[str] = []
+
+        def battle(self):
+            raise BridgeError("no battle")
+
+        def ui(self):
+            if self.screen == "transition":
+                self.transition_polls -= 1
+                if self.transition_polls <= 0:
+                    self.screen = "reward"
+            rows = [
+                {
+                    "instance_id": 2,
+                    "path": (
+                        "Canvas-Navigator/Navigator/BottomHUD Container/"
+                        "Button_Play"
+                    ),
+                    "label": "Home",
+                    "interactable": self.screen != "missions",
+                }
+            ]
+            if self.screen == "reward":
+                rows.append(
+                    {
+                        "instance_id": 50,
+                        "path": (
+                            "Canvas-Rewards/RewardPanel/"
+                            "ButtonPanel/btn_collect"
+                        ),
+                        "label": "Collect",
+                        "interactable": True,
+                    }
+                )
+            if self.screen in {"home", "missions", "reward"}:
+                rows.append(
+                    {
+                        "instance_id": 1,
+                        "path": "PlayScreen_Header/Missions/btn_mission",
+                        "label": "Missions",
+                        "interactable": True,
+                    }
+                )
+            if self.screen == "missions":
+                rows.extend(
+                    [
+                        {
+                            "instance_id": 3,
+                            "path": "MissionScreen",
+                            "label": "",
+                            "interactable": False,
+                        },
+                        {
+                            "instance_id": 4,
+                            "path": (
+                                "MissionScreen/TopCanvas/SafePanel/"
+                                "FooterAnchor/Footer_BackButton/"
+                                "btn_hex_red"
+                            ),
+                            "label": "PLAY",
+                            "interactable": True,
+                        },
+                    ]
+                )
+            return rows
+
+        def click_ui(self, fragment):
+            self.clicks.append(f"ui:{fragment}")
+            if "Button_Play" in fragment:
+                self.screen = "transition"
+                self.transition_polls = 2
+
+        def click(self, instance_id):
+            self.clicks.append(f"button:{instance_id}")
+            if instance_id == 50:
+                self.screen = "home"
+            elif instance_id == 1:
+                self.screen = "missions"
+            elif instance_id == 4:
+                self.screen = "home"
+            elif instance_id == 10:
+                self.claimable = False
+
+        def mission_claims(self):
+            if self.screen == "missions" and self.claimable:
+                return [
+                    {
+                        "instance_id": 10,
+                        "path": "MissionScreen/tile_mission_battlepass",
+                    }
+                ]
+            return []
+
+    bridge = Bridge()
+    collector = RewardCollector(
+        bridge,
+        RewardClaimOptions(missions=True),
+        sleep=lambda _seconds: None,
+    )
+
+    report = collector.collect()
+
+    assert report.events[0]["status"] == "claimed", report.events
+    assert bridge.clicks.index("button:50") < bridge.clicks.index("button:1")
+    assert bridge.clicks.index("button:1") < bridge.clicks.index("button:10")
+
+
 def test_mission_collector_claims_daily_before_weekly() -> None:
     class Bridge:
         def __init__(self) -> None:
