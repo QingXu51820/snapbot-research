@@ -2395,6 +2395,25 @@ def cmd_card_search(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_claim_battlepass(args: argparse.Namespace) -> int:
+    from snapbot.live.bepinex_backend import BepInExBridgeClient
+    from snapbot.live.rewards import RewardClaimOptions, RewardCollector
+
+    report = RewardCollector(
+        BepInExBridgeClient(),
+        RewardClaimOptions(battlepass=True),
+        stop_file=RUNS_DIR / "STOP",
+        pause_file=RUNS_DIR / "PAUSE",
+        on_status=lambda message: print(message, flush=True),
+    ).collect()
+    print("; ".join(event["detail"] for event in report.events))
+    return 0 if any(
+        event["kind"] == "battlepass"
+        and event["status"] in {"claimed", "unavailable"}
+        for event in report.events
+    ) else 2
+
+
 def cmd_daily_token(args: argparse.Namespace) -> int:
     import time
     from datetime import datetime
@@ -3453,6 +3472,11 @@ def build_parser() -> argparse.ArgumentParser:
     card_search.add_argument("--glossary", required=True)
     card_search.add_argument("--query", required=True)
     card_search.set_defaults(func=cmd_card_search)
+    claim_bp = sub.add_parser(
+        "claim-battlepass",
+        help="claim all currently available Season Pass caches",
+    )
+    claim_bp.set_defaults(func=cmd_claim_battlepass)
 
     shadow_promote = sub.add_parser(
         "shadow-promote",

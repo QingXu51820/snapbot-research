@@ -37,6 +37,7 @@ class RewardClaimOptions:
     collection: bool = False
     login_bonus: bool = False
     card_wishlist: bool = False
+    battlepass: bool = False
 
     @property
     def any(self) -> bool:
@@ -47,6 +48,7 @@ class RewardClaimOptions:
             or self.collection
             or self.login_bonus
             or self.card_wishlist
+            or self.battlepass
         )
 
 
@@ -235,6 +237,8 @@ class RewardCollector:
 
         if self.options.login_bonus:
             self._collect_login_bonus_rewards(report)
+        if self.options.battlepass:
+            self._collect_battlepass_rewards(report)
 
         if self.options.missions:
             self._collect_mission_rewards(report)
@@ -674,6 +678,78 @@ class RewardCollector:
         finally:
             self._close_collection_reward_popup()
             self._close_collection_screen()
+            self._return_home()
+
+    def _collect_battlepass_rewards(
+        self,
+        report: RewardCollectionReport,
+    ) -> None:
+        """Claim all currently available Season Pass cache nodes.
+
+        Reward popups are settled before the next cache is considered.
+        """
+
+        try:
+            self._ensure_home()
+            if not self._click_ui(
+                "PlayScreen_Header/Battlepass/btn_battlepass"
+            ):
+                raise TimeoutError("season pass navigation button not found")
+            self._wait_for_path("BattlePassScreen")
+            self.sleep(self.poll_interval)
+            claimed = 0
+            attempted: set[int] = set()
+            for _ in range(80):
+                if self._control_requested() == "stop_requested":
+                    raise TimeoutError("stop requested")
+                caches = [
+                    item
+                    for item in self.bridge.battlepass_caches()
+                    if int(item["button_id"]) not in attempted
+                ]
+                if not caches:
+                    break
+                instance_id = int(caches[0]["button_id"])
+                attempted.add(instance_id)
+                self.bridge.click(instance_id)
+                self.sleep(self.poll_interval)
+                self._settle_reward_overlays()
+                # Some cache rewards use a generic received-reward panel.
+                for _ in range(5):
+                    close = next(
+                        (
+                            row
+                            for row in self.bridge.ui()
+                            if row.get("interactable")
+                            and (
+                                "RewardReceivedView" in row["path"]
+                                or "Canvas-Rewards/RewardPanel"
+                                in row["path"]
+                            )
+                            and "btn_collect" in row["path"]
+                        ),
+                        None,
+                    )
+                    if close is None:
+                        break
+                    self.bridge.click(int(close["instance_id"]))
+                    self.sleep(self.poll_interval)
+                claimed += 1
+            self._event(
+                report,
+                "battlepass",
+                "claimed" if claimed else "unavailable",
+                f"processed {claimed} season pass caches",
+                count=claimed,
+            )
+        except (BridgeError, TimeoutError, OSError) as exc:
+            self._event(
+                report,
+                "battlepass",
+                "failed",
+                f"{type(exc).__name__}: {exc}",
+            )
+        finally:
             self._return_home()
 
     def _drain_collection_reward_popups(

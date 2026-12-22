@@ -665,6 +665,22 @@ class BepInExBridgeClient:
             if isinstance(item, dict)
         ]
 
+    def battlepass_caches(self) -> list[dict[str, Any]]:
+        body = self.ok("BATTLEPASSCACHES")
+        try:
+            payload = json.loads(body)
+        except json.JSONDecodeError as exc:
+            raise BridgeError(
+                f"invalid BATTLEPASSCACHES response: {body[:200]!r}"
+            ) from exc
+        if not isinstance(payload, list):
+            raise BridgeError("BATTLEPASSCACHES response must be an array")
+        return [
+            dict(item)
+            for item in payload
+            if isinstance(item, dict) and int(item.get("button_id") or 0) != 0
+        ]
+
     def select_deck(self, slot: int) -> str:
         return self.ok(f"SELECTDECK {int(slot)}")
 
