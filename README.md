@@ -35,7 +35,10 @@ Git 仓库只保存代码、规则和测试。以下运行数据有意不进入 
 
 - Python 环境：优先使用项目下的 `.venv`，也可以设置 `SNAP_PYTHON` 指向实际解释器；启动器会从项目上级目录、当前目录或 `SNAP_PROJECT_ROOT` 查找项目。
 - 卡牌与地点目录：运行 `python -m snapbot.cli catalog-sync` 生成 `data/catalog` 活动快照。缺少该目录时只有仓库内置的基础规则，新卡牌及完整卡牌效果不可用。
-- 模型：把发布模型包安装到 `runs/models/<model-id>/`，并准备相应的 `runs/*.deck.json` 和需要使用的策略文件。模型权重不进入 Git。
+- 模型：模型权重不进入 Git。在项目根目录运行
+  `.\models\download-models.ps1 -Model all`，脚本会从 GitHub Release 校验并安装
+  `generalist-base-v2`、`strong-guy` 及配套卡组/策略；也可以手工安装到
+  `runs/models/<model-id>/`。
 - 游戏桥接：安装与游戏版本匹配的 `SnapDirectBridge.dll`；缺少桥接时无法读取真实回合、手牌和结算结果。
 - 本地统计：胜率与魔方来自本机 `runs/autoplay/match-*.json`，不会从其他机器同步。新部署在完成新对局前显示 0 属于正常现象。
 
