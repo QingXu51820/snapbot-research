@@ -1460,25 +1460,32 @@ class BepInExObservationSource:
 
     @staticmethod
     def _terminal_winner(battle: BridgeBattleState) -> int | None:
-        if battle.winner_entity_id:
-            return (
-                0
-                if battle.winner_entity_id == battle.local_player
-                else 1
+        if not battle.winner_entity_id:
+            # An early retreat can finish the game while the opponent still
+            # leads on board Power. Fall back only after the game has scored
+            # all three locations; unscored retreats have no lane winners.
+            lane_winners = [
+                int(location.get("winner", 0))
+                for location in battle.locations
+            ]
+            if len(lane_winners) != 3 or any(
+                winner_entity_id <= 0
+                for winner_entity_id in lane_winners
+            ):
+                return None
+            local_wins = sum(
+                winner_entity_id == battle.local_player
+                for winner_entity_id in lane_winners
             )
-        local_wins = sum(
-            int(location.get("player1_power", 0))
-            > int(location.get("player2_power", 0))
-            for location in battle.locations
+            opponent_wins = 3 - local_wins
+            if local_wins == opponent_wins:
+                return None
+            return 0 if local_wins > opponent_wins else 1
+        return (
+            0
+            if battle.winner_entity_id == battle.local_player
+            else 1
         )
-        opponent_wins = sum(
-            int(location.get("player1_power", 0))
-            < int(location.get("player2_power", 0))
-            for location in battle.locations
-        )
-        if local_wins == opponent_wins:
-            return None
-        return 0 if local_wins > opponent_wins else 1
 
     @staticmethod
     def _is_result_screen(ui: list[dict[str, Any]]) -> bool:

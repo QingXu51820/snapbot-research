@@ -2101,6 +2101,26 @@ def test_bepinex_observation_keeps_terminal_cube_result_on_results_screen() -> N
     assert results.cubes == 4
 
 
+def test_terminal_winner_never_uses_board_power_as_retreat_result() -> None:
+    battle = BridgeBattleState(
+        turn=5,
+        energy=0,
+        finished=True,
+        local_player=8,
+        league_def_id="ConquestProvingGrounds",
+        hand=[],
+        locations=[
+            {"player1_power": 1, "player2_power": 12},
+            {"player1_power": 2, "player2_power": 10},
+            {"player1_power": 8, "player2_power": 3},
+        ],
+        winner_entity_id=0,
+        cube_value=2,
+    )
+
+    assert BepInExObservationSource._terminal_winner(battle) is None
+
+
 def test_bepinex_observation_recognizes_continue_result_screen() -> None:
     responses = _bridge_responses()
     responses["UI"] = (

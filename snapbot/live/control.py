@@ -902,30 +902,34 @@ class LiveControlCenter:
             return None
         if battle is None or not battle.finished:
             return None
-        if battle.winner_entity_id:
-            winner = (
-                0
-                if battle.winner_entity_id == battle.local_player
-                else 1
-            )
-        else:
+        if not battle.winner_entity_id:
+            # Board Power is not authoritative after an early retreat. Only
+            # use lane winners after all three locations have been scored.
+            lane_winners = [
+                int(location.get("winner", 0))
+                for location in battle.locations
+            ]
+            if len(lane_winners) != 3 or any(
+                winner_entity_id <= 0
+                for winner_entity_id in lane_winners
+            ):
+                return None
             local_wins = sum(
-                int(location.get("player1_power", 0))
-                > int(location.get("player2_power", 0))
-                for location in battle.locations
+                winner_entity_id == battle.local_player
+                for winner_entity_id in lane_winners
             )
-            opponent_wins = sum(
-                int(location.get("player1_power", 0))
-                < int(location.get("player2_power", 0))
-                for location in battle.locations
+            opponent_wins = 3 - local_wins
+            if local_wins == opponent_wins:
+                return None
+            return (
+                (0 if local_wins > opponent_wins else 1),
+                battle.cube_value,
             )
-            winner = (
-                0
-                if local_wins > opponent_wins
-                else 1
-                if opponent_wins > local_wins
-                else None
-            )
+        winner = (
+            0
+            if battle.winner_entity_id == battle.local_player
+            else 1
+        )
         return winner, battle.cube_value
 
     def _session_result(self, **payload: Any) -> dict[str, Any]:

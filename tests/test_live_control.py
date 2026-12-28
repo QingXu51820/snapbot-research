@@ -1689,6 +1689,30 @@ def test_control_center_uses_finished_bridge_when_observation_stalls() -> None:
     assert result["cubes"] == 2
 
 
+def test_control_center_does_not_infer_winner_from_power_without_entity() -> None:
+    class FinishedBridge:
+        def battle(self):
+            return BridgeBattleState(
+                turn=5,
+                energy=0,
+                finished=True,
+                local_player=8,
+                league_def_id="ConquestProvingGrounds",
+                hand=[],
+                locations=[
+                    {"player1_power": 1, "player2_power": 12},
+                    {"player1_power": 2, "player2_power": 10},
+                    {"player1_power": 8, "player2_power": 3},
+                ],
+                winner_entity_id=0,
+                cube_value=2,
+            )
+
+    center = type("Center", (), {"bridge": FinishedBridge()})()
+
+    assert LiveControlCenter._finished_bridge_result(center) is None
+
+
 def test_end_turn_finishing_match_uses_finished_bridge_result(
     monkeypatch,
 ) -> None:

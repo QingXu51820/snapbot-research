@@ -57,6 +57,7 @@ public sealed class BridgeBehaviour : MonoBehaviour
     private readonly ConcurrentQueue<string> _diagnostics = new();
     private Thread? _serverThread;
     private TcpListener? _listener;
+    private static string? _lastFinishedBattleState;
 
     public BridgeBehaviour(IntPtr ptr) : base(ptr)
     {
@@ -178,6 +179,13 @@ public sealed class BridgeBehaviour : MonoBehaviour
                 return Locations(controller);
             case "BATTLE":
                 return BattleState(controller);
+            case "MATCHRESULT":
+                return _lastFinishedBattleState
+                    ?? (
+                        controller == null
+                            ? "ERR no finished match result"
+                            : BattleState(controller)
+                    );
             case "SPECIAL":
                 return SpecialState(controller);
             case "ENDTURN":
@@ -406,11 +414,17 @@ public sealed class BridgeBehaviour : MonoBehaviour
         }
 
         var playedThisTurn = 0;
+        var finished =
+            game.ClientResultMessage != null
+            || game.ServerResultMessage != null;
+        var winnerEntityId = game.Winner == null
+            ? 0
+            : game.Winner.EntityId;
         var entries = new List<string>
         {
             $"turn={gameView.Turn}",
             $"energy={localPlayer.CurrentEnergy}",
-            $"finished={(game.ClientResultMessage != null || game.ServerResultMessage != null)}",
+            $"finished={finished}",
             $"localPlayer={localPlayer.EntityId}",
             $"localIsPlayer1={localIsPlayer1}",
             $"league={game.LeagueDefId}",
@@ -418,7 +432,7 @@ public sealed class BridgeBehaviour : MonoBehaviour
             $"startingCubeValue={game.StartingCubeValue}",
             $"maxCubeValue={game.MaxCubeValue}",
             $"stakesEnd={game.StakesMultiplierEndOfGame}",
-            $"winnerEntityId={(game.Winner == null ? 0 : game.Winner.EntityId)}",
+            $"winnerEntityId={winnerEntityId}",
         };
 
         var cards = localPlayer.Hand.Cards;
@@ -546,7 +560,16 @@ public sealed class BridgeBehaviour : MonoBehaviour
         }
         entries.Add($"playedThisTurn={playedThisTurn}");
 
-        return "OK " + string.Join(";", entries);
+        var response = "OK " + string.Join(";", entries);
+        if (!finished && gameView.Turn > 0)
+        {
+            _lastFinishedBattleState = null;
+        }
+        else if (finished && winnerEntityId != 0 && game.CubeValue > 0)
+        {
+            _lastFinishedBattleState = response;
+        }
+        return response;
     }
 
     private static string SpecialState(GameViewController? controller)

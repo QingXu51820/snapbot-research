@@ -1389,25 +1389,23 @@ internal sealed class MainForm : Form
                         File.ReadAllText(match.Path, Encoding.UTF8));
                     var root = document.RootElement;
                     if (root.TryGetProperty("ok", out var ok)
-                        && ok.ValueKind == JsonValueKind.True)
+                        && ok.ValueKind == JsonValueKind.True
+                        && TryReadInt(root, "winner", out var winner)
+                        && winner is 0 or 1)
                     {
                         _stats.Completed++;
-                        if (TryReadInt(root, "winner", out var winner))
+                        if (winner == 0)
                         {
-                            if (winner == 0)
-                            {
-                                _stats.Wins++;
-                            }
-                            if ((winner == 0 || winner == 1)
-                                && TryReadInt(root, "cubes", out var cubes)
-                                && cubes >= 0
-                                && _stats.CubeStatsKnown)
-                            {
-                                _stats.NetCubes += winner == 0
-                                    ? cubes
-                                    : -cubes;
-                                _stats.CubeMatches++;
-                            }
+                            _stats.Wins++;
+                        }
+                        if (TryReadInt(root, "cubes", out var cubes)
+                            && cubes >= 0
+                            && _stats.CubeStatsKnown)
+                        {
+                            _stats.NetCubes += winner == 0
+                                ? cubes
+                                : -cubes;
+                            _stats.CubeMatches++;
                         }
                     }
                     _stats.ProcessedFiles.Add(match.Identity);
