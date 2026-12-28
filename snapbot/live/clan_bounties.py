@@ -638,7 +638,24 @@ def _take_generic_then_misc(
             if bounty.selection_category == "misc"
         ]
     )
-    return (generic + misc)[: max(0, count)]
+    count = max(0, count)
+    selected = (generic + misc)[:count]
+    selected_ids = {item.mission_id for item in selected}
+    # Never leave an allowed task slot empty merely because it is the only
+    # offer in its category. Generic/misc still take priority, then remaining
+    # legal single-category offers fill the batch.
+    selected.extend(
+        bounty
+        for bounty in _ordered_bounties(
+            [
+                item
+                for item in bounties
+                if item.mission_id not in selected_ids
+            ]
+        )
+        if len(selected) < count
+    )
+    return selected[:count]
 
 
 def bounty_type_allowed(
@@ -798,7 +815,7 @@ def select_refill_bounty(
         )
         if misc:
             return misc[0]
-    return None
+    return _ordered_bounties(candidates)[0]
 
 
 def load_current_clan_bounties(

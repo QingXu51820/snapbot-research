@@ -146,7 +146,7 @@ def test_initial_selection_uses_pair_plus_generic_then_misc() -> None:
     assert [item.mission_id for item in selected] == ["m2", "m1", "g1"]
 
 
-def test_initial_selection_falls_back_to_scored_generic_and_misc() -> None:
+def test_initial_selection_fills_with_generic_then_other_allowed_categories() -> None:
     offers = [
         _bounty("d1", "BountyDestroyCards", 100),
         _bounty("g1", "BountySpendEnergy", 40),
@@ -156,7 +156,7 @@ def test_initial_selection_falls_back_to_scored_generic_and_misc() -> None:
 
     selected = select_initial_bounties(offers)
 
-    assert [item.mission_id for item in selected] == ["g1", "g2"]
+    assert [item.mission_id for item in selected] == ["g1", "g2", "d1"]
 
 
 def test_skill_and_activate_tasks_require_separate_opt_in() -> None:

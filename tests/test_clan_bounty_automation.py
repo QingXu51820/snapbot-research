@@ -134,6 +134,37 @@ def test_manager_claims_one_and_refills_same_category() -> None:
     assert "d4" in {item.mission_id for item in state.active}
 
 
+def test_manager_refills_empty_slot_with_another_allowed_single_category() -> None:
+    bridge = FakeTaskBridge(
+        [
+            _offer("g1", "BountySpendEnergy", 100),
+            _offer("f1", "BountyWinLocationWith4Cards", 80),
+            _offer("m1", "BountyMoveCards", 70),
+            _offer("x1", "BountyActivateCards", 200),
+        ]
+    )
+    manager = ClanBountyManager(
+        bridge,
+        config=ClanBountyConfig(enabled=True),
+        sleep=lambda _seconds: None,
+        poll_interval=0,
+        operation_timeout=1,
+    )
+    state = manager.sync()
+    assert len(state.active) == 3
+    assert "x1" not in {item.mission_id for item in state.active}
+
+    bridge.active[0]["can_claim"] = True
+    completed_id = bridge.active[0]["mission_id"]
+    bridge.offers.append(_offer("d1", "BountyDestroySixCards", 60))
+
+    state = manager.sync()
+
+    assert completed_id in bridge.claims
+    assert len(state.active) == 3
+    assert "d1" in {item.mission_id for item in state.active}
+
+
 def test_config_round_trips_full_strategy_binding(tmp_path: Path) -> None:
     path = tmp_path / "launcher-settings.json"
     path.write_text(
