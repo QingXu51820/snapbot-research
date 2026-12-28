@@ -38,6 +38,22 @@ _CLIENT_GENERATED_CARD_IDS = (
 )
 
 
+def infer_card_keywords(text: str) -> tuple[str, ...]:
+    """Infer executable keyword headers without matching prose references."""
+
+    lowered = (text or "").casefold()
+    return tuple(
+        keyword
+        for keyword, pattern in (
+            ("ongoing", r"\bongoing\s*:"),
+            ("on_reveal", r"\bon reveal(?:\s+and\b[^:.]*)?\s*:"),
+            ("activate", r"\bactivate\s*:"),
+            ("end_of_turn", r"\bend of turn\s*:"),
+        )
+        if re.search(pattern, lowered)
+    )
+
+
 def normalise_id(value: str) -> str:
     """Normalise a card/location identifier so aliases resolve to one key."""
 
@@ -63,6 +79,13 @@ class CardSpec:
     released: bool = True
     ranked_legal: bool = True
     release_timestamps: tuple[float, ...] = ()
+    card_type: str = ""
+
+    def __post_init__(self) -> None:
+        inferred = infer_card_keywords(self.text)
+        merged = tuple(dict.fromkeys((*self.keywords, *inferred)))
+        if merged != self.keywords:
+            object.__setattr__(self, "keywords", merged)
 
     @property
     def key(self) -> str:
@@ -70,6 +93,22 @@ class CardSpec:
 
     def has_keyword(self, keyword: str) -> bool:
         return keyword in self.keywords
+
+    @property
+    def is_character(self) -> bool:
+        return self.card_type == "character" or (
+            not self.card_type and self.kind == "character"
+        )
+
+    @property
+    def is_skill(self) -> bool:
+        return self.card_type == "skill" or (
+            not self.card_type and self.kind == "skill"
+        )
+
+    @property
+    def card_class(self) -> str:
+        return self.card_type or self.kind
 
 
 @dataclass(frozen=True)
@@ -153,6 +192,7 @@ class Registry:
                     float(value)
                     for value in raw.get("release_timestamps", ())
                 ),
+                card_type=str(raw.get("card_type") or ""),
             )
             storage_key = spec.key
             if storage_key in registry.cards:
@@ -246,11 +286,7 @@ class Registry:
                 triggers.extend(item.get("triggers") or ())
                 statics.extend(item.get("statics") or ())
             text = str(record.get("text") or "")
-            keywords = tuple(
-                keyword
-                for keyword in ("ongoing", "on_reveal")
-                if keyword.replace("_", " ") in text.lower()
-            )
+            keywords = infer_card_keywords(text)
             spec = CardSpec(
                 card_def_id=def_id,
                 name=str(record.get("name") or def_id),
@@ -271,6 +307,7 @@ class Registry:
                     float(value)
                     for value in record.get("release_timestamps", ())
                 ),
+                card_type=str(record.get("card_type") or ""),
             )
             storage_key = spec.key
             if storage_key in registry.cards:

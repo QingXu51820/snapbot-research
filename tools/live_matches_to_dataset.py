@@ -308,8 +308,8 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--matches", default="runs/autoplay")
     parser.add_argument("--min-index", type=int, default=0)
-    parser.add_argument("--catalog-root", default="runs/spectrum-zoo.catalog")
-    parser.add_argument("--deck", default="runs/spectrum-zoo.deck.json")
+    parser.add_argument("--catalog-root", default="runs/strong-guy-fixed.catalog")
+    parser.add_argument("--deck", default="runs/strong-guy.deck.json")
     parser.add_argument(
         "--out",
         default="runs/optimization-20261120/live-il.npz",

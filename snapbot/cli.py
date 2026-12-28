@@ -339,6 +339,7 @@ def cmd_train_il(args: argparse.Namespace) -> int:
     from snapbot.ml.gate import training_blockers
     from snapbot.ml.decks import executable_cards
     from snapbot.ml.model import resolve_device
+    from snapbot.ml.run_layout import prepare_training_run_dir
     from snapbot.ml.tensorizer import CardVocab
 
     dataset = SampleSet.load(Path(args.dataset))
@@ -392,13 +393,23 @@ def cmd_train_il(args: argparse.Namespace) -> int:
         heads=args.heads,
         block_snap=args.block_snap,
     )
+    resume = Path(args.resume) if args.resume else None
+    try:
+        output_dir = prepare_training_run_dir(
+            Path(args.out),
+            command="train-il",
+            resume=resume,
+        )
+    except OSError as error:
+        print(str(error), file=sys.stderr)
+        return 2
     result = train_il(
         dataset,
         vocab_size=len(vocab),
         vocab=vocab,
         config=config,
-        output_dir=Path(args.out),
-        resume=Path(args.resume) if args.resume else None,
+        output_dir=output_dir,
+        resume=resume,
     )
     print(json.dumps({k: v for k, v in result.items() if k != "history"}, indent=2))
     return 0
@@ -425,6 +436,7 @@ def cmd_train_ppo(args: argparse.Namespace) -> int:
         evaluation_seed_blockers,
         train_ppo,
     )
+    from snapbot.ml.run_layout import prepare_training_run_dir
     from snapbot.ml.evaluation_splits import resolve_exam_seeds
     from snapbot.ml.promotion import load_production_floor
     from snapbot.knowledge.active_locations import active_location_ids
@@ -500,17 +512,6 @@ def cmd_train_ppo(args: argparse.Namespace) -> int:
     if args.generalist and args.training_opponent != "league":
         print(
             "--generalist requires league self-play opponents",
-            file=sys.stderr,
-        )
-        return 2
-    if (
-        args.curriculum_stage != "power"
-        and not args.resume
-        and not args.warm_start
-    ):
-        print(
-            "later curriculum stages require --resume or --warm-start from "
-            "a passed previous-stage checkpoint",
             file=sys.stderr,
         )
         return 2
@@ -986,6 +987,10 @@ def cmd_train_ppo(args: argparse.Namespace) -> int:
         eval_every=args.eval_every,
         eval_matches=args.eval_matches,
         snapshot_every=args.snapshot_every,
+        screening_every=args.screening_every,
+        screening_matches=args.screening_matches,
+        screening_top_k=args.screening_top_k,
+        screening_final_matches=args.screening_final_matches,
         league=league,
         alternate_decks=bool(args.opponent_deck),
         trace_matches=args.trace_matches,
@@ -1016,6 +1021,11 @@ def cmd_train_ppo(args: argparse.Namespace) -> int:
         gate_matches=gate_matches,
         gate_min_gain=args.gate_min_gain,
         gate_min_champion_rate=args.gate_min_champion_rate,
+        gate_objective=args.gate_objective,
+        evaluation_patience=args.evaluation_patience,
+        evaluation_patience_start_update=(
+            args.evaluation_patience_start_update
+        ),
         production_floor=production_floor,
         reset_history=args.reset_history,
         phase_log=args.phase_log,
@@ -1122,11 +1132,21 @@ def cmd_train_ppo(args: argparse.Namespace) -> int:
             list(training_locations) if training_locations else None
         ),
     }
+    resume = Path(args.resume) if args.resume else None
+    try:
+        output_dir = prepare_training_run_dir(
+            Path(args.out),
+            command="train-ppo",
+            resume=resume,
+        )
+    except OSError as error:
+        print(str(error), file=sys.stderr)
+        return 2
     try:
         result = train_ppo(
             config=config,
-            output_dir=Path(args.out),
-            resume=Path(args.resume) if args.resume else None,
+            output_dir=output_dir,
+            resume=resume,
             warm_start=(
                 Path(args.warm_start) if args.warm_start else None
             ),
@@ -1470,6 +1490,7 @@ def _build_autoplay_policy(
             adjust_model_action=bool(
                 policy_manifest.get("adjust_model_action", True)
             ),
+            block_snap=bool(policy_manifest.get("block_snap", False)),
         )
         allocation_guard = policy_manifest.get("allocation_guard")
         if allocation_guard:
@@ -2177,6 +2198,9 @@ def cmd_autoplay(args: argparse.Namespace) -> int:
         missions=args.claim_mission_rewards,
         shop=args.claim_shop_rewards,
         token=args.claim_token_rewards,
+        gold=args.claim_gold_rewards,
+        login_bonus=args.claim_login_rewards,
+        card_wishlist=True,
     )
     reward_collector = (
         RewardCollector(
@@ -2185,6 +2209,7 @@ def cmd_autoplay(args: argparse.Namespace) -> int:
             stop_file=RUNS_DIR / "STOP",
             pause_file=RUNS_DIR / "PAUSE",
             state_file=RUNS_DIR / "reward-collection-state.json",
+            wishlist_file=RUNS_DIR / "launcher-settings.json",
             on_status=lambda message: print(message, flush=True),
         )
         if reward_options.any
@@ -2328,13 +2353,91 @@ def cmd_orchestrate(args: argparse.Namespace) -> int:
             claim_mission_rewards=args.claim_mission_rewards,
             claim_shop_rewards=args.claim_shop_rewards,
             claim_token_rewards=args.claim_token_rewards,
+            claim_gold_rewards=args.claim_gold_rewards,
+            claim_login_rewards=args.claim_login_rewards,
         )
     except PlanError as exc:
         print(f"计划无法运行：{exc}", file=sys.stderr)
         return 2
 
 
-def cmd_daily_token(args: argparse.Namespace) -> int:
+def cmd_card_lock(args: argparse.Namespace) -> int:
+    from snapbot.live.card_shop import (
+        CardNameDictionary,
+        pin_requested_cards,
+    )
+    from snapbot.live.bepinex_backend import BepInExBridgeClient
+
+    dictionary = CardNameDictionary.load(Path(args.glossary))
+    result = pin_requested_cards(
+        BepInExBridgeClient(),
+        dictionary,
+        args.names,
+    )
+    print(
+        json.dumps(
+            {
+                "locked": result.locked,
+                "already_pinned": result.already_pinned,
+                "problems": result.problems,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    return 0 if result.locked or (
+        result.already_pinned and not result.problems
+    ) else 2
+
+
+def cmd_card_search(args: argparse.Namespace) -> int:
+    from snapbot.live.bepinex_backend import BepInExBridgeClient
+    from snapbot.live.card_shop import CardNameDictionary, catalog_offers
+
+    dictionary = CardNameDictionary.load(Path(args.glossary))
+    offers = dictionary.suggestions(catalog_offers(), args.query)
+    current_ids = set()
+    try:
+        current_ids = {
+            str(offer.get("card_def_id"))
+            for offer in BepInExBridgeClient().card_shop_offers()
+            if offer.get("card_def_id")
+            and offer.get("art_variant_id") in {"", "None", None}
+        }
+    except Exception:
+        pass
+    for offer in offers:
+        offer["in_current_shop"] = offer["card_def_id"] in current_ids
+    print(
+        json.dumps(
+            offers,
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    return 0
+
+
+def cmd_claim_battlepass(args: argparse.Namespace) -> int:
+    from snapbot.live.bepinex_backend import BepInExBridgeClient
+    from snapbot.live.rewards import RewardClaimOptions, RewardCollector
+
+    report = RewardCollector(
+        BepInExBridgeClient(),
+        RewardClaimOptions(battlepass=True),
+        stop_file=RUNS_DIR / "STOP",
+        pause_file=RUNS_DIR / "PAUSE",
+        on_status=lambda message: print(message, flush=True),
+    ).collect()
+    print("; ".join(event["detail"] for event in report.events))
+    return 0 if any(
+        event["kind"] == "battlepass"
+        and event["status"] in {"claimed", "unavailable"}
+        for event in report.events
+    ) else 2
+
+
+def _cmd_daily_reward(args: argparse.Namespace, *, kind: str) -> int:
     import time
     from datetime import datetime
 
@@ -2361,7 +2464,7 @@ def cmd_daily_token(args: argparse.Namespace) -> int:
     bridge = BepInExBridgeClient()
     collector = RewardCollector(
         bridge,
-        RewardClaimOptions(token=True),
+        RewardClaimOptions(**{kind: True}),
         stop_file=stop_file,
         now=lambda: datetime.now().astimezone(),
         on_status=lambda message: print(message, flush=True),
@@ -2382,7 +2485,7 @@ def cmd_daily_token(args: argparse.Namespace) -> int:
         last_state = state
         events.append(
             {
-                "kind": "daily_token",
+                "kind": f"daily_{kind}",
                 "status": status,
                 "detail": detail,
                 "time": datetime.now().astimezone().isoformat(),
@@ -2394,13 +2497,13 @@ def cmd_daily_token(args: argparse.Namespace) -> int:
             + "\n",
             encoding="utf-8",
         )
-        print(f"daily token: {status} ({detail})", flush=True)
+        print(f"daily {kind}: {status} ({detail})", flush=True)
 
     try:
         while True:
             now = datetime.now().astimezone()
             window = reward_schedule(now)
-            slot = window.token_slot
+            slot = getattr(window, f"{kind}_slot")
             if slot is None:
                 if not args.watch:
                     record(
@@ -2467,6 +2570,14 @@ def cmd_daily_token(args: argparse.Namespace) -> int:
     except KeyboardInterrupt:
         record("stopped", "interrupted by user")
         return 130
+
+
+def cmd_daily_token(args: argparse.Namespace) -> int:
+    return _cmd_daily_reward(args, kind="token")
+
+
+def cmd_daily_gold(args: argparse.Namespace) -> int:
+    return _cmd_daily_reward(args, kind="gold")
 
 
 def cmd_claim_collection(args: argparse.Namespace) -> int:
@@ -2959,7 +3070,7 @@ def build_parser() -> argparse.ArgumentParser:
     ppo.add_argument(
         "--min-lr",
         type=float,
-        default=1e-5,
+        default=1e-6,
         help="floor for automatic KL-triggered actor learning-rate decay",
     )
     ppo.add_argument(
@@ -2994,7 +3105,13 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     ppo.add_argument("--deck", default=None)
-    ppo.add_argument("--deck-strategy", default=None)
+    ppo.add_argument(
+        "--deck-strategy",
+        default=None,
+        help=(
+            "legacy runtime expert override; omit it for pure-model training"
+        ),
+    )
     ppo.add_argument("--opponent-strategy", default=None)
     opponent = ppo.add_mutually_exclusive_group()
     opponent.add_argument("--opponent-pool", default="same-deck")
@@ -3063,13 +3180,40 @@ def build_parser() -> argparse.ArgumentParser:
             "zero keeps only best.pt and latest.pt"
         ),
     )
+    ppo.add_argument(
+        "--screening-every",
+        type=int,
+        default=20,
+        help=(
+            "intermediate layered-evaluation cadence; zero disables cheap "
+            "screening and candidate retention"
+        ),
+    )
+    ppo.add_argument(
+        "--screening-matches",
+        type=int,
+        default=200,
+        help="paired matches per intermediate screening panel",
+    )
+    ppo.add_argument(
+        "--screening-top-k",
+        type=int,
+        default=4,
+        help="number of best intermediate candidates retained",
+    )
+    ppo.add_argument(
+        "--screening-final-matches",
+        type=int,
+        default=400,
+        help="common-panel matches per retained candidate at final audit",
+    )
     ppo.add_argument("--trace-matches", action="store_true")
-    ppo.add_argument("--min-retreat-turn", type=int, default=5)
+    ppo.add_argument("--min-retreat-turn", type=int, default=0)
     ppo.add_argument("--min-snap-turn", type=int, default=0)
     ppo.add_argument(
         "--allow-end-turn-with-play",
         action=argparse.BooleanOptionalAction,
-        default=False,
+        default=True,
         help=(
             "let the learner deliberately pass even when an affordable legal "
             "play exists"
@@ -3088,9 +3232,9 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="temporarily remove Snap from learner and pure-policy choices",
     )
-    ppo.add_argument("--exploration", type=float, default=0.15)
-    ppo.add_argument("--learner-temperature", type=float, default=0.5)
-    ppo.add_argument("--learner-mix", type=float, default=0.1)
+    ppo.add_argument("--exploration", type=float, default=0.0)
+    ppo.add_argument("--learner-temperature", type=float, default=1.0)
+    ppo.add_argument("--learner-mix", type=float, default=0.0)
     ppo.add_argument("--bc-dataset", default=None)
     ppo.add_argument(
         "--bc-coef",
@@ -3141,6 +3285,30 @@ def build_parser() -> argparse.ArgumentParser:
     ppo.add_argument("--gate-min-gain", type=float, default=0.03)
     ppo.add_argument("--gate-min-champion-rate", type=float, default=0.55)
     ppo.add_argument(
+        "--gate-objective",
+        choices=["cube_ev", "win_rate"],
+        default="cube_ev",
+        help="primary paired metric used for promotion",
+    )
+    ppo.add_argument(
+        "--evaluation-patience",
+        type=int,
+        default=5,
+        help=(
+            "stop after this many consecutive formal gates without a "
+            "promotion; zero disables patience early stopping"
+        ),
+    )
+    ppo.add_argument(
+        "--evaluation-patience-start-update",
+        type=int,
+        default=0,
+        help=(
+            "do not count non-promotions or trigger patience before this "
+            "durable update; zero activates patience from the first gate"
+        ),
+    )
+    ppo.add_argument(
         "--production-floor",
         default=None,
         help=(
@@ -3152,7 +3320,7 @@ def build_parser() -> argparse.ArgumentParser:
     ppo.add_argument(
         "--curriculum-stage",
         choices=["power", "allocation", "cube"],
-        default="power",
+        default="cube",
     )
     ppo.add_argument("--curriculum-power-weight", type=float, default=None)
     ppo.add_argument(
@@ -3324,6 +3492,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="claim the free daily token pack after the 3:00 refresh",
     )
     autoplay.add_argument(
+        "--claim-gold-rewards",
+        action="store_true",
+        help="claim free daily gold from the Gold Pass at the 3:00 refresh",
+    )
+    autoplay.add_argument(
+        "--claim-login-rewards",
+        action="store_true",
+        help="claim an event login reward and close only that event prompt",
+    )
+    autoplay.add_argument(
         "--skip-startup-reward-check",
         action="store_true",
         help=(
@@ -3370,7 +3548,29 @@ def build_parser() -> argparse.ArgumentParser:
     orchestrate.add_argument("--claim-mission-rewards", action="store_true")
     orchestrate.add_argument("--claim-shop-rewards", action="store_true")
     orchestrate.add_argument("--claim-token-rewards", action="store_true")
+    orchestrate.add_argument("--claim-gold-rewards", action="store_true")
+    orchestrate.add_argument("--claim-login-rewards", action="store_true")
     orchestrate.set_defaults(func=cmd_orchestrate)
+
+    card_lock = sub.add_parser(
+        "card-lock",
+        help="pin Card shop offers matched by English or Chinese card name",
+    )
+    card_lock.add_argument("--glossary", required=True)
+    card_lock.add_argument("--names", nargs="+", required=True)
+    card_lock.set_defaults(func=cmd_card_lock)
+    card_search = sub.add_parser(
+        "card-search",
+        help="fuzzy-search currently available base cards by name",
+    )
+    card_search.add_argument("--glossary", required=True)
+    card_search.add_argument("--query", required=True)
+    card_search.set_defaults(func=cmd_card_search)
+    claim_bp = sub.add_parser(
+        "claim-battlepass",
+        help="claim all currently available Season Pass caches",
+    )
+    claim_bp.set_defaults(func=cmd_claim_battlepass)
 
     shadow_promote = sub.add_parser(
         "shadow-promote",
@@ -3421,6 +3621,30 @@ def build_parser() -> argparse.ArgumentParser:
         default=str(RUNS_DIR / "daily-token"),
     )
     daily_token.set_defaults(func=cmd_daily_token)
+
+    daily_gold = sub.add_parser(
+        "daily-gold",
+        help="claim the free daily gold reward without starting a match",
+    )
+    daily_gold.add_argument(
+        "--watch",
+        action="store_true",
+        help="keep running and claim once for each daily refresh",
+    )
+    daily_gold.add_argument(
+        "--start-snap",
+        action="store_true",
+        help="start SNAP when the daily claim is due and SNAP is closed",
+    )
+    daily_gold.add_argument("--snap-exe", default=None)
+    daily_gold.add_argument("--poll-seconds", type=float, default=60.0)
+    daily_gold.add_argument("--bridge-timeout", type=float, default=180.0)
+    daily_gold.add_argument("--stop-file", default=None)
+    daily_gold.add_argument(
+        "--out",
+        default=str(RUNS_DIR / "daily-gold"),
+    )
+    daily_gold.set_defaults(func=cmd_daily_gold)
 
     claim_collection = sub.add_parser(
         "claim-collection",

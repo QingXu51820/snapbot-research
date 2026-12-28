@@ -8,6 +8,7 @@ from typing import Any, Sequence
 from snapbot.cards import Registry, default_registry
 from snapbot.engine.env import MatchConfig, SnapEnv, default_deck
 from snapbot.ml.curriculum import CurriculumConfig, match_strategy_metrics
+from snapbot.ml.policy_diagnostics import policy_diagnostics_for_match
 from snapbot.ml.strong_guy_diagnostics import strong_guy_diagnostics_for_match
 from snapbot.types import ActionType
 
@@ -107,8 +108,8 @@ def play_match(
             agent.reset()
     steps = 0
     energy_spent = [0, 0]
-    end_turn_with_play = 0
-    unspent_energy_with_play = 0
+    end_turn_with_play = [0, 0]
+    unspent_energy_with_play = [0, 0]
     action_trace: list[dict[str, Any]] = []
     while steps < max_steps:
         legal = env.legal_actions()
@@ -141,14 +142,10 @@ def play_match(
                 f"{agent_name} returned illegal action {action} for player "
                 f"{player}; legal actions were {list(legal)}"
             )
-        if (
-            player == 0
-            and action.type is ActionType.END_TURN
-            and had_play
-        ):
-            end_turn_with_play += 1
+        if action.type is ActionType.END_TURN and had_play:
+            end_turn_with_play[player] += 1
             if energy > 0:
-                unspent_energy_with_play += 1
+                unspent_energy_with_play[player] += 1
         if action.type.value == "play" and action.card_eid is not None:
             energy_spent[player] += env.state.cost_of(action.card_eid)
         if trace_actions:
@@ -209,11 +206,23 @@ def play_match(
             break
     state = env.state
     assert state is not None
+    policy_diagnostics_by_player = [
+        policy_diagnostics_for_match(
+            {
+                "end_turn_with_play": end_turn_with_play[player],
+                "unspent_energy_with_play": unspent_energy_with_play[player],
+                "illegal_actions": 0,
+                "rejected_actions": 0,
+            }
+        )
+        for player in (0, 1)
+    ]
     payload = {
         "seed": seed,
         "winner": state.winner,
         "cubes": state.cubes,
         "retreat_player": state.retreat_player,
+        "snaps": [int(player.snaps) for player in state.players],
         "turns": state.turn,
         "steps": steps,
         "location_triplet": initial_locations,
@@ -225,12 +234,14 @@ def play_match(
             )
             for player in (0, 1)
         ],
+        "policy_diagnostics_by_player": policy_diagnostics_by_player,
+        "policy_diagnostics": policy_diagnostics_by_player[0],
         "strong_guy_diagnostics": strong_guy_diagnostics_for_match(
             state,
             events=state.log,
             action_metrics={
-                "end_turn_with_play": end_turn_with_play,
-                "unspent_energy_with_play": unspent_energy_with_play,
+                "end_turn_with_play": end_turn_with_play[0],
+                "unspent_energy_with_play": unspent_energy_with_play[0],
                 "illegal_actions": 0,
                 "rejected_actions": 0,
             },
@@ -260,6 +271,8 @@ def evaluate(
     rng = random.Random(seed)
     results = []
     candidate_strategies = []
+    candidate_snaps: list[int] = []
+    opponent_snaps: list[int] = []
     for index in range(matches):
         match_seed = seed * 100000 + index
         # Alternate sides so deck/priority asymmetry does not favour one agent.
@@ -286,6 +299,10 @@ def evaluate(
             **match_kwargs,
         )
         candidate_seat = 0 if index % 2 == 0 else 1
+        snaps = list(result.get("snaps") or (0, 0))
+        if len(snaps) >= 2:
+            candidate_snaps.append(int(snaps[candidate_seat]))
+            opponent_snaps.append(int(snaps[1 - candidate_seat]))
         strategy_by_player = result.get("strategy_by_player") or []
         if candidate_seat < len(strategy_by_player):
             candidate_strategies.append(
@@ -320,6 +337,9 @@ def evaluate(
         "opponent_retreats": sum(
             r["retreat_player"] == 1 for r in results
         ),
+        "snaps": sum(candidate_snaps),
+        "opponent_snaps": sum(opponent_snaps),
+        "snap_rate": sum(candidate_snaps) / max(1, matches),
         "avg_loss_cubes": (
             sum(r["cubes"] for r in loss_results) / len(loss_results)
             if loss_results
@@ -363,6 +383,8 @@ def evaluate_deck_panel(
 
     results: list[dict[str, Any]] = []
     candidate_strategies: list[dict[str, float]] = []
+    candidate_snaps: list[int] = []
+    opponent_snaps: list[int] = []
     deck_results: dict[str, dict[str, float | int]] = {}
     for index in range(matches):
         candidate_deck = deck_pool[index % len(deck_pool)]
@@ -391,6 +413,10 @@ def evaluate_deck_panel(
             match_kwargs["allow_end_turn_with_play"] = False
         result = play_match(first, second, **match_kwargs)
         candidate_seat = index % 2
+        snaps = list(result.get("snaps") or (0, 0))
+        if len(snaps) >= 2:
+            candidate_snaps.append(int(snaps[candidate_seat]))
+            opponent_snaps.append(int(snaps[1 - candidate_seat]))
         strategy_by_player = result.get("strategy_by_player") or []
         if candidate_seat < len(strategy_by_player):
             candidate_strategies.append(strategy_by_player[candidate_seat])
@@ -472,6 +498,9 @@ def evaluate_deck_panel(
         "opponent_retreats": sum(
             result["retreat_player"] == 1 for result in results
         ),
+        "snaps": sum(candidate_snaps),
+        "opponent_snaps": sum(opponent_snaps),
+        "snap_rate": sum(candidate_snaps) / max(1, matches),
         "avg_loss_cubes": (
             sum(result["cubes"] for result in loss_results)
             / len(loss_results)

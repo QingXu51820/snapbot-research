@@ -148,6 +148,10 @@ class MatchState:
     _lane_without_tribunal_cache: dict[tuple[int, int], int] = field(
         default_factory=dict
     )
+    _location_power_transfer_cache: tuple[
+        tuple[int, int, int],
+        tuple[int, int, int],
+    ] | None = None
     _lane_base_power_cache: dict[tuple[int, int], int] = field(
         default_factory=dict
     )
@@ -199,12 +203,15 @@ class MatchState:
             created_turn=self.turn if created else None,
             created_in_hand=created and zone == "hand",
         )
+        if zone == "board":
+            self.assign_reveal_order(eid)
         return eid
 
     def invalidate_power(self) -> None:
         self._power_cache.clear()
         self._lane_power_cache.clear()
         self._lane_without_tribunal_cache.clear()
+        self._location_power_transfer_cache = None
         self._lane_base_power_cache.clear()
         self._lane_power_signature = ()
 
@@ -212,8 +219,13 @@ class MatchState:
         card = self.cards[eid]
         card.revealed = True
         card.turn_resolved = self.turn
+        self.assign_reveal_order(eid)
+
+    def assign_reveal_order(self, eid: int) -> None:
+        """Advance the game-wide reveal sequence without changing turn state."""
+
         self._next_resolution_order += 1
-        card.latest_resolution_order = self._next_resolution_order
+        self.cards[eid].latest_resolution_order = self._next_resolution_order
 
     def is_on_board(self, eid: int) -> bool:
         return self.cards[eid].zone == "board"
@@ -422,6 +434,18 @@ class MatchState:
         dynamic_modes = self._card_dynamic_modes(card, base)
         if not dynamic_modes:
             return base
+        if (
+            self.location_effect(
+                card.location, "location_card_text_disabled"
+            )
+            or (
+                "ongoing" in base.keywords
+                and self.location_effect(
+                    card.location, "location_ongoing_disabled"
+                )
+            )
+        ):
+            return base
         dynamic_triggers: list[Mapping[str, Any]] = []
         if (
             card.zone == "board"
@@ -460,6 +484,7 @@ class MatchState:
                     or other_card.owner == card.owner
                     or not other_card.revealed
                     or other_card.no_ability
+                    or "ongoing" not in self._raw_spec_of(other).keywords
                 ):
                     continue
                 copied_statics.extend(
@@ -486,6 +511,7 @@ class MatchState:
                     other == eid
                     or not other_card.revealed
                     or other_card.no_ability
+                    or "ongoing" not in self._raw_spec_of(other).keywords
                     or self._raw_spec_of(other).cost > max_cost
                 ):
                     continue
@@ -522,7 +548,7 @@ class MatchState:
             statics=[*base.statics, *copied_statics],
         )
 
-    def is_ability_active(self, eid: int) -> bool:
+    def is_card_text_active(self, eid: int) -> bool:
         card = self.cards[eid]
         if card.no_ability:
             return False
@@ -530,7 +556,22 @@ class MatchState:
             return False
         if not card.revealed:
             return False
-        if self.location_effect(card.location, "location_ongoing_disabled"):
+        if self.location_effect(
+            card.location, "location_card_text_disabled"
+        ):
+            return False
+        return True
+
+    def is_ability_active(self, eid: int) -> bool:
+        if not self.is_card_text_active(eid):
+            return False
+        card = self.cards[eid]
+        if (
+            self.location_effect(
+                card.location, "location_ongoing_disabled"
+            )
+            and "ongoing" in self._spec_of(eid).keywords
+        ):
             return False
         return True
 
@@ -593,9 +634,11 @@ class MatchState:
     def ongoing_multiplier(self, eid: int) -> int:
         """Onslaught-style doubling applied to *other* ongoing cards here."""
 
-        card = self.cards[eid]
-        if card.zone != "board" or card.location is None or not card.revealed or card.no_ability:
+        if not self.is_ability_active(eid):
             return 1
+        if "ongoing" not in self._spec_of(eid).keywords:
+            return 1
+        card = self.cards[eid]
         multiplier = 1
         for other in self.players[card.owner].lanes[card.location]:
             if other == eid:
@@ -723,15 +766,11 @@ class MatchState:
             return False
         keyword = static.get("keyword")
         if keyword == "ongoing" and not (
-            "ongoing" in spec.keywords or spec.statics
+            "ongoing" in spec.keywords
         ):
             return False
         if keyword == "on_reveal" and not (
             "on_reveal" in spec.keywords
-            or any(
-                trigger.get("event") == "on_reveal"
-                for trigger in spec.triggers
-            )
         ):
             return False
         if keyword not in (None, "ongoing", "on_reveal") and keyword not in spec.keywords:
@@ -747,6 +786,7 @@ class MatchState:
         eid: int,
         *,
         _skip_back_row_static: bool = False,
+        _base_only: bool = False,
     ) -> int:
         """Current power, including auras, conditions and Onslaught doubling."""
 
@@ -755,7 +795,7 @@ class MatchState:
             return 0
         if not card.revealed:
             return 0
-        if not _skip_back_row_static and eid in self._power_cache:
+        if not _base_only and not _skip_back_row_static and eid in self._power_cache:
             return self._power_cache[eid]
 
         spec = self._spec_of(eid)
@@ -763,6 +803,8 @@ class MatchState:
         power = (
             int(base_power) if base_power is not None else spec.power
         ) + card.power_delta
+        if _base_only:
+            return power
         played_def_ids = {
             str(entry.get("def_id"))
             for entry in self.log
@@ -876,7 +918,6 @@ class MatchState:
             ):
                 count = sum(
                     "ongoing" in self._spec_of(other).keywords
-                    or bool(self._spec_of(other).statics)
                     for other in self.players[card.owner].lanes[location]
                 )
                 power += int(effect.get("amount", 0)) * count
@@ -996,6 +1037,18 @@ class MatchState:
                 power += int(static.get("amount", 0)) * self.ongoing_multiplier(eid)
             elif op == "per_hand_card":
                 power += int(static.get("amount", 0)) * len(self.players[card.owner].hand) * self.ongoing_multiplier(eid)
+            elif op == "per_created_ally":
+                count = sum(
+                    1
+                    for other in self.all_board_cards()
+                    if self.cards[other].owner == card.owner
+                    and self.cards[other].created_turn is not None
+                )
+                power += (
+                    int(static.get("amount", 0))
+                    * count
+                    * self.ongoing_multiplier(eid)
+                )
             elif op == "per_enemy_card_here":
                 if card.location is not None:
                     enemy = self.players[1 - card.owner]
@@ -1238,80 +1291,13 @@ class MatchState:
             return self._lane_without_tribunal_cache[key]
         if not self.locations[location].revealed:
             return 0
-        total = self._lane_power_before_dynamic_auras(player, location)
-        for source_location in range(BOARD_LOCATIONS):
-            if source_location == location:
-                continue
-            for eid in self.players[player].lanes[source_location]:
-                if not self.is_ability_active(eid):
-                    continue
-                spec = self._spec_of(eid)
-                for static in spec.statics:
-                    if static.get("op") != "aura_other_locations_if_winning_here":
-                        continue
-                    left = self._lane_power_before_dynamic_auras(0, source_location)
-                    right = self._lane_power_before_dynamic_auras(1, source_location)
-                    if self.location_effect(source_location, "location_power_does_not_count"):
-                        continue
-                    if self.location_effect(source_location, "location_least_power_wins"):
-                        winning = left < right
-                    else:
-                        winning = left > right
-                    if winning:
-                        total += int(static.get("amount", 0)) * self.ongoing_multiplier(eid)
-        for source_location in range(BOARD_LOCATIONS):
-            if abs(source_location - location) != 1:
-                continue
-            for eid in self.players[player].lanes[source_location]:
-                if not self.is_ability_active(eid):
-                    continue
-                for static in self._spec_of(eid).statics:
-                    if static.get("op") != "aura_adjacent_locations_no_repeated_costs":
-                        continue
-                    cards = self.players[player].lanes[location]
-                    if len(cards) < int(static.get("min_cards", 2)):
-                        continue
-                    costs = [self.declared_cost(other) for other in cards]
-                    if len(costs) == len(set(costs)):
-                        total += int(static.get("amount", 0)) * self.ongoing_multiplier(eid)
-        for eid in self.players[1 - player].lanes[0] + self.players[1 - player].lanes[1] + self.players[1 - player].lanes[2]:
-            if not self.is_ability_active(eid):
-                continue
-            source = self.cards[eid]
-            if source.location == location:
-                continue
-            for static in self._spec_of(eid).statics:
-                if static.get("op") == "aura_opponent_other_locations":
-                    total += int(static.get("amount", 0)) * self.ongoing_multiplier(eid)
-        for source_location in range(BOARD_LOCATIONS):
-            if source_location != location and self.location_effect(
-                source_location, "location_power_share"
-            ):
-                total += self._lane_power_before_dynamic_auras(
-                    player, source_location
-                )
-        for source_location in range(BOARD_LOCATIONS):
-            if source_location == location:
-                continue
-            winner = self._lane_winner_before_dynamic_auras(source_location)
-            loser = None if winner is None else 1 - winner
-            all_others = (
-                self.location_effect(source_location, "location_win_power_others")
-                or self.location_effect(source_location, "location_lose_power_adjacent")
-                or self.location_effect(source_location, "location_win_power_adjacent")
-            )
-            if all_others is None:
-                continue
-            adjacent = abs(source_location - location) == 1
-            if self.location_effect(source_location, "location_win_power_others"):
-                if winner == player:
-                    total += int(all_others.get("amount", 0))
-            elif self.location_effect(source_location, "location_win_power_adjacent"):
-                if adjacent and winner == player:
-                    total += int(all_others.get("amount", 0))
-            elif self.location_effect(source_location, "location_lose_power_adjacent"):
-                if adjacent and loser == player:
-                    total += int(all_others.get("amount", 0))
+        transferred = self._location_transferred_lane_powers(player)
+        total = transferred[location]
+        total += self._lane_power_ongoing_after_location_transfers(
+            player,
+            location,
+            transferred,
+        )
         # Iron Man-style doubling of your total here.
         for eid in self.players[player].lanes[location]:
             if not self.is_ability_active(eid):
@@ -1321,6 +1307,196 @@ class MatchState:
                 total *= 2
         self._lane_without_tribunal_cache[key] = total
         return total
+
+    def _lane_power_before_location_effects(
+        self,
+        player: int,
+        target_location: int,
+    ) -> int:
+        """Raw local card Power before location and ongoing modifiers."""
+
+        return sum(
+            self.card_power(eid, _base_only=True)
+            for eid in self.players[player].lanes[target_location]
+        )
+
+    def _lane_power_ongoing_after_location_transfers(
+        self,
+        player: int,
+        target_location: int,
+        transferred: tuple[int, int, int],
+    ) -> int:
+        """Ongoing/continuous Power applied after location transfer effects."""
+
+        total = sum(
+            self.card_power(eid)
+            - self.card_power(eid, _base_only=True)
+            for eid in self.players[player].lanes[target_location]
+        )
+        if target_location - 1 >= 0:
+            for eid in self.players[player].lanes[target_location - 1]:
+                if not self.is_ability_active(eid):
+                    continue
+                for static in self._spec_of(eid).statics:
+                    if static.get("op") == "aura_location_right":
+                        total += int(
+                            static.get("amount", 0)
+                        ) * self.ongoing_multiplier(eid)
+        for source_location in range(BOARD_LOCATIONS):
+            if source_location == target_location:
+                continue
+            for eid in self.players[player].lanes[source_location]:
+                if not self.is_ability_active(eid):
+                    continue
+                spec = self._spec_of(eid)
+                for static in spec.statics:
+                    if (
+                        static.get("op")
+                        != "aura_other_locations_if_winning_here"
+                    ):
+                        continue
+                    left = self._location_transferred_lane_powers(
+                        0
+                    )[source_location]
+                    right = self._location_transferred_lane_powers(
+                        1
+                    )[source_location]
+                    if self.location_effect(
+                        source_location,
+                        "location_power_does_not_count",
+                    ):
+                        continue
+                    winning = (
+                        left < right
+                        if self.location_effect(
+                            source_location,
+                            "location_least_power_wins",
+                        )
+                        else left > right
+                    )
+                    if winning:
+                        total += int(
+                            static.get("amount", 0)
+                        ) * self.ongoing_multiplier(eid)
+        for source_location in range(BOARD_LOCATIONS):
+            if abs(source_location - target_location) != 1:
+                continue
+            for eid in self.players[player].lanes[source_location]:
+                if not self.is_ability_active(eid):
+                    continue
+                for static in self._spec_of(eid).statics:
+                    if (
+                        static.get("op")
+                        != "aura_adjacent_locations_no_repeated_costs"
+                    ):
+                        continue
+                    cards = self.players[player].lanes[target_location]
+                    if len(cards) < int(static.get("min_cards", 2)):
+                        continue
+                    costs = [self.declared_cost(other) for other in cards]
+                    if len(costs) == len(set(costs)):
+                        total += int(
+                            static.get("amount", 0)
+                        ) * self.ongoing_multiplier(eid)
+        for eid in (
+            self.players[1 - player].lanes[0]
+            + self.players[1 - player].lanes[1]
+            + self.players[1 - player].lanes[2]
+        ):
+            if not self.is_ability_active(eid):
+                continue
+            source = self.cards[eid]
+            if source.location == target_location:
+                continue
+            for static in self._spec_of(eid).statics:
+                if static.get("op") == "aura_opponent_other_locations":
+                    total += int(
+                        static.get("amount", 0)
+                    ) * self.ongoing_multiplier(eid)
+        return total
+
+    def _location_transferred_lane_powers(
+        self,
+        player: int,
+    ) -> tuple[int, int, int]:
+        """Apply cross-location effects left to right, including Nexus chains."""
+
+        self._refresh_lane_power_cache()
+        if self._location_power_transfer_cache is None:
+            totals: list[list[int]] = [[0, 0, 0], [0, 0, 0]]
+            for owner in range(2):
+                for target in range(BOARD_LOCATIONS):
+                    if self.locations[target].revealed:
+                        totals[owner][target] = (
+                            self._lane_power_before_location_effects(
+                                owner,
+                                target,
+                            )
+                        )
+
+            # Location effects at the same timing point resolve from left to
+            # right. Each result is visible to later locations. In particular,
+            # a chain of Nexuses grants its current total, not just its
+            # original local Power.
+            for source in range(BOARD_LOCATIONS):
+                if not self.locations[source].revealed:
+                    continue
+                spec = self.registry.location(
+                    self.locations[source].def_id
+                )
+                for effect in spec.effects:
+                    op = str(effect.get("op", ""))
+                    amount = int(effect.get("amount", 0) or 0)
+                    if op == "location_power_share":
+                        for owner in range(2):
+                            grant = totals[owner][source]
+                            for target in range(BOARD_LOCATIONS):
+                                if target != source:
+                                    totals[owner][target] += grant
+                        continue
+                    if op in {
+                        "location_win_power_others",
+                        "location_win_power_adjacent",
+                        "location_lose_power_adjacent",
+                    }:
+                        left = totals[0][source]
+                        right = totals[1][source]
+                        if left == right:
+                            continue
+                        least = bool(
+                            self.location_effect(
+                                source,
+                                "location_least_power_wins",
+                            )
+                        )
+                        winner = (
+                            0
+                            if (left < right if least else left > right)
+                            else 1
+                        )
+                        loser = 1 - winner
+                        for target in range(BOARD_LOCATIONS):
+                            if target == source:
+                                continue
+                            adjacent = abs(source - target) == 1
+                            if op == "location_win_power_others":
+                                if target != source:
+                                    totals[winner][target] += amount
+                            elif (
+                                op == "location_win_power_adjacent"
+                                and adjacent
+                            ):
+                                totals[winner][target] += amount
+                            elif (
+                                op == "location_lose_power_adjacent"
+                                and adjacent
+                            ):
+                                totals[loser][target] += amount
+            self._location_power_transfer_cache = (
+                tuple(totals[0]),
+                tuple(totals[1]),
+            )
+        return self._location_power_transfer_cache[player]
 
     def _refresh_lane_power_cache(self) -> None:
         signature = (
@@ -1347,6 +1523,7 @@ class MatchState:
         if signature != self._lane_power_signature:
             self._lane_power_cache.clear()
             self._lane_without_tribunal_cache.clear()
+            self._location_power_transfer_cache = None
             self._lane_base_power_cache.clear()
             self._lane_power_signature = signature
 
@@ -1555,7 +1732,7 @@ class MatchState:
         if (
             source_eid is None
             or len(evil) >= 6
-            or self._spec_of(eid).kind != "character"
+            or not self._spec_of(eid).is_character
         ):
             return
         evil.append(eid)
@@ -1937,7 +2114,7 @@ class MatchState:
         card.played_turn = self.turn
         card.played_this_turn = True
         card.revealed = False
-        if self._spec_of(eid).kind == "character":
+        if self._spec_of(eid).is_character:
             player_state.flags["last_character_played_this_turn"] = eid
         delayed = (
             self.location_effect(
@@ -1992,7 +2169,7 @@ class MatchState:
             )
         if (
             player_state.flags.pop("next_card_lockjaw_swap", False)
-            and self._spec_of(eid).kind == "character"
+            and self._spec_of(eid).is_character
         ):
             card.flags["post_resolve_lockjaw_swap"] = True
         double_location = player_state.flags.get(
@@ -2033,7 +2210,7 @@ class MatchState:
             candidates = [
                 candidate
                 for candidate in self.players[opponent].hand
-                if self._spec_of(candidate).kind == "character"
+                if self._spec_of(candidate).is_character
             ]
             if candidates and not self.lane_capacity_reached(
                 opponent, location
@@ -2045,6 +2222,7 @@ class MatchState:
                 target_card.location = location
                 target_card.revealed = False
                 self.players[opponent].lanes[location].append(target)
+                self.assign_reveal_order(target)
                 self.locations[location].flags["pulled_enemy_card"] = True
         if (
             self.location_effect(
@@ -2700,7 +2878,7 @@ class MatchState:
             return False
         if not card.revealed or card.flags.get("used_activate"):
             return False
-        if not self.is_ability_active(eid):
+        if not self.is_card_text_active(eid):
             return False
         return any(
             trigger.get("event") == "activate"

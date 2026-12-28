@@ -2822,7 +2822,11 @@ class DeckStrategy:
         return bool(
             location
             and any(
-                effect.get("op") == "location_ongoing_disabled"
+                effect.get("op")
+                in {
+                    "location_card_text_disabled",
+                    "location_ongoing_disabled",
+                }
                 for effect in location.effects
             )
         )

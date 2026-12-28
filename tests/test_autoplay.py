@@ -401,6 +401,7 @@ def test_autoplay_cli_exposes_shadow_and_teacher_sources() -> None:
     assert args.claim_mission_rewards is False
     assert args.claim_shop_rewards is False
     assert args.claim_token_rewards is False
+    assert args.claim_gold_rewards is False
 
 
 def test_autoplay_manifest_builds_guarded_plays_only_package() -> None:
@@ -418,6 +419,7 @@ def test_autoplay_manifest_builds_guarded_plays_only_package() -> None:
             "class": "snapbot.ml.hybrid.ConfidenceHybridAgent",
             "model_override_margin": 0.2,
             "plays_only": True,
+            "block_snap": True,
             "allocation_guard": {
                 "overkill_threshold": 20,
             },
@@ -443,6 +445,10 @@ def test_autoplay_manifest_builds_guarded_plays_only_package() -> None:
     assert (
         policy.base_agent.base_agent.base_agent.base_agent.margin
         == 0.2
+    )
+    assert (
+        policy.base_agent.base_agent.base_agent.base_agent.block_snap
+        is True
     )
 
 

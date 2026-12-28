@@ -1,8 +1,11 @@
 import json
+from pathlib import Path
 
 import numpy as np
 
+from snapbot.catalog import CatalogStore
 from snapbot.cards import default_registry
+from snapbot.cards.registry import Registry
 from snapbot.engine.env import MatchConfig, SnapEnv, default_deck
 from snapbot.ml.actions import (
     CANDIDATE_COUNT,
@@ -94,6 +97,55 @@ def test_tensorizer_encodes_initial_cost_and_discount_for_hand_and_play() -> Non
     assert play_candidate[-1] == np.float32(-4.0 / 6.0)
     assert encoded["global_features"][-2] == np.float32(1.0 / 7.0)
     assert encoded["global_features"][-1] == np.float32(1.0 / 7.0)
+
+
+def test_tensorizer_uses_card_keywords_for_candidate_on_reveal_feature() -> None:
+    snapshot = CatalogStore(
+        Path(__file__).resolve().parents[1] / "data" / "catalog"
+    ).load_current()
+    assert snapshot is not None
+    registry = Registry.from_snapshot(snapshot)
+    observation = {
+        "turn": 3,
+        "energy": 4,
+        "hand": [
+            {
+                "eid": 1,
+                "def_id": "RedOnslaught",
+                "cost": 6,
+                "power": 9,
+            },
+            {
+                "eid": 2,
+                "def_id": "ZombieNova",
+                "cost": 2,
+                "power": 0,
+            },
+            {
+                "eid": 3,
+                "def_id": "PowerShot",
+                "cost": 0,
+                "power": 0,
+            },
+        ],
+        "pending_choice": {
+            "candidates": [1, 2, 3],
+            "allow_skip": False,
+        },
+        "board": [[[], [], []], [[], [], []]],
+        "lane_power": [[0, 0, 0], [0, 0, 0]],
+        "locations": [
+            {"def_id": "Ruins", "revealed": True},
+            {"def_id": "Ruins", "revealed": True},
+            {"def_id": "Ruins", "revealed": True},
+        ],
+    }
+
+    encoded = encode_observation(observation, registry=registry)
+
+    assert encoded["candidate_features"][0, 11] == 0.0
+    assert encoded["candidate_features"][1, 11] == 1.0
+    assert encoded["candidate_features"][2, 11] == 0.0
 
 
 def test_legal_mask_matches_engine_actions():

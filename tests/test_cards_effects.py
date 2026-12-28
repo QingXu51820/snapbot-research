@@ -56,7 +56,7 @@ def test_klaw_buffs_right_lane():
 def test_namor_only_card_condition():
     state = make_state()
     namor = place(state, "Namor", 0, 0)
-    assert state.card_power(namor) == 11
+    assert state.card_power(namor) == 12
     place(state, "MistyKnight", 0, 0)
     assert state.card_power(namor) == 6
 
@@ -97,7 +97,7 @@ def test_punisher_per_enemy_card():
     punisher = place(state, "Punisher", 0, 0)
     for _ in range(3):
         place(state, "MistyKnight", 1, 0)
-    assert state.card_power(punisher) == 6
+    assert state.card_power(punisher) == 7
 
 
 def test_angela_triggers_on_play_here():

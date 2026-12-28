@@ -114,6 +114,7 @@ def test_each_side_is_limited_to_four_units_per_location() -> None:
             deck1=DECK1.card_def_ids,
             seed=44,
             registry=REGISTRY,
+            location_def_ids=("Ruins", "Ruins", "Ruins"),
         )
     )
     env.reset()

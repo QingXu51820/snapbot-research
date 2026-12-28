@@ -161,7 +161,10 @@ def _classify_effects(
             tags.add("single_card")
         elif op == "location_end_turn_destroy_all_if_multiple":
             tags.update(("restricted", "max_one_card"))
-        elif op == "location_ongoing_disabled":
+        elif op in {
+            "location_card_text_disabled",
+            "location_ongoing_disabled",
+        }:
             tags.add("ability_disabled")
         elif op == "location_block_on_reveal":
             tags.add("reveal_disabled")
@@ -1021,18 +1024,10 @@ class LocationStrategy:
             ),
             "has_ability": has_ability,
             "ongoing": bool(
-                spec
-                and (
-                    "ongoing" in spec.keywords
-                    or spec.statics
-                )
+                spec and "ongoing" in spec.keywords
             ),
             "on_reveal": bool(
-                spec
-                and (
-                    "on_reveal" in spec.keywords
-                    or spec.triggers
-                )
+                spec and "on_reveal" in spec.keywords
             ),
             "generates_to_other_locations": bool(
                 spec

@@ -1,0 +1,3696 @@
+[
+  {
+    "card_def_id": "Abomination",
+    "display_name": "恶型怪",
+    "aliases": [
+      "abomination",
+      "恶型怪"
+    ]
+  },
+  {
+    "card_def_id": "Cyclops",
+    "display_name": "镭射眼",
+    "aliases": [
+      "cyclops",
+      "镭射眼"
+    ]
+  },
+  {
+    "card_def_id": "Hulk",
+    "display_name": "浩克",
+    "aliases": [
+      "hulk",
+      "浩克"
+    ]
+  },
+  {
+    "card_def_id": "MistyKnight",
+    "display_name": "迷雾骑士",
+    "aliases": [
+      "mistyknight",
+      "迷雾骑士"
+    ]
+  },
+  {
+    "card_def_id": "Shocker",
+    "display_name": "震撼者",
+    "aliases": [
+      "shocker",
+      "震撼者"
+    ]
+  },
+  {
+    "card_def_id": "TheThing",
+    "display_name": "石头人",
+    "aliases": [
+      "thething",
+      "石头人"
+    ]
+  },
+  {
+    "card_def_id": "Aero",
+    "display_name": "气旋",
+    "aliases": [
+      "aero",
+      "气旋"
+    ]
+  },
+  {
+    "card_def_id": "Crystal",
+    "display_name": "水晶",
+    "aliases": [
+      "crystal",
+      "水晶"
+    ]
+  },
+  {
+    "card_def_id": "Drax",
+    "display_name": "德拉克斯",
+    "aliases": [
+      "drax",
+      "德拉克斯"
+    ]
+  },
+  {
+    "card_def_id": "AmericaChavez",
+    "display_name": "阿美莉卡·查维兹",
+    "aliases": [
+      "americachavez",
+      "阿美莉卡查维兹"
+    ]
+  },
+  {
+    "card_def_id": "Angela",
+    "display_name": "安吉拉",
+    "aliases": [
+      "angela",
+      "安吉拉"
+    ]
+  },
+  {
+    "card_def_id": "AntMan",
+    "display_name": "蚁人",
+    "aliases": [
+      "antman",
+      "蚁人"
+    ]
+  },
+  {
+    "card_def_id": "Armor",
+    "display_name": "铠",
+    "aliases": [
+      "armor",
+      "铠"
+    ]
+  },
+  {
+    "card_def_id": "Bishop",
+    "display_name": "毕肖普",
+    "aliases": [
+      "bishop",
+      "毕肖普"
+    ]
+  },
+  {
+    "card_def_id": "Blade",
+    "display_name": "刀锋战士",
+    "aliases": [
+      "blade",
+      "刀锋战士"
+    ]
+  },
+  {
+    "card_def_id": "BlueMarvel",
+    "display_name": "蓝惊奇",
+    "aliases": [
+      "bluemarvel",
+      "蓝惊奇"
+    ]
+  },
+  {
+    "card_def_id": "CaptainAmerica",
+    "display_name": "美国队长",
+    "aliases": [
+      "captainamerica",
+      "美国队长"
+    ]
+  },
+  {
+    "card_def_id": "Carnage",
+    "display_name": "卡耐基",
+    "aliases": [
+      "carnage",
+      "卡耐基"
+    ]
+  },
+  {
+    "card_def_id": "Colossus",
+    "display_name": "钢力士",
+    "aliases": [
+      "colossus",
+      "钢力士"
+    ]
+  },
+  {
+    "card_def_id": "Cosmo",
+    "display_name": "科斯莫",
+    "aliases": [
+      "cosmo",
+      "科斯莫"
+    ]
+  },
+  {
+    "card_def_id": "Deathlok",
+    "display_name": "死灵锁",
+    "aliases": [
+      "deathlok",
+      "死灵锁"
+    ]
+  },
+  {
+    "card_def_id": "DevilDinosaur",
+    "display_name": "恶魔恐龙",
+    "aliases": [
+      "devildinosaur",
+      "恶魔恐龙"
+    ]
+  },
+  {
+    "card_def_id": "DoctorStrange",
+    "display_name": "奇异博士",
+    "aliases": [
+      "doctorstrange",
+      "奇异博士"
+    ]
+  },
+  {
+    "card_def_id": "Elektra",
+    "display_name": "艾丽卡",
+    "aliases": [
+      "elektra",
+      "艾丽卡"
+    ]
+  },
+  {
+    "card_def_id": "Enchantress",
+    "display_name": "女巫师",
+    "aliases": [
+      "enchantress",
+      "女巫师"
+    ]
+  },
+  {
+    "card_def_id": "Forge",
+    "display_name": "锻造者",
+    "aliases": [
+      "forge",
+      "锻造者"
+    ]
+  },
+  {
+    "card_def_id": "Gamora",
+    "display_name": "卡魔拉",
+    "aliases": [
+      "gamora",
+      "卡魔拉"
+    ]
+  },
+  {
+    "card_def_id": "Groot",
+    "display_name": "格鲁特",
+    "aliases": [
+      "groot",
+      "格鲁特"
+    ]
+  },
+  {
+    "card_def_id": "Hawkeye",
+    "display_name": "鹰眼",
+    "aliases": [
+      "hawkeye",
+      "鹰眼"
+    ]
+  },
+  {
+    "card_def_id": "Heimdall",
+    "display_name": "海姆达尔",
+    "aliases": [
+      "heimdall",
+      "海姆达尔"
+    ]
+  },
+  {
+    "card_def_id": "IronMan",
+    "display_name": "钢铁侠",
+    "aliases": [
+      "ironman",
+      "钢铁侠"
+    ]
+  },
+  {
+    "card_def_id": "Ironheart",
+    "display_name": "钢铁心",
+    "aliases": [
+      "ironheart",
+      "钢铁心"
+    ]
+  },
+  {
+    "card_def_id": "IronFist",
+    "display_name": "铁拳",
+    "aliases": [
+      "ironfist",
+      "铁拳"
+    ]
+  },
+  {
+    "card_def_id": "Klaw",
+    "display_name": "克劳",
+    "aliases": [
+      "klaw",
+      "克劳"
+    ]
+  },
+  {
+    "card_def_id": "Korg",
+    "display_name": "寇格",
+    "aliases": [
+      "korg",
+      "寇格"
+    ]
+  },
+  {
+    "card_def_id": "Kraven",
+    "display_name": "克莱文",
+    "aliases": [
+      "kraven",
+      "克莱文"
+    ]
+  },
+  {
+    "card_def_id": "LadySif",
+    "display_name": "希芙女士",
+    "aliases": [
+      "ladysif",
+      "希芙女士"
+    ]
+  },
+  {
+    "card_def_id": "Lizard",
+    "display_name": "蜥蜴",
+    "aliases": [
+      "lizard",
+      "蜥蜴"
+    ]
+  },
+  {
+    "card_def_id": "Mantis",
+    "display_name": "曼蒂斯",
+    "aliases": [
+      "mantis",
+      "曼蒂斯"
+    ]
+  },
+  {
+    "card_def_id": "Medusa",
+    "display_name": "美杜莎",
+    "aliases": [
+      "medusa",
+      "美杜莎"
+    ]
+  },
+  {
+    "card_def_id": "MoonGirl",
+    "display_name": "月亮女孩",
+    "aliases": [
+      "moongirl",
+      "月亮女孩"
+    ]
+  },
+  {
+    "card_def_id": "MultipleMan",
+    "display_name": "分身人",
+    "aliases": [
+      "multipleman",
+      "分身人"
+    ]
+  },
+  {
+    "card_def_id": "Namor",
+    "display_name": "纳摩",
+    "aliases": [
+      "namor",
+      "纳摩"
+    ]
+  },
+  {
+    "card_def_id": "Nova",
+    "display_name": "新星",
+    "aliases": [
+      "nova",
+      "新星"
+    ]
+  },
+  {
+    "card_def_id": "Onslaught",
+    "display_name": "狂攻",
+    "aliases": [
+      "onslaught",
+      "狂攻"
+    ]
+  },
+  {
+    "card_def_id": "ProfessorX",
+    "display_name": "X教授",
+    "aliases": [
+      "professorx",
+      "x教授"
+    ]
+  },
+  {
+    "card_def_id": "ProfessorXDoomsday",
+    "display_name": "Professor XDoomsday",
+    "aliases": [
+      "professorxdoomsday"
+    ]
+  },
+  {
+    "card_def_id": "Punisher",
+    "display_name": "惩罚者",
+    "aliases": [
+      "punisher",
+      "惩罚者"
+    ]
+  },
+  {
+    "card_def_id": "Quicksilver",
+    "display_name": "快银",
+    "aliases": [
+      "quicksilver",
+      "快银"
+    ]
+  },
+  {
+    "card_def_id": "RocketRaccoon",
+    "display_name": "火箭浣熊",
+    "aliases": [
+      "rocketraccoon",
+      "火箭浣熊"
+    ]
+  },
+  {
+    "card_def_id": "ScarletWitch",
+    "display_name": "猩红女巫",
+    "aliases": [
+      "scarletwitch",
+      "猩红女巫"
+    ]
+  },
+  {
+    "card_def_id": "Sentinel",
+    "display_name": "哨兵机器人",
+    "aliases": [
+      "sentinel",
+      "哨兵机器人"
+    ]
+  },
+  {
+    "card_def_id": "SpiderWoman",
+    "display_name": "Spider Woman",
+    "aliases": [
+      "spiderwoman"
+    ]
+  },
+  {
+    "card_def_id": "SquirrelGirl",
+    "display_name": "松鼠女孩",
+    "aliases": [
+      "squirrelgirl",
+      "松鼠女孩"
+    ]
+  },
+  {
+    "card_def_id": "StarLord",
+    "display_name": "Star Lord",
+    "aliases": [
+      "starlord"
+    ]
+  },
+  {
+    "card_def_id": "StrongGuy",
+    "display_name": "壮汉",
+    "aliases": [
+      "strongguy",
+      "壮汉"
+    ]
+  },
+  {
+    "card_def_id": "SwordMaster",
+    "display_name": "剑仙",
+    "aliases": [
+      "swordmaster",
+      "剑仙"
+    ]
+  },
+  {
+    "card_def_id": "WhiteQueen",
+    "display_name": "白皇后",
+    "aliases": [
+      "whitequeen",
+      "白皇后"
+    ]
+  },
+  {
+    "card_def_id": "Wolverine",
+    "display_name": "金刚狼",
+    "aliases": [
+      "wolverine",
+      "金刚狼"
+    ]
+  },
+  {
+    "card_def_id": "Yondu",
+    "display_name": "勇度",
+    "aliases": [
+      "yondu",
+      "勇度"
+    ]
+  },
+  {
+    "card_def_id": "Cable",
+    "display_name": "电索",
+    "aliases": [
+      "cable",
+      "电索"
+    ]
+  },
+  {
+    "card_def_id": "Deadpool",
+    "display_name": "死侍",
+    "aliases": [
+      "deadpool",
+      "死侍"
+    ]
+  },
+  {
+    "card_def_id": "Sabretooth",
+    "display_name": "剑齿虎",
+    "aliases": [
+      "sabretooth",
+      "剑齿虎"
+    ]
+  },
+  {
+    "card_def_id": "Nimrod",
+    "display_name": "宁录",
+    "aliases": [
+      "nimrod",
+      "宁录"
+    ]
+  },
+  {
+    "card_def_id": "Destroyer",
+    "display_name": "毁灭者",
+    "aliases": [
+      "destroyer",
+      "毁灭者"
+    ]
+  },
+  {
+    "card_def_id": "Venom",
+    "display_name": "毒液",
+    "aliases": [
+      "venom",
+      "毒液"
+    ]
+  },
+  {
+    "card_def_id": "Batroc",
+    "display_name": "跳跃者巴托克",
+    "aliases": [
+      "batroc",
+      "跳跃者巴托克"
+    ]
+  },
+  {
+    "card_def_id": "FriendlyNeighborhoodCarnage",
+    "display_name": "友好邻居卡耐基",
+    "aliases": [
+      "friendlyneighborhoodcarnage",
+      "友好邻居卡耐基"
+    ]
+  },
+  {
+    "card_def_id": "Hellion",
+    "display_name": "劣童",
+    "aliases": [
+      "hellion",
+      "劣童"
+    ]
+  },
+  {
+    "card_def_id": "HydraStomper",
+    "display_name": "九头蛇践踏者",
+    "aliases": [
+      "hydrastomper",
+      "九头蛇践踏者"
+    ]
+  },
+  {
+    "card_def_id": "Juggernaut",
+    "display_name": "红坦克",
+    "aliases": [
+      "juggernaut",
+      "红坦克"
+    ]
+  },
+  {
+    "card_def_id": "MobiusMMobius",
+    "display_name": "Mobius MMobius",
+    "aliases": [
+      "mobiusmmobius"
+    ]
+  },
+  {
+    "card_def_id": "SamWilson",
+    "display_name": "Sam Wilson",
+    "aliases": [
+      "samwilson"
+    ]
+  },
+  {
+    "card_def_id": "Silk",
+    "display_name": "蛛丝",
+    "aliases": [
+      "silk",
+      "蛛丝"
+    ]
+  },
+  {
+    "card_def_id": "SpiderManBrandNewDay",
+    "display_name": "Spider Man Brand New Day",
+    "aliases": [
+      "spidermanbrandnewday"
+    ]
+  },
+  {
+    "card_def_id": "Vulture",
+    "display_name": "秃鹫",
+    "aliases": [
+      "vulture",
+      "秃鹫"
+    ]
+  },
+  {
+    "card_def_id": "Vision",
+    "display_name": "幻视",
+    "aliases": [
+      "vision",
+      "幻视"
+    ]
+  },
+  {
+    "card_def_id": "Warpath",
+    "display_name": "战戟",
+    "aliases": [
+      "warpath",
+      "战戟"
+    ]
+  },
+  {
+    "card_def_id": "TyphoidMary",
+    "display_name": "伤寒玛丽",
+    "aliases": [
+      "typhoidmary",
+      "伤寒玛丽"
+    ]
+  },
+  {
+    "card_def_id": "BlackBolt",
+    "display_name": "黑霹雷",
+    "aliases": [
+      "blackbolt",
+      "黑霹雷"
+    ]
+  },
+  {
+    "card_def_id": "ColleenWing",
+    "display_name": "科琳·温",
+    "aliases": [
+      "colleenwing",
+      "科琳温"
+    ]
+  },
+  {
+    "card_def_id": "Dagger",
+    "display_name": "匕首",
+    "aliases": [
+      "dagger",
+      "匕首"
+    ]
+  },
+  {
+    "card_def_id": "Daken",
+    "display_name": "戴肯",
+    "aliases": [
+      "daken",
+      "戴肯"
+    ]
+  },
+  {
+    "card_def_id": "Domino",
+    "display_name": "多米诺",
+    "aliases": [
+      "domino",
+      "多米诺"
+    ]
+  },
+  {
+    "card_def_id": "Sunspot",
+    "display_name": "太阳黑子",
+    "aliases": [
+      "sunspot",
+      "太阳黑子"
+    ]
+  },
+  {
+    "card_def_id": "WhiteTiger",
+    "display_name": "白虎",
+    "aliases": [
+      "whitetiger",
+      "白虎"
+    ]
+  },
+  {
+    "card_def_id": "Crossbones",
+    "display_name": "交叉骨",
+    "aliases": [
+      "crossbones",
+      "交叉骨"
+    ]
+  },
+  {
+    "card_def_id": "CullObsidian",
+    "display_name": "黑曜霸王",
+    "aliases": [
+      "cullobsidian",
+      "黑曜霸王"
+    ]
+  },
+  {
+    "card_def_id": "EbonyMaw",
+    "display_name": "黑舌谋士",
+    "aliases": [
+      "ebonymaw",
+      "黑舌谋士"
+    ]
+  },
+  {
+    "card_def_id": "WildChild",
+    "display_name": "野孩子",
+    "aliases": [
+      "wildchild",
+      "野孩子"
+    ]
+  },
+  {
+    "card_def_id": "Surtur",
+    "display_name": "苏尔特尔",
+    "aliases": [
+      "surtur",
+      "苏尔特尔"
+    ]
+  },
+  {
+    "card_def_id": "Thena",
+    "display_name": "蒂娜",
+    "aliases": [
+      "thena",
+      "蒂娜"
+    ]
+  },
+  {
+    "card_def_id": "Doom2099",
+    "display_name": "Doom2099",
+    "aliases": [
+      "doom2099"
+    ]
+  },
+  {
+    "card_def_id": "YelenaBelovaDoomsday",
+    "display_name": "叶莲娜·贝洛娃末日",
+    "aliases": [
+      "yelenabelovadoomsday",
+      "叶莲娜贝洛娃末日"
+    ]
+  },
+  {
+    "card_def_id": "DrDoom",
+    "display_name": "Dr Doom",
+    "aliases": [
+      "drdoom"
+    ]
+  },
+  {
+    "card_def_id": "AgentVenom",
+    "display_name": "毒液特工",
+    "aliases": [
+      "agentvenom",
+      "毒液特工"
+    ]
+  },
+  {
+    "card_def_id": "AntiVenom",
+    "display_name": "Anti Venom",
+    "aliases": [
+      "antivenom"
+    ]
+  },
+  {
+    "card_def_id": "Bast",
+    "display_name": "巴斯特",
+    "aliases": [
+      "bast",
+      "巴斯特"
+    ]
+  },
+  {
+    "card_def_id": "Electro",
+    "display_name": "电王",
+    "aliases": [
+      "electro",
+      "电王"
+    ]
+  },
+  {
+    "card_def_id": "EntropicHavok",
+    "display_name": "熵增浩劫",
+    "aliases": [
+      "entropichavok",
+      "熵增浩劫"
+    ]
+  },
+  {
+    "card_def_id": "Yellowjacket",
+    "display_name": "黄蜂侠",
+    "aliases": [
+      "yellowjacket",
+      "黄蜂侠"
+    ]
+  },
+  {
+    "card_def_id": "Zabu",
+    "display_name": "扎布",
+    "aliases": [
+      "zabu",
+      "扎布"
+    ]
+  },
+  {
+    "card_def_id": "KaZar",
+    "display_name": "Ka Zar",
+    "aliases": [
+      "kazar"
+    ]
+  },
+  {
+    "card_def_id": "Patriot",
+    "display_name": "爱国者",
+    "aliases": [
+      "patriot",
+      "爱国者"
+    ]
+  },
+  {
+    "card_def_id": "RedSkull",
+    "display_name": "红骷髅",
+    "aliases": [
+      "redskull",
+      "红骷髅"
+    ]
+  },
+  {
+    "card_def_id": "USAgent",
+    "display_name": "USAgent",
+    "aliases": [
+      "usagent"
+    ]
+  },
+  {
+    "card_def_id": "ManThing",
+    "display_name": "Man Thing",
+    "aliases": [
+      "manthing"
+    ]
+  },
+  {
+    "card_def_id": "Goliath",
+    "display_name": "歌利亚",
+    "aliases": [
+      "goliath",
+      "歌利亚"
+    ]
+  },
+  {
+    "card_def_id": "Gorr",
+    "display_name": "屠神者格尔",
+    "aliases": [
+      "gorr",
+      "屠神者格尔"
+    ]
+  },
+  {
+    "card_def_id": "Falcon",
+    "display_name": "猎鹰",
+    "aliases": [
+      "falcon",
+      "猎鹰"
+    ]
+  },
+  {
+    "card_def_id": "Hazmat",
+    "display_name": "生化女",
+    "aliases": [
+      "hazmat",
+      "生化女"
+    ]
+  },
+  {
+    "card_def_id": "JaneFoster",
+    "display_name": "简·福斯特",
+    "aliases": [
+      "janefoster",
+      "简福斯特"
+    ]
+  },
+  {
+    "card_def_id": "Maximus",
+    "display_name": "麦西穆斯",
+    "aliases": [
+      "maximus",
+      "麦西穆斯"
+    ]
+  },
+  {
+    "card_def_id": "Modok",
+    "display_name": "Modok",
+    "aliases": [
+      "modok"
+    ]
+  },
+  {
+    "card_def_id": "Polaris",
+    "display_name": "北极星",
+    "aliases": [
+      "polaris",
+      "北极星"
+    ]
+  },
+  {
+    "card_def_id": "Rhino",
+    "display_name": "犀牛人",
+    "aliases": [
+      "rhino",
+      "犀牛人"
+    ]
+  },
+  {
+    "card_def_id": "Rockslide",
+    "display_name": "岩崩",
+    "aliases": [
+      "rockslide",
+      "岩崩"
+    ]
+  },
+  {
+    "card_def_id": "Valkyrie",
+    "display_name": "瓦尔基里",
+    "aliases": [
+      "valkyrie",
+      "瓦尔基里"
+    ]
+  },
+  {
+    "card_def_id": "HumanTorch",
+    "display_name": "霹雳火",
+    "aliases": [
+      "humantorch",
+      "霹雳火"
+    ]
+  },
+  {
+    "card_def_id": "JeffTheBabyDolphin",
+    "display_name": "Jeff The Baby Dolphin",
+    "aliases": [
+      "jeffthebabydolphin"
+    ]
+  },
+  {
+    "card_def_id": "JeffTheBabyLandShark",
+    "display_name": "陆行鲨杰夫宝宝",
+    "aliases": [
+      "jeffthebabylandshark",
+      "陆行鲨杰夫宝宝"
+    ]
+  },
+  {
+    "card_def_id": "Kingpin",
+    "display_name": "金并",
+    "aliases": [
+      "kingpin",
+      "金并"
+    ]
+  },
+  {
+    "card_def_id": "Mercury",
+    "display_name": "水银女",
+    "aliases": [
+      "mercury",
+      "水银女"
+    ]
+  },
+  {
+    "card_def_id": "Nightcrawler",
+    "display_name": "夜行者",
+    "aliases": [
+      "nightcrawler",
+      "夜行者"
+    ]
+  },
+  {
+    "card_def_id": "Nocturne",
+    "display_name": "夜曲",
+    "aliases": [
+      "nocturne",
+      "夜曲"
+    ]
+  },
+  {
+    "card_def_id": "SpiderMan2099",
+    "display_name": "Spider Man2099",
+    "aliases": [
+      "spiderman2099"
+    ]
+  },
+  {
+    "card_def_id": "SpiderPunk",
+    "display_name": "Spider Punk",
+    "aliases": [
+      "spiderpunk"
+    ]
+  },
+  {
+    "card_def_id": "AirWalker",
+    "display_name": "Air Walker",
+    "aliases": [
+      "airwalker"
+    ]
+  },
+  {
+    "card_def_id": "BuckyBarnes",
+    "display_name": "巴奇·巴恩斯",
+    "aliases": [
+      "buckybarnes",
+      "巴奇巴恩斯"
+    ]
+  },
+  {
+    "card_def_id": "Headpool",
+    "display_name": "断头死侍",
+    "aliases": [
+      "headpool",
+      "断头死侍"
+    ]
+  },
+  {
+    "card_def_id": "WadeWilson",
+    "display_name": "韦德·威尔逊",
+    "aliases": [
+      "wadewilson",
+      "韦德威尔逊"
+    ]
+  },
+  {
+    "card_def_id": "Mockingbird",
+    "display_name": "仿声鸟",
+    "aliases": [
+      "mockingbird",
+      "仿声鸟"
+    ]
+  },
+  {
+    "card_def_id": "MonstroOctopus",
+    "display_name": "Monstro Octopus",
+    "aliases": [
+      "monstrooctopus"
+    ]
+  },
+  {
+    "card_def_id": "Quinjet",
+    "display_name": "昆式战斗机",
+    "aliases": [
+      "quinjet",
+      "昆式战斗机"
+    ]
+  },
+  {
+    "card_def_id": "RavonnaRenslayer",
+    "display_name": "拉芙娜·洛斯蕾尔",
+    "aliases": [
+      "ravonnarenslayer",
+      "拉芙娜洛斯蕾尔"
+    ]
+  },
+  {
+    "card_def_id": "Sera",
+    "display_name": "塞拉",
+    "aliases": [
+      "sera",
+      "塞拉"
+    ]
+  },
+  {
+    "card_def_id": "Skaar",
+    "display_name": "斯卡尔",
+    "aliases": [
+      "skaar",
+      "斯卡尔"
+    ]
+  },
+  {
+    "card_def_id": "WilsonFisk",
+    "display_name": "威尔逊·菲斯克",
+    "aliases": [
+      "wilsonfisk",
+      "威尔逊菲斯克"
+    ]
+  },
+  {
+    "card_def_id": "Ares",
+    "display_name": "阿瑞斯",
+    "aliases": [
+      "ares",
+      "阿瑞斯"
+    ]
+  },
+  {
+    "card_def_id": "Gilgamesh",
+    "display_name": "吉尔伽美什",
+    "aliases": [
+      "gilgamesh",
+      "吉尔伽美什"
+    ]
+  },
+  {
+    "card_def_id": "HitMonkey",
+    "display_name": "Hit Monkey",
+    "aliases": [
+      "hitmonkey"
+    ]
+  },
+  {
+    "card_def_id": "Iceman",
+    "display_name": "冰人",
+    "aliases": [
+      "iceman",
+      "冰人"
+    ]
+  },
+  {
+    "card_def_id": "Laufey",
+    "display_name": "劳菲",
+    "aliases": [
+      "laufey",
+      "劳菲"
+    ]
+  },
+  {
+    "card_def_id": "MoonKnight",
+    "display_name": "月光骑士",
+    "aliases": [
+      "moonknight",
+      "月光骑士"
+    ]
+  },
+  {
+    "card_def_id": "MrFantastic",
+    "display_name": "Mr Fantastic",
+    "aliases": [
+      "mrfantastic"
+    ]
+  },
+  {
+    "card_def_id": "Scorpion",
+    "display_name": "蝎子",
+    "aliases": [
+      "scorpion",
+      "蝎子"
+    ]
+  },
+  {
+    "card_def_id": "Selene",
+    "display_name": "黑皇后",
+    "aliases": [
+      "selene",
+      "黑皇后"
+    ]
+  },
+  {
+    "card_def_id": "SilverSable",
+    "display_name": "银貂",
+    "aliases": [
+      "silversable",
+      "银貂"
+    ]
+  },
+  {
+    "card_def_id": "SilverSamurai",
+    "display_name": "银武士",
+    "aliases": [
+      "silversamurai",
+      "银武士"
+    ]
+  },
+  {
+    "card_def_id": "Taskmaster",
+    "display_name": "模仿大师",
+    "aliases": [
+      "taskmaster",
+      "模仿大师"
+    ]
+  },
+  {
+    "card_def_id": "ArnimZola",
+    "display_name": "阿尼姆·索拉",
+    "aliases": [
+      "arnimzola",
+      "阿尼姆索拉"
+    ]
+  },
+  {
+    "card_def_id": "DoctorOctopus",
+    "display_name": "章鱼博士",
+    "aliases": [
+      "doctoroctopus",
+      "章鱼博士"
+    ]
+  },
+  {
+    "card_def_id": "HopeSummers",
+    "display_name": "霍普·萨默斯",
+    "aliases": [
+      "hopesummers",
+      "霍普萨默斯"
+    ]
+  },
+  {
+    "card_def_id": "Jubilee",
+    "display_name": "白光花火",
+    "aliases": [
+      "jubilee",
+      "白光花火"
+    ]
+  },
+  {
+    "card_def_id": "Mirage",
+    "display_name": "幻境",
+    "aliases": [
+      "mirage",
+      "幻境"
+    ]
+  },
+  {
+    "card_def_id": "Topaz",
+    "display_name": "黄玉",
+    "aliases": [
+      "topaz",
+      "黄玉"
+    ]
+  },
+  {
+    "card_def_id": "Giganto",
+    "display_name": "巨鲸兽",
+    "aliases": [
+      "giganto",
+      "巨鲸兽"
+    ]
+  },
+  {
+    "card_def_id": "Goose",
+    "display_name": "咕咕",
+    "aliases": [
+      "goose",
+      "咕咕"
+    ]
+  },
+  {
+    "card_def_id": "Havok",
+    "display_name": "冲击波",
+    "aliases": [
+      "havok",
+      "冲击波"
+    ]
+  },
+  {
+    "card_def_id": "Ikari",
+    "display_name": "伊卡里",
+    "aliases": [
+      "ikari",
+      "伊卡里"
+    ]
+  },
+  {
+    "card_def_id": "Infinaut",
+    "display_name": "Infinaut",
+    "aliases": [
+      "infinaut"
+    ]
+  },
+  {
+    "card_def_id": "MadThinker",
+    "display_name": "狂想家",
+    "aliases": [
+      "madthinker",
+      "狂想家"
+    ]
+  },
+  {
+    "card_def_id": "Morbius",
+    "display_name": "莫比亚斯",
+    "aliases": [
+      "morbius",
+      "莫比亚斯"
+    ]
+  },
+  {
+    "card_def_id": "Ronan",
+    "display_name": "指控者·罗南",
+    "aliases": [
+      "ronan",
+      "指控者罗南"
+    ]
+  },
+  {
+    "card_def_id": "Helicarrier",
+    "display_name": "天空母舰",
+    "aliases": [
+      "helicarrier",
+      "天空母舰"
+    ]
+  },
+  {
+    "card_def_id": "ProximaMidnight",
+    "display_name": "暗夜比邻星",
+    "aliases": [
+      "proximamidnight",
+      "暗夜比邻星"
+    ]
+  },
+  {
+    "card_def_id": "Scorn",
+    "display_name": "蔑视",
+    "aliases": [
+      "scorn",
+      "蔑视"
+    ]
+  },
+  {
+    "card_def_id": "WeaponH",
+    "display_name": "H武器",
+    "aliases": [
+      "h武器",
+      "weaponh"
+    ]
+  },
+  {
+    "card_def_id": "Legion",
+    "display_name": "大群",
+    "aliases": [
+      "legion",
+      "大群"
+    ]
+  },
+  {
+    "card_def_id": "Magik",
+    "display_name": "魔剑客",
+    "aliases": [
+      "magik",
+      "魔剑客"
+    ]
+  },
+  {
+    "card_def_id": "MrNegative",
+    "display_name": "Mr Negative",
+    "aliases": [
+      "mrnegative"
+    ]
+  },
+  {
+    "card_def_id": "Quake",
+    "display_name": "震荡",
+    "aliases": [
+      "quake",
+      "震荡"
+    ]
+  },
+  {
+    "card_def_id": "ShadowKing",
+    "display_name": "影王",
+    "aliases": [
+      "shadowking",
+      "影王"
+    ]
+  },
+  {
+    "card_def_id": "Storm",
+    "display_name": "暴风女",
+    "aliases": [
+      "storm",
+      "暴风女"
+    ]
+  },
+  {
+    "card_def_id": "RedGuardian",
+    "display_name": "红色守卫者",
+    "aliases": [
+      "redguardian",
+      "红色守卫者"
+    ]
+  },
+  {
+    "card_def_id": "Stegron",
+    "display_name": "史泰贡",
+    "aliases": [
+      "stegron",
+      "史泰贡"
+    ]
+  },
+  {
+    "card_def_id": "Toxin",
+    "display_name": "毒素",
+    "aliases": [
+      "toxin",
+      "毒素"
+    ]
+  },
+  {
+    "card_def_id": "JubileeSilverSurfer",
+    "display_name": "白光花火银河冲浪手",
+    "aliases": [
+      "jubileesilversurfer",
+      "白光花火银河冲浪手"
+    ]
+  },
+  {
+    "card_def_id": "KittyPryde",
+    "display_name": "凯蒂·普莱德",
+    "aliases": [
+      "kittypryde",
+      "凯蒂普莱德"
+    ]
+  },
+  {
+    "card_def_id": "Namorita",
+    "display_name": "娜摩丽塔",
+    "aliases": [
+      "namorita",
+      "娜摩丽塔"
+    ]
+  },
+  {
+    "card_def_id": "Alioth",
+    "display_name": "艾利奥斯",
+    "aliases": [
+      "alioth",
+      "艾利奥斯"
+    ]
+  },
+  {
+    "card_def_id": "Ghost",
+    "display_name": "幽灵",
+    "aliases": [
+      "ghost",
+      "幽灵"
+    ]
+  },
+  {
+    "card_def_id": "Leech",
+    "display_name": "水蛭",
+    "aliases": [
+      "leech",
+      "水蛭"
+    ]
+  },
+  {
+    "card_def_id": "Sauron",
+    "display_name": "翼龙人",
+    "aliases": [
+      "sauron",
+      "翼龙人"
+    ]
+  },
+  {
+    "card_def_id": "Brood",
+    "display_name": "布鲁德虫族",
+    "aliases": [
+      "brood",
+      "布鲁德虫族"
+    ]
+  },
+  {
+    "card_def_id": "MrSinister",
+    "display_name": "Mr Sinister",
+    "aliases": [
+      "mrsinister"
+    ]
+  },
+  {
+    "card_def_id": "WhiteWidow",
+    "display_name": "白寡妇",
+    "aliases": [
+      "whitewidow",
+      "白寡妇"
+    ]
+  },
+  {
+    "card_def_id": "Hood",
+    "display_name": "Hood",
+    "aliases": [
+      "hood"
+    ]
+  },
+  {
+    "card_def_id": "Frigga",
+    "display_name": "弗丽嘉",
+    "aliases": [
+      "frigga",
+      "弗丽嘉"
+    ]
+  },
+  {
+    "card_def_id": "GhostSpider",
+    "display_name": "Ghost Spider",
+    "aliases": [
+      "ghostspider"
+    ]
+  },
+  {
+    "card_def_id": "HydroMan",
+    "display_name": "Hydro Man",
+    "aliases": [
+      "hydroman"
+    ]
+  },
+  {
+    "card_def_id": "Cloak",
+    "display_name": "斗篷",
+    "aliases": [
+      "cloak",
+      "斗篷"
+    ]
+  },
+  {
+    "card_def_id": "Mojo",
+    "display_name": "莫卓",
+    "aliases": [
+      "mojo",
+      "莫卓"
+    ]
+  },
+  {
+    "card_def_id": "Orka",
+    "display_name": "欧卡",
+    "aliases": [
+      "orka",
+      "欧卡"
+    ]
+  },
+  {
+    "card_def_id": "OmegaRed",
+    "display_name": "红色欧米伽",
+    "aliases": [
+      "omegared",
+      "红色欧米伽"
+    ]
+  },
+  {
+    "card_def_id": "MsMarvel",
+    "display_name": "Ms Marvel",
+    "aliases": [
+      "msmarvel"
+    ]
+  },
+  {
+    "card_def_id": "BlackCat",
+    "display_name": "黑猫",
+    "aliases": [
+      "blackcat",
+      "黑猫"
+    ]
+  },
+  {
+    "card_def_id": "Moondragon",
+    "display_name": "月龙",
+    "aliases": [
+      "moondragon",
+      "月龙"
+    ]
+  },
+  {
+    "card_def_id": "Starbrand",
+    "display_name": "星标",
+    "aliases": [
+      "starbrand",
+      "星标"
+    ]
+  },
+  {
+    "card_def_id": "Ozymandias",
+    "display_name": "法老王",
+    "aliases": [
+      "ozymandias",
+      "法老王"
+    ]
+  },
+  {
+    "card_def_id": "LivingTribunal",
+    "display_name": "Living Tribunal",
+    "aliases": [
+      "livingtribunal"
+    ]
+  },
+  {
+    "card_def_id": "CassandraNova",
+    "display_name": "卡桑德拉·诺瓦",
+    "aliases": [
+      "cassandranova",
+      "卡桑德拉诺瓦"
+    ]
+  },
+  {
+    "card_def_id": "DragonOfTheMoon",
+    "display_name": "月之龙",
+    "aliases": [
+      "dragonofthemoon",
+      "月之龙"
+    ]
+  },
+  {
+    "card_def_id": "GhostRider",
+    "display_name": "恶灵骑士",
+    "aliases": [
+      "ghostrider",
+      "恶灵骑士"
+    ]
+  },
+  {
+    "card_def_id": "Firelord",
+    "display_name": "焰皇",
+    "aliases": [
+      "firelord",
+      "焰皇"
+    ]
+  },
+  {
+    "card_def_id": "Elixir",
+    "display_name": "灵丹",
+    "aliases": [
+      "elixir",
+      "灵丹"
+    ]
+  },
+  {
+    "card_def_id": "Hela",
+    "display_name": "海拉",
+    "aliases": [
+      "hela",
+      "海拉"
+    ]
+  },
+  {
+    "card_def_id": "Galactus",
+    "display_name": "吞星",
+    "aliases": [
+      "galactus",
+      "吞星"
+    ]
+  },
+  {
+    "card_def_id": "CorvusGlaive",
+    "display_name": "亡刃将军",
+    "aliases": [
+      "corvusglaive",
+      "亡刃将军"
+    ]
+  },
+  {
+    "card_def_id": "Gwenpool",
+    "display_name": "格温侍",
+    "aliases": [
+      "gwenpool",
+      "格温侍"
+    ]
+  },
+  {
+    "card_def_id": "Bastion",
+    "display_name": "棱堡",
+    "aliases": [
+      "bastion",
+      "棱堡"
+    ]
+  },
+  {
+    "card_def_id": "BaronZemo",
+    "display_name": "泽莫男爵",
+    "aliases": [
+      "baronzemo",
+      "泽莫男爵"
+    ]
+  },
+  {
+    "card_def_id": "Annihilus",
+    "display_name": "歼灭者",
+    "aliases": [
+      "annihilus",
+      "歼灭者"
+    ]
+  },
+  {
+    "card_def_id": "BaronMordo",
+    "display_name": "莫多男爵",
+    "aliases": [
+      "baronmordo",
+      "莫多男爵"
+    ]
+  },
+  {
+    "card_def_id": "IronLad",
+    "display_name": "钢铁小子",
+    "aliases": [
+      "ironlad",
+      "钢铁小子"
+    ]
+  },
+  {
+    "card_def_id": "Chameleon",
+    "display_name": "变色龙",
+    "aliases": [
+      "chameleon",
+      "变色龙"
+    ]
+  },
+  {
+    "card_def_id": "AbsorbingMan",
+    "display_name": "吸收人",
+    "aliases": [
+      "absorbingman",
+      "吸收人"
+    ]
+  },
+  {
+    "card_def_id": "Diamondback",
+    "display_name": "菱斑",
+    "aliases": [
+      "diamondback",
+      "菱斑"
+    ]
+  },
+  {
+    "card_def_id": "JackFlag",
+    "display_name": "船旗",
+    "aliases": [
+      "jackflag",
+      "船旗"
+    ]
+  },
+  {
+    "card_def_id": "VictoriaHand",
+    "display_name": "维多利亚·汉德",
+    "aliases": [
+      "victoriahand",
+      "维多利亚汉德"
+    ]
+  },
+  {
+    "card_def_id": "SwordOfFuXi",
+    "display_name": "伏羲之剑",
+    "aliases": [
+      "swordoffuxi",
+      "伏羲之剑"
+    ]
+  },
+  {
+    "card_def_id": "LinLie",
+    "display_name": "林烈铁拳",
+    "aliases": [
+      "linlie",
+      "林烈铁拳"
+    ]
+  },
+  {
+    "card_def_id": "RedHulk",
+    "display_name": "红浩克",
+    "aliases": [
+      "redhulk",
+      "红浩克"
+    ]
+  },
+  {
+    "card_def_id": "Isca",
+    "display_name": "不败的伊斯卡",
+    "aliases": [
+      "isca",
+      "不败的伊斯卡"
+    ]
+  },
+  {
+    "card_def_id": "MaryJane",
+    "display_name": "玛丽·简",
+    "aliases": [
+      "maryjane",
+      "玛丽简"
+    ]
+  },
+  {
+    "card_def_id": "ZombiePowerMan",
+    "display_name": "丧尸力量人",
+    "aliases": [
+      "zombiepowerman",
+      "丧尸力量人"
+    ]
+  },
+  {
+    "card_def_id": "Titania",
+    "display_name": "泰坦妮亚",
+    "aliases": [
+      "titania",
+      "泰坦妮亚"
+    ]
+  },
+  {
+    "card_def_id": "ElsaBloodstone",
+    "display_name": "艾尔莎·血石",
+    "aliases": [
+      "elsabloodstone",
+      "艾尔莎血石"
+    ]
+  },
+  {
+    "card_def_id": "Echo",
+    "display_name": "回声",
+    "aliases": [
+      "echo",
+      "回声"
+    ]
+  },
+  {
+    "card_def_id": "Lockheed",
+    "display_name": "洛克希德",
+    "aliases": [
+      "lockheed",
+      "洛克希德"
+    ]
+  },
+  {
+    "card_def_id": "ThaddeusRoss",
+    "display_name": "撒迪厄斯·罗斯",
+    "aliases": [
+      "thaddeusross",
+      "撒迪厄斯罗斯"
+    ]
+  },
+  {
+    "card_def_id": "MarvelBoy",
+    "display_name": "惊奇男孩",
+    "aliases": [
+      "marvelboy",
+      "惊奇男孩"
+    ]
+  },
+  {
+    "card_def_id": "Eson",
+    "display_name": "搜寻者艾森",
+    "aliases": [
+      "eson",
+      "搜寻者艾森"
+    ]
+  },
+  {
+    "card_def_id": "DeathFracturedFrontier",
+    "display_name": "死亡破碎前线",
+    "aliases": [
+      "deathfracturedfrontier",
+      "死亡破碎前线"
+    ]
+  },
+  {
+    "card_def_id": "Blob",
+    "display_name": "肉球",
+    "aliases": [
+      "blob",
+      "肉球"
+    ]
+  },
+  {
+    "card_def_id": "Hulkbuster",
+    "display_name": "反浩克装甲",
+    "aliases": [
+      "hulkbuster",
+      "反浩克装甲"
+    ]
+  },
+  {
+    "card_def_id": "Agony",
+    "display_name": "极痛",
+    "aliases": [
+      "agony",
+      "极痛"
+    ]
+  },
+  {
+    "card_def_id": "MariaHill",
+    "display_name": "玛丽亚·希尔",
+    "aliases": [
+      "mariahill",
+      "玛丽亚希尔"
+    ]
+  },
+  {
+    "card_def_id": "NickFury",
+    "display_name": "尼克·弗瑞",
+    "aliases": [
+      "nickfury",
+      "尼克弗瑞"
+    ]
+  },
+  {
+    "card_def_id": "MasterMold",
+    "display_name": "主体模组",
+    "aliases": [
+      "mastermold",
+      "主体模组"
+    ]
+  },
+  {
+    "card_def_id": "Mystique",
+    "display_name": "魔形女",
+    "aliases": [
+      "mystique",
+      "魔形女"
+    ]
+  },
+  {
+    "card_def_id": "Magneto",
+    "display_name": "万磁王",
+    "aliases": [
+      "magneto",
+      "万磁王"
+    ]
+  },
+  {
+    "card_def_id": "Namora",
+    "display_name": "纳摩拉",
+    "aliases": [
+      "namora",
+      "纳摩拉"
+    ]
+  },
+  {
+    "card_def_id": "MotherAskani",
+    "display_name": "阿斯卡尼母亲",
+    "aliases": [
+      "motheraskani",
+      "阿斯卡尼母亲"
+    ]
+  },
+  {
+    "card_def_id": "ManSpider",
+    "display_name": "Man Spider",
+    "aliases": [
+      "manspider"
+    ]
+  },
+  {
+    "card_def_id": "JessicaJones",
+    "display_name": "杰西卡·琼斯",
+    "aliases": [
+      "jessicajones",
+      "杰西卡琼斯"
+    ]
+  },
+  {
+    "card_def_id": "DragonLord",
+    "display_name": "龙之领主",
+    "aliases": [
+      "dragonlord",
+      "龙之领主"
+    ]
+  },
+  {
+    "card_def_id": "AntiPolarMagneto",
+    "display_name": "Anti Polar Magneto",
+    "aliases": [
+      "antipolarmagneto"
+    ]
+  },
+  {
+    "card_def_id": "EsmeCuckoo",
+    "display_name": "埃斯梅·布谷鸟",
+    "aliases": [
+      "esmecuckoo",
+      "埃斯梅布谷鸟"
+    ]
+  },
+  {
+    "card_def_id": "Kraglin",
+    "display_name": "克拉格林",
+    "aliases": [
+      "kraglin",
+      "克拉格林"
+    ]
+  },
+  {
+    "card_def_id": "MindShot",
+    "display_name": "心灵一击",
+    "aliases": [
+      "mindshot",
+      "心灵一击"
+    ]
+  },
+  {
+    "card_def_id": "LunaSnow",
+    "display_name": "冰月花雪",
+    "aliases": [
+      "lunasnow",
+      "冰月花雪"
+    ]
+  },
+  {
+    "card_def_id": "IceCube",
+    "display_name": "冰块",
+    "aliases": [
+      "icecube",
+      "冰块"
+    ]
+  },
+  {
+    "card_def_id": "Makkari",
+    "display_name": "马卡里",
+    "aliases": [
+      "makkari",
+      "马卡里"
+    ]
+  },
+  {
+    "card_def_id": "MorganLeFay",
+    "display_name": "摩根勒菲",
+    "aliases": [
+      "morganlefay",
+      "摩根勒菲"
+    ]
+  },
+  {
+    "card_def_id": "NegasonicTeenageWarhead",
+    "display_name": "青少女弹头",
+    "aliases": [
+      "negasonicteenagewarhead",
+      "青少女弹头"
+    ]
+  },
+  {
+    "card_def_id": "OnceAndFuture",
+    "display_name": "过去未来",
+    "aliases": [
+      "onceandfuture",
+      "过去未来"
+    ]
+  },
+  {
+    "card_def_id": "Odin",
+    "display_name": "奥丁",
+    "aliases": [
+      "odin",
+      "奥丁"
+    ]
+  },
+  {
+    "card_def_id": "Kahhori",
+    "display_name": "卡霍莉",
+    "aliases": [
+      "kahhori",
+      "卡霍莉"
+    ]
+  },
+  {
+    "card_def_id": "KarenPage",
+    "display_name": "凯伦·佩吉",
+    "aliases": [
+      "karenpage",
+      "凯伦佩吉"
+    ]
+  },
+  {
+    "card_def_id": "Kluh",
+    "display_name": "Kluh",
+    "aliases": [
+      "kluh"
+    ]
+  },
+  {
+    "card_def_id": "LadyBullseye",
+    "display_name": "女靶眼",
+    "aliases": [
+      "ladybullseye",
+      "女靶眼"
+    ]
+  },
+  {
+    "card_def_id": "Miek",
+    "display_name": "米克",
+    "aliases": [
+      "miek",
+      "米克"
+    ]
+  },
+  {
+    "card_def_id": "GhostTheFirstRider",
+    "display_name": "Ghost The First Rider",
+    "aliases": [
+      "ghostthefirstrider"
+    ]
+  },
+  {
+    "card_def_id": "Shanna",
+    "display_name": "山娜",
+    "aliases": [
+      "shanna",
+      "山娜"
+    ]
+  },
+  {
+    "card_def_id": "Tombstone",
+    "display_name": "墓石",
+    "aliases": [
+      "tombstone",
+      "墓石"
+    ]
+  },
+  {
+    "card_def_id": "SpiderMan",
+    "display_name": "Spider Man",
+    "aliases": [
+      "spiderman"
+    ]
+  },
+  {
+    "card_def_id": "UncleBen",
+    "display_name": "本叔叔",
+    "aliases": [
+      "uncleben",
+      "本叔叔"
+    ]
+  },
+  {
+    "card_def_id": "FallenOne",
+    "display_name": "Fallen One",
+    "aliases": [
+      "fallenone"
+    ]
+  },
+  {
+    "card_def_id": "Sage",
+    "display_name": "贤哲",
+    "aliases": [
+      "sage",
+      "贤哲"
+    ]
+  },
+  {
+    "card_def_id": "Starhawk",
+    "display_name": "星鹰",
+    "aliases": [
+      "starhawk",
+      "星鹰"
+    ]
+  },
+  {
+    "card_def_id": "Viper",
+    "display_name": "蝰蛇",
+    "aliases": [
+      "viper",
+      "蝰蛇"
+    ]
+  },
+  {
+    "card_def_id": "JJonahJameson",
+    "display_name": "JJonah Jameson",
+    "aliases": [
+      "jjonahjameson"
+    ]
+  },
+  {
+    "card_def_id": "RedShift",
+    "display_name": "红移",
+    "aliases": [
+      "redshift",
+      "红移"
+    ]
+  },
+  {
+    "card_def_id": "Zero",
+    "display_name": "零号",
+    "aliases": [
+      "zero",
+      "零号"
+    ]
+  },
+  {
+    "card_def_id": "Terrax",
+    "display_name": "暴君使者",
+    "aliases": [
+      "terrax",
+      "暴君使者"
+    ]
+  },
+  {
+    "card_def_id": "ToxieDoxie",
+    "display_name": "毒魔女郎",
+    "aliases": [
+      "toxiedoxie",
+      "毒魔女郎"
+    ]
+  },
+  {
+    "card_def_id": "Wave",
+    "display_name": "浪",
+    "aliases": [
+      "wave",
+      "浪"
+    ]
+  },
+  {
+    "card_def_id": "Misery",
+    "display_name": "苦难",
+    "aliases": [
+      "misery",
+      "苦难"
+    ]
+  },
+  {
+    "card_def_id": "Stick",
+    "display_name": "棍叟",
+    "aliases": [
+      "stick",
+      "棍叟"
+    ]
+  },
+  {
+    "card_def_id": "VampireAmericaChavez",
+    "display_name": "吸血鬼阿美莉卡·查维兹",
+    "aliases": [
+      "vampireamericachavez",
+      "吸血鬼阿美莉卡查维兹"
+    ]
+  },
+  {
+    "card_def_id": "VampireEnchantress",
+    "display_name": "吸血鬼女巫师",
+    "aliases": [
+      "vampireenchantress",
+      "吸血鬼女巫师"
+    ]
+  },
+  {
+    "card_def_id": "JenniferKale",
+    "display_name": "珍妮弗·凯尔",
+    "aliases": [
+      "jenniferkale",
+      "珍妮弗凯尔"
+    ]
+  },
+  {
+    "card_def_id": "Hellcow",
+    "display_name": "吸血鬼牛",
+    "aliases": [
+      "hellcow",
+      "吸血鬼牛"
+    ]
+  },
+  {
+    "card_def_id": "BlackWidow",
+    "display_name": "黑寡妇",
+    "aliases": [
+      "blackwidow",
+      "黑寡妇"
+    ]
+  },
+  {
+    "card_def_id": "KarimaShapandar",
+    "display_name": "Karima Shapandar",
+    "aliases": [
+      "karimashapandar"
+    ]
+  },
+  {
+    "card_def_id": "Lasher",
+    "display_name": "皮鞭",
+    "aliases": [
+      "lasher",
+      "皮鞭"
+    ]
+  },
+  {
+    "card_def_id": "Warlock",
+    "display_name": "术士",
+    "aliases": [
+      "warlock",
+      "术士"
+    ]
+  },
+  {
+    "card_def_id": "Fantasticar",
+    "display_name": "神奇飞车",
+    "aliases": [
+      "fantasticar",
+      "神奇飞车"
+    ]
+  },
+  {
+    "card_def_id": "AwesomeAndy",
+    "display_name": "帅气安迪",
+    "aliases": [
+      "awesomeandy",
+      "帅气安迪"
+    ]
+  },
+  {
+    "card_def_id": "BlackSwan",
+    "display_name": "黑天鹅",
+    "aliases": [
+      "blackswan",
+      "黑天鹅"
+    ]
+  },
+  {
+    "card_def_id": "Bullseye",
+    "display_name": "靶眼",
+    "aliases": [
+      "bullseye",
+      "靶眼"
+    ]
+  },
+  {
+    "card_def_id": "Chamber",
+    "display_name": "钱伯",
+    "aliases": [
+      "chamber",
+      "钱伯"
+    ]
+  },
+  {
+    "card_def_id": "Cobra",
+    "display_name": "眼镜蛇",
+    "aliases": [
+      "cobra",
+      "眼镜蛇"
+    ]
+  },
+  {
+    "card_def_id": "Danger",
+    "display_name": "危境",
+    "aliases": [
+      "danger",
+      "危境"
+    ]
+  },
+  {
+    "card_def_id": "FanFei",
+    "display_name": "范菲",
+    "aliases": [
+      "fanfei",
+      "范菲"
+    ]
+  },
+  {
+    "card_def_id": "KingEitri",
+    "display_name": "矮人王伊特里",
+    "aliases": [
+      "kingeitri",
+      "矮人王伊特里"
+    ]
+  },
+  {
+    "card_def_id": "Maverick",
+    "display_name": "独行侠",
+    "aliases": [
+      "maverick",
+      "独行侠"
+    ]
+  },
+  {
+    "card_def_id": "ScarletSpider",
+    "display_name": "猩红蜘蛛",
+    "aliases": [
+      "scarletspider",
+      "猩红蜘蛛"
+    ]
+  },
+  {
+    "card_def_id": "SpiderHam",
+    "display_name": "Spider Ham",
+    "aliases": [
+      "spiderham"
+    ]
+  },
+  {
+    "card_def_id": "Jocasta",
+    "display_name": "乔卡斯塔",
+    "aliases": [
+      "jocasta",
+      "乔卡斯塔"
+    ]
+  },
+  {
+    "card_def_id": "InvisibleWomanFirstSteps",
+    "display_name": "隐形女·初露锋芒",
+    "aliases": [
+      "invisiblewomanfirststeps",
+      "隐形女初露锋芒"
+    ]
+  },
+  {
+    "card_def_id": "Sparky",
+    "display_name": "史巴克",
+    "aliases": [
+      "sparky",
+      "史巴克"
+    ]
+  },
+  {
+    "card_def_id": "ZombieCaptainMarvel",
+    "display_name": "丧尸惊奇队长",
+    "aliases": [
+      "zombiecaptainmarvel",
+      "丧尸惊奇队长"
+    ]
+  },
+  {
+    "card_def_id": "FenrisWolf",
+    "display_name": "巨狼芬里尔",
+    "aliases": [
+      "fenriswolf",
+      "巨狼芬里尔"
+    ]
+  },
+  {
+    "card_def_id": "Arana",
+    "display_name": "Arana",
+    "aliases": [
+      "arana"
+    ]
+  },
+  {
+    "card_def_id": "KidOmega",
+    "display_name": "欧米茄小子",
+    "aliases": [
+      "kidomega",
+      "欧米茄小子"
+    ]
+  },
+  {
+    "card_def_id": "Lockjaw",
+    "display_name": "锁齿狗",
+    "aliases": [
+      "lockjaw",
+      "锁齿狗"
+    ]
+  },
+  {
+    "card_def_id": "Magus",
+    "display_name": "马格斯",
+    "aliases": [
+      "magus",
+      "马格斯"
+    ]
+  },
+  {
+    "card_def_id": "SymbioteSpiderMan",
+    "display_name": "Symbiote Spider Man",
+    "aliases": [
+      "symbiotespiderman"
+    ]
+  },
+  {
+    "card_def_id": "Askanison",
+    "display_name": "Askanison",
+    "aliases": [
+      "askanison"
+    ]
+  },
+  {
+    "card_def_id": "WolverineHorseman",
+    "display_name": "金刚狼战争骑士",
+    "aliases": [
+      "wolverinehorseman",
+      "金刚狼战争骑士"
+    ]
+  },
+  {
+    "card_def_id": "JuggernautHorseman",
+    "display_name": "红坦克战争骑士",
+    "aliases": [
+      "juggernauthorseman",
+      "红坦克战争骑士"
+    ]
+  },
+  {
+    "card_def_id": "CalibanHorseman",
+    "display_name": "卡利班瘟疫骑士",
+    "aliases": [
+      "calibanhorseman",
+      "卡利班瘟疫骑士"
+    ]
+  },
+  {
+    "card_def_id": "ArchangelHorseman",
+    "display_name": "天使长死亡骑士",
+    "aliases": [
+      "archangelhorseman",
+      "天使长死亡骑士"
+    ]
+  },
+  {
+    "card_def_id": "StormHorseman",
+    "display_name": "暴风女饥荒骑士",
+    "aliases": [
+      "stormhorseman",
+      "暴风女饥荒骑士"
+    ]
+  },
+  {
+    "card_def_id": "SeleneHorseman",
+    "display_name": "黑皇后饥荒骑士",
+    "aliases": [
+      "selenehorseman",
+      "黑皇后饥荒骑士"
+    ]
+  },
+  {
+    "card_def_id": "GambitHorseman",
+    "display_name": "牌皇死亡骑士",
+    "aliases": [
+      "gambithorseman",
+      "牌皇死亡骑士"
+    ]
+  },
+  {
+    "card_def_id": "Stryfe",
+    "display_name": "斯特里夫",
+    "aliases": [
+      "stryfe",
+      "斯特里夫"
+    ]
+  },
+  {
+    "card_def_id": "PolarisHorseman",
+    "display_name": "北极星瘟疫骑士",
+    "aliases": [
+      "polarishorseman",
+      "北极星瘟疫骑士"
+    ]
+  },
+  {
+    "card_def_id": "Sentry",
+    "display_name": "哨兵",
+    "aliases": [
+      "sentry",
+      "哨兵"
+    ]
+  },
+  {
+    "card_def_id": "Morph",
+    "display_name": "千面人",
+    "aliases": [
+      "morph",
+      "千面人"
+    ]
+  },
+  {
+    "card_def_id": "Sersi",
+    "display_name": "瑟西",
+    "aliases": [
+      "sersi",
+      "瑟西"
+    ]
+  },
+  {
+    "card_def_id": "Nightmare",
+    "display_name": "梦魇",
+    "aliases": [
+      "nightmare",
+      "梦魇"
+    ]
+  },
+  {
+    "card_def_id": "Rogue",
+    "display_name": "小淘气",
+    "aliases": [
+      "rogue",
+      "小淘气"
+    ]
+  },
+  {
+    "card_def_id": "RogueScionOfDivision",
+    "display_name": "小淘气：小队之裔",
+    "aliases": [
+      "roguescionofdivision",
+      "小淘气小队之裔"
+    ]
+  },
+  {
+    "card_def_id": "Mysterio",
+    "display_name": "迷境魔",
+    "aliases": [
+      "mysterio",
+      "迷境魔"
+    ]
+  },
+  {
+    "card_def_id": "JimHammond",
+    "display_name": "“霹雳火”吉姆·哈蒙德",
+    "aliases": [
+      "jimhammond",
+      "“霹雳火”吉姆哈蒙德"
+    ]
+  },
+  {
+    "card_def_id": "SuperiorSpiderMan",
+    "display_name": "Superior Spider Man",
+    "aliases": [
+      "superiorspiderman"
+    ]
+  },
+  {
+    "card_def_id": "Viv",
+    "display_name": "薇薇·幻视",
+    "aliases": [
+      "viv",
+      "薇薇幻视"
+    ]
+  },
+  {
+    "card_def_id": "AuntMay",
+    "display_name": "梅婶",
+    "aliases": [
+      "auntmay",
+      "梅婶"
+    ]
+  },
+  {
+    "card_def_id": "HellcowFracturedFrontier",
+    "display_name": "吸血鬼牛破碎前线",
+    "aliases": [
+      "hellcowfracturedfrontier",
+      "吸血鬼牛破碎前线"
+    ]
+  },
+  {
+    "card_def_id": "HumanTorchFirstSteps",
+    "display_name": "霹雳火·初露锋芒",
+    "aliases": [
+      "humantorchfirststeps",
+      "霹雳火初露锋芒"
+    ]
+  },
+  {
+    "card_def_id": "HydraBob",
+    "display_name": "九头蛇特工鲍勃",
+    "aliases": [
+      "hydrabob",
+      "九头蛇特工鲍勃"
+    ]
+  },
+  {
+    "card_def_id": "MrFantasticFirstSteps",
+    "display_name": "Mr Fantastic First Steps",
+    "aliases": [
+      "mrfantasticfirststeps"
+    ]
+  },
+  {
+    "card_def_id": "Tarantula",
+    "display_name": "狼蛛",
+    "aliases": [
+      "tarantula",
+      "狼蛛"
+    ]
+  },
+  {
+    "card_def_id": "TheThingFirstSteps",
+    "display_name": "石头人·初露锋芒",
+    "aliases": [
+      "thethingfirststeps",
+      "石头人初露锋芒"
+    ]
+  },
+  {
+    "card_def_id": "Gorgon",
+    "display_name": "戈尔工",
+    "aliases": [
+      "gorgon",
+      "戈尔工"
+    ]
+  },
+  {
+    "card_def_id": "ScorpionBrandNewDay",
+    "display_name": "蝎子：崭新之日",
+    "aliases": [
+      "scorpionbrandnewday",
+      "蝎子崭新之日"
+    ]
+  },
+  {
+    "card_def_id": "Speed",
+    "display_name": "疾速",
+    "aliases": [
+      "speed",
+      "疾速"
+    ]
+  },
+  {
+    "card_def_id": "JoaquinTorres",
+    "display_name": "二代猎鹰 华金·托雷斯",
+    "aliases": [
+      "joaquintorres",
+      "二代猎鹰华金托雷斯"
+    ]
+  },
+  {
+    "card_def_id": "Gladiator",
+    "display_name": "斗剑",
+    "aliases": [
+      "gladiator",
+      "斗剑"
+    ]
+  },
+  {
+    "card_def_id": "GrandMaster",
+    "display_name": "高天尊",
+    "aliases": [
+      "grandmaster",
+      "高天尊"
+    ]
+  },
+  {
+    "card_def_id": "Leader",
+    "display_name": "大头目",
+    "aliases": [
+      "leader",
+      "大头目"
+    ]
+  },
+  {
+    "card_def_id": "Shuri",
+    "display_name": "苏睿",
+    "aliases": [
+      "shuri",
+      "苏睿"
+    ]
+  },
+  {
+    "card_def_id": "SpiderSense",
+    "display_name": "蜘蛛知觉",
+    "aliases": [
+      "spidersense",
+      "蜘蛛知觉"
+    ]
+  },
+  {
+    "card_def_id": "Arishem",
+    "display_name": "阿里瑟姆",
+    "aliases": [
+      "arishem",
+      "阿里瑟姆"
+    ]
+  },
+  {
+    "card_def_id": "Hulkling",
+    "display_name": "Hulkling",
+    "aliases": [
+      "hulkling"
+    ]
+  },
+  {
+    "card_def_id": "Uatu",
+    "display_name": "观察者乌阿图",
+    "aliases": [
+      "uatu",
+      "观察者乌阿图"
+    ]
+  },
+  {
+    "card_def_id": "Nebula",
+    "display_name": "星云",
+    "aliases": [
+      "nebula",
+      "星云"
+    ]
+  },
+  {
+    "card_def_id": "NicholasScratch",
+    "display_name": "尼古拉斯·斯特拉奇",
+    "aliases": [
+      "nicholasscratch",
+      "尼古拉斯斯特拉奇"
+    ]
+  },
+  {
+    "card_def_id": "Xorn",
+    "display_name": "观音",
+    "aliases": [
+      "xorn",
+      "观音"
+    ]
+  },
+  {
+    "card_def_id": "WerewolfByNight",
+    "display_name": "暗夜狼人",
+    "aliases": [
+      "werewolfbynight",
+      "暗夜狼人"
+    ]
+  },
+  {
+    "card_def_id": "Wiccan",
+    "display_name": "巫术",
+    "aliases": [
+      "wiccan",
+      "巫术"
+    ]
+  },
+  {
+    "card_def_id": "EzekielSims",
+    "display_name": "以西结·西姆斯",
+    "aliases": [
+      "ezekielsims",
+      "以西结西姆斯"
+    ]
+  },
+  {
+    "card_def_id": "Hercules",
+    "display_name": "赫拉克勒斯",
+    "aliases": [
+      "hercules",
+      "赫拉克勒斯"
+    ]
+  },
+  {
+    "card_def_id": "Redwing",
+    "display_name": "红翼",
+    "aliases": [
+      "redwing",
+      "红翼"
+    ]
+  },
+  {
+    "card_def_id": "Copycat",
+    "display_name": "模仿猫",
+    "aliases": [
+      "copycat",
+      "模仿猫"
+    ]
+  },
+  {
+    "card_def_id": "Scream",
+    "display_name": "嚎叫",
+    "aliases": [
+      "scream",
+      "嚎叫"
+    ]
+  },
+  {
+    "card_def_id": "SuperAdaptoid",
+    "display_name": "Super Adaptoid",
+    "aliases": [
+      "superadaptoid"
+    ]
+  },
+  {
+    "card_def_id": "SilverSurferFirstSteps",
+    "display_name": "银河冲浪手·初露锋芒",
+    "aliases": [
+      "silversurferfirststeps",
+      "银河冲浪手初露锋芒"
+    ]
+  },
+  {
+    "card_def_id": "FrankieRaye",
+    "display_name": "Frankie Raye",
+    "aliases": [
+      "frankieraye"
+    ]
+  },
+  {
+    "card_def_id": "Angel",
+    "display_name": "天使",
+    "aliases": [
+      "angel",
+      "天使"
+    ]
+  },
+  {
+    "card_def_id": "Firehair",
+    "display_name": "焰发",
+    "aliases": [
+      "firehair",
+      "焰发"
+    ]
+  },
+  {
+    "card_def_id": "Marrow",
+    "display_name": "马罗",
+    "aliases": [
+      "marrow",
+      "马罗"
+    ]
+  },
+  {
+    "card_def_id": "BruceBanner",
+    "display_name": "布鲁斯·班纳",
+    "aliases": [
+      "brucebanner",
+      "布鲁斯班纳"
+    ]
+  },
+  {
+    "card_def_id": "Sandman",
+    "display_name": "沙人",
+    "aliases": [
+      "sandman",
+      "沙人"
+    ]
+  },
+  {
+    "card_def_id": "ShadowlandsDaredevil",
+    "display_name": "影域夜魔侠",
+    "aliases": [
+      "shadowlandsdaredevil",
+      "影域夜魔侠"
+    ]
+  },
+  {
+    "card_def_id": "CaptainMarvel",
+    "display_name": "惊奇队长",
+    "aliases": [
+      "captainmarvel",
+      "惊奇队长"
+    ]
+  },
+  {
+    "card_def_id": "Dracula",
+    "display_name": "德古拉",
+    "aliases": [
+      "dracula",
+      "德古拉"
+    ]
+  },
+  {
+    "card_def_id": "MBaku",
+    "display_name": "MBaku",
+    "aliases": [
+      "mbaku"
+    ]
+  },
+  {
+    "card_def_id": "Martyr",
+    "display_name": "殉道者",
+    "aliases": [
+      "martyr",
+      "殉道者"
+    ]
+  },
+  {
+    "card_def_id": "Agamotto",
+    "display_name": "阿戈摩托",
+    "aliases": [
+      "agamotto",
+      "阿戈摩托"
+    ]
+  },
+  {
+    "card_def_id": "CapsShield",
+    "display_name": "Caps Shield",
+    "aliases": [
+      "capsshield"
+    ]
+  },
+  {
+    "card_def_id": "Rock",
+    "display_name": "石块",
+    "aliases": [
+      "rock",
+      "石块"
+    ]
+  },
+  {
+    "card_def_id": "Squirrel",
+    "display_name": "松鼠",
+    "aliases": [
+      "squirrel",
+      "松鼠"
+    ]
+  },
+  {
+    "card_def_id": "Tiger",
+    "display_name": "灵虎",
+    "aliases": [
+      "tiger",
+      "灵虎"
+    ]
+  },
+  {
+    "card_def_id": "MuramasaShard",
+    "display_name": "村正刀碎片",
+    "aliases": [
+      "muramasashard",
+      "村正刀碎片"
+    ]
+  },
+  {
+    "card_def_id": "WidowsBite",
+    "display_name": "Widows Bite",
+    "aliases": [
+      "widowsbite"
+    ]
+  },
+  {
+    "card_def_id": "Broodling",
+    "display_name": "布鲁德虫",
+    "aliases": [
+      "broodling",
+      "布鲁德虫"
+    ]
+  },
+  {
+    "card_def_id": "SinisterClone",
+    "display_name": "惊恶克隆体",
+    "aliases": [
+      "sinisterclone",
+      "惊恶克隆体"
+    ]
+  },
+  {
+    "card_def_id": "WidowsKiss",
+    "display_name": "Widows Kiss",
+    "aliases": [
+      "widowskiss"
+    ]
+  },
+  {
+    "card_def_id": "Demon",
+    "display_name": "恶魔",
+    "aliases": [
+      "demon",
+      "恶魔"
+    ]
+  },
+  {
+    "card_def_id": "DoomBot",
+    "display_name": "Doom Bot",
+    "aliases": [
+      "doombot"
+    ]
+  },
+  {
+    "card_def_id": "DoomBot2099",
+    "display_name": "Doom Bot2099",
+    "aliases": [
+      "doombot2099"
+    ]
+  },
+  {
+    "card_def_id": "WinterSoldier",
+    "display_name": "冬兵",
+    "aliases": [
+      "wintersoldier",
+      "冬兵"
+    ]
+  },
+  {
+    "card_def_id": "PeniParker",
+    "display_name": "潘妮·帕克",
+    "aliases": [
+      "peniparker",
+      "潘妮帕克"
+    ]
+  },
+  {
+    "card_def_id": "ThePhoenixForce",
+    "display_name": "The Phoenix Force",
+    "aliases": [
+      "thephoenixforce"
+    ]
+  },
+  {
+    "card_def_id": "StrangeSupreme",
+    "display_name": "至尊奇异博士",
+    "aliases": [
+      "strangesupreme",
+      "至尊奇异博士"
+    ]
+  },
+  {
+    "card_def_id": "Surge",
+    "display_name": "电涌",
+    "aliases": [
+      "surge",
+      "电涌"
+    ]
+  },
+  {
+    "card_def_id": "Pixie",
+    "display_name": "小精灵",
+    "aliases": [
+      "pixie",
+      "小精灵"
+    ]
+  },
+  {
+    "card_def_id": "MoleMan",
+    "display_name": "鼹鼠人",
+    "aliases": [
+      "moleman",
+      "鼹鼠人"
+    ]
+  },
+  {
+    "card_def_id": "DoctorOctopusFracturedFrontier",
+    "display_name": "章鱼博士破碎前线",
+    "aliases": [
+      "doctoroctopusfracturedfrontier",
+      "章鱼博士破碎前线"
+    ]
+  },
+  {
+    "card_def_id": "ZombieBlackCat",
+    "display_name": "丧尸黑猫",
+    "aliases": [
+      "zombieblackcat",
+      "丧尸黑猫"
+    ]
+  },
+  {
+    "card_def_id": "DraxAvatarOfLife",
+    "display_name": "Drax Avatar Of Life",
+    "aliases": [
+      "draxavataroflife"
+    ]
+  },
+  {
+    "card_def_id": "Loki",
+    "display_name": "洛基",
+    "aliases": [
+      "loki",
+      "洛基"
+    ]
+  },
+  {
+    "card_def_id": "SuperiorIronMan",
+    "display_name": "究极钢铁侠",
+    "aliases": [
+      "superiorironman",
+      "究极钢铁侠"
+    ]
+  },
+  {
+    "card_def_id": "Aurora",
+    "display_name": "奥罗拉",
+    "aliases": [
+      "aurora",
+      "奥罗拉"
+    ]
+  },
+  {
+    "card_def_id": "TheCollector",
+    "display_name": "收藏家",
+    "aliases": [
+      "thecollector",
+      "收藏家"
+    ]
+  },
+  {
+    "card_def_id": "JeanGrey",
+    "display_name": "琴·葛蕾",
+    "aliases": [
+      "jeangrey",
+      "琴葛蕾"
+    ]
+  },
+  {
+    "card_def_id": "GalactusFirstSteps",
+    "display_name": "吞星·初露锋芒",
+    "aliases": [
+      "galactusfirststeps",
+      "吞星初露锋芒"
+    ]
+  },
+  {
+    "card_def_id": "PunisherWarMachine",
+    "display_name": "惩罚者战争机器",
+    "aliases": [
+      "punisherwarmachine",
+      "惩罚者战争机器"
+    ]
+  },
+  {
+    "card_def_id": "Daredevil",
+    "display_name": "夜魔侠",
+    "aliases": [
+      "daredevil",
+      "夜魔侠"
+    ]
+  },
+  {
+    "card_def_id": "HowardTheDuck",
+    "display_name": "霍华德鸭",
+    "aliases": [
+      "howardtheduck",
+      "霍华德鸭"
+    ]
+  },
+  {
+    "card_def_id": "SuperSkrull",
+    "display_name": "Super Skrull",
+    "aliases": [
+      "superskrull"
+    ]
+  },
+  {
+    "card_def_id": "Moonstone",
+    "display_name": "月光石",
+    "aliases": [
+      "moonstone",
+      "月光石"
+    ]
+  },
+  {
+    "card_def_id": "ShangChiMasterOfTheRings",
+    "display_name": "Shang Chi Master Of The Rings",
+    "aliases": [
+      "shangchimasteroftherings"
+    ]
+  },
+  {
+    "card_def_id": "Clea",
+    "display_name": "克莉",
+    "aliases": [
+      "clea",
+      "克莉"
+    ]
+  },
+  {
+    "card_def_id": "SebastianShaw",
+    "display_name": "塞巴斯蒂安·肖",
+    "aliases": [
+      "sebastianshaw",
+      "塞巴斯蒂安肖"
+    ]
+  },
+  {
+    "card_def_id": "SubMariner",
+    "display_name": "Sub Mariner",
+    "aliases": [
+      "submariner"
+    ]
+  },
+  {
+    "card_def_id": "Venus",
+    "display_name": "维纳斯",
+    "aliases": [
+      "venus",
+      "维纳斯"
+    ]
+  },
+  {
+    "card_def_id": "MadameWeb",
+    "display_name": "蜘蛛夫人",
+    "aliases": [
+      "madameweb",
+      "蜘蛛夫人"
+    ]
+  },
+  {
+    "card_def_id": "Khonshu",
+    "display_name": "月神孔苏",
+    "aliases": [
+      "khonshu",
+      "月神孔苏"
+    ]
+  },
+  {
+    "card_def_id": "KhonshuWaxing",
+    "display_name": "弦月孔苏",
+    "aliases": [
+      "khonshuwaxing",
+      "弦月孔苏"
+    ]
+  },
+  {
+    "card_def_id": "KhonshuFull",
+    "display_name": "满月孔苏",
+    "aliases": [
+      "khonshufull",
+      "满月孔苏"
+    ]
+  },
+  {
+    "card_def_id": "Wasp",
+    "display_name": "黄蜂女",
+    "aliases": [
+      "wasp",
+      "黄蜂女"
+    ]
+  },
+  {
+    "card_def_id": "HighEvolutionary",
+    "display_name": "至高进化",
+    "aliases": [
+      "highevolutionary",
+      "至高进化"
+    ]
+  },
+  {
+    "card_def_id": "EvolvedWasp",
+    "display_name": "Evolved Wasp",
+    "aliases": [
+      "evolvedwasp"
+    ]
+  },
+  {
+    "card_def_id": "EvolvedShocker",
+    "display_name": "Evolved Shocker",
+    "aliases": [
+      "evolvedshocker"
+    ]
+  },
+  {
+    "card_def_id": "EvolvedMistyKnight",
+    "display_name": "Evolved Misty Knight",
+    "aliases": [
+      "evolvedmistyknight"
+    ]
+  },
+  {
+    "card_def_id": "EvolvedCyclops",
+    "display_name": "Evolved Cyclops",
+    "aliases": [
+      "evolvedcyclops"
+    ]
+  },
+  {
+    "card_def_id": "EvolvedTheThing",
+    "display_name": "Evolved The Thing",
+    "aliases": [
+      "evolvedthething"
+    ]
+  },
+  {
+    "card_def_id": "EvolvedHulk",
+    "display_name": "Evolved Hulk",
+    "aliases": [
+      "evolvedhulk"
+    ]
+  },
+  {
+    "card_def_id": "EvolvedAbomination",
+    "display_name": "Evolved Abomination",
+    "aliases": [
+      "evolvedabomination"
+    ]
+  },
+  {
+    "card_def_id": "Quicksand",
+    "display_name": "流沙",
+    "aliases": [
+      "quicksand",
+      "流沙"
+    ]
+  },
+  {
+    "card_def_id": "JaneFosterFracturedFrontier",
+    "display_name": "简·福斯特破碎前线",
+    "aliases": [
+      "janefosterfracturedfrontier",
+      "简福斯特破碎前线"
+    ]
+  },
+  {
+    "card_def_id": "PsylockeFracturedFrontier",
+    "display_name": "灵蝶破碎前线",
+    "aliases": [
+      "psylockefracturedfrontier",
+      "灵蝶破碎前线"
+    ]
+  },
+  {
+    "card_def_id": "RedHulkFracturedFrontier",
+    "display_name": "红浩克破碎前线",
+    "aliases": [
+      "redhulkfracturedfrontier",
+      "红浩克破碎前线"
+    ]
+  },
+  {
+    "card_def_id": "RedWolfFracturedFrontier",
+    "display_name": "红狼破碎前线",
+    "aliases": [
+      "redwolffracturedfrontier",
+      "红狼破碎前线"
+    ]
+  },
+  {
+    "card_def_id": "ThanosFracturedFrontier",
+    "display_name": "灭霸破碎前线",
+    "aliases": [
+      "thanosfracturedfrontier",
+      "灭霸破碎前线"
+    ]
+  },
+  {
+    "card_def_id": "PowerShot",
+    "display_name": "强力一击",
+    "aliases": [
+      "powershot",
+      "强力一击"
+    ]
+  },
+  {
+    "card_def_id": "RealityShot",
+    "display_name": "现实一击",
+    "aliases": [
+      "realityshot",
+      "现实一击"
+    ]
+  },
+  {
+    "card_def_id": "SoulShot",
+    "display_name": "灵魂一击",
+    "aliases": [
+      "soulshot",
+      "灵魂一击"
+    ]
+  },
+  {
+    "card_def_id": "SpaceShot",
+    "display_name": "空间一击",
+    "aliases": [
+      "spaceshot",
+      "空间一击"
+    ]
+  },
+  {
+    "card_def_id": "TimeShot",
+    "display_name": "时间一击",
+    "aliases": [
+      "timeshot",
+      "时间一击"
+    ]
+  },
+  {
+    "card_def_id": "Chimichanga",
+    "display_name": "墨西哥卷饼",
+    "aliases": [
+      "chimichanga",
+      "墨西哥卷饼"
+    ]
+  },
+  {
+    "card_def_id": "Djinn",
+    "display_name": "巨灵",
+    "aliases": [
+      "djinn",
+      "巨灵"
+    ]
+  },
+  {
+    "card_def_id": "DoomGuard",
+    "display_name": "毁灭卫兵",
+    "aliases": [
+      "doomguard",
+      "毁灭卫兵"
+    ]
+  },
+  {
+    "card_def_id": "Monster",
+    "display_name": "怪物",
+    "aliases": [
+      "monster",
+      "怪物"
+    ]
+  },
+  {
+    "card_def_id": "Ninja",
+    "display_name": "忍者",
+    "aliases": [
+      "ninja",
+      "忍者"
+    ]
+  },
+  {
+    "card_def_id": "PizzaSlice",
+    "display_name": "披萨片",
+    "aliases": [
+      "pizzaslice",
+      "披萨片"
+    ]
+  },
+  {
+    "card_def_id": "Raptor",
+    "display_name": "迅猛龙",
+    "aliases": [
+      "raptor",
+      "迅猛龙"
+    ]
+  },
+  {
+    "card_def_id": "Symbiote",
+    "display_name": "共生体",
+    "aliases": [
+      "symbiote",
+      "共生体"
+    ]
+  },
+  {
+    "card_def_id": "RedOnslaught",
+    "display_name": "红色狂攻",
+    "aliases": [
+      "redonslaught",
+      "红色狂攻"
+    ]
+  },
+  {
+    "card_def_id": "LukeCage",
+    "display_name": "卢克·凯奇",
+    "aliases": [
+      "lukecage",
+      "卢克凯奇"
+    ]
+  },
+  {
+    "card_def_id": "MajorVictory",
+    "display_name": "胜利上校",
+    "aliases": [
+      "majorvictory",
+      "胜利上校"
+    ]
+  },
+  {
+    "card_def_id": "Starlord",
+    "display_name": "星爵",
+    "aliases": [
+      "starlord",
+      "星爵"
+    ]
+  },
+  {
+    "card_def_id": "Merlin",
+    "display_name": "梅林",
+    "aliases": [
+      "merlin",
+      "梅林"
+    ]
+  },
+  {
+    "card_def_id": "SpiderManNoir",
+    "display_name": "Spider Man Noir",
+    "aliases": [
+      "spidermannoir"
+    ]
+  },
+  {
+    "card_def_id": "Stardust",
+    "display_name": "星尘",
+    "aliases": [
+      "stardust",
+      "星尘"
+    ]
+  },
+  {
+    "card_def_id": "Prowler",
+    "display_name": "徘徊者",
+    "aliases": [
+      "prowler",
+      "徘徊者"
+    ]
+  },
+  {
+    "card_def_id": "VampireDeaconFrost",
+    "display_name": "吸血鬼迪肯·弗罗斯特",
+    "aliases": [
+      "vampiredeaconfrost",
+      "吸血鬼迪肯弗罗斯特"
+    ]
+  },
+  {
+    "card_def_id": "Dormammu",
+    "display_name": "多玛姆",
+    "aliases": [
+      "dormammu",
+      "多玛姆"
+    ]
+  },
+  {
+    "card_def_id": "AgathaHarkness",
+    "display_name": "阿加莎·哈克尼斯",
+    "aliases": [
+      "agathaharkness",
+      "阿加莎哈克尼斯"
+    ]
+  },
+  {
+    "card_def_id": "Herbie",
+    "display_name": "Herbie",
+    "aliases": [
+      "herbie"
+    ]
+  },
+  {
+    "card_def_id": "Kang",
+    "display_name": "康",
+    "aliases": [
+      "kang",
+      "康"
+    ]
+  },
+  {
+    "card_def_id": "ZombieGalacti",
+    "display_name": "丧尸银河",
+    "aliases": [
+      "zombiegalacti",
+      "丧尸银河"
+    ]
+  },
+  {
+    "card_def_id": "NicoMinoru",
+    "display_name": "妮可·米诺鲁",
+    "aliases": [
+      "nicominoru",
+      "妮可米诺鲁"
+    ]
+  },
+  {
+    "card_def_id": "ScarletWitchQueenOfChaos",
+    "display_name": "猩红女巫：混沌女王",
+    "aliases": [
+      "scarletwitchqueenofchaos",
+      "猩红女巫混沌女王"
+    ]
+  },
+  {
+    "card_def_id": "SinisterSix",
+    "display_name": "邪恶六人组",
+    "aliases": [
+      "sinistersix",
+      "邪恶六人组"
+    ]
+  },
+  {
+    "card_def_id": "RamaTut",
+    "display_name": "Rama Tut",
+    "aliases": [
+      "ramatut"
+    ]
+  },
+  {
+    "card_def_id": "Okoye",
+    "display_name": "奥克耶",
+    "aliases": [
+      "okoye",
+      "奥克耶"
+    ]
+  },
+  {
+    "card_def_id": "Phastos",
+    "display_name": "法斯托斯",
+    "aliases": [
+      "phastos",
+      "法斯托斯"
+    ]
+  },
+  {
+    "card_def_id": "SilverSurfer",
+    "display_name": "银河冲浪手",
+    "aliases": [
+      "silversurfer",
+      "银河冲浪手"
+    ]
+  },
+  {
+    "card_def_id": "Spectrum",
+    "display_name": "光谱",
+    "aliases": [
+      "spectrum",
+      "光谱"
+    ]
+  },
+  {
+    "card_def_id": "ArthurPendragon",
+    "display_name": "亚瑟·潘德拉贡",
+    "aliases": [
+      "arthurpendragon",
+      "亚瑟潘德拉贡"
+    ]
+  },
+  {
+    "card_def_id": "CaptainBritain",
+    "display_name": "英国队长",
+    "aliases": [
+      "captainbritain",
+      "英国队长"
+    ]
+  },
+  {
+    "card_def_id": "MerlinOfAvalon",
+    "display_name": "阿瓦隆的梅林",
+    "aliases": [
+      "merlinofavalon",
+      "阿瓦隆的梅林"
+    ]
+  },
+  {
+    "card_def_id": "Triton",
+    "display_name": "特里同",
+    "aliases": [
+      "triton",
+      "特里同"
+    ]
+  },
+  {
+    "card_def_id": "SirPercyBlackKnight",
+    "display_name": "珀西爵士黑骑士",
+    "aliases": [
+      "sirpercyblackknight",
+      "珀西爵士黑骑士"
+    ]
+  }
+]

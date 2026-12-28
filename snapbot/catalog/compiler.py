@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from dataclasses import asdict, dataclass, field
@@ -59,12 +60,34 @@ def _load_aliases(path: Path | None = None) -> dict[str, dict[str, Any]]:
     return {str(key): dict(value) for key, value in raw.items()}
 
 
+def _source_hash_matches(record: Mapping[str, Any], source_hash: str) -> bool:
+    accepted: set[str] = set()
+    if record.get("source_hash") is not None:
+        accepted.add(str(record["source_hash"]))
+    accepted.update(
+        str(value)
+        for value in (record.get("previous_source_hashes") or ())
+    )
+    return source_hash in accepted
+
+
+def _alias_matches(alias: Mapping[str, Any], entity: CatalogEntity) -> bool:
+    if _source_hash_matches(alias, entity.source_hash):
+        return True
+    text_hash = hashlib.sha256((entity.text or "").encode("utf-8")).hexdigest()
+    reviewed = {
+        str(alias.get("previous_text_hash") or ""),
+        str(alias.get("candidate_text_hash") or ""),
+    }
+    return text_hash in reviewed
+
+
 def _known_effects(
     entity: CatalogEntity,
     aliases: Mapping[str, Mapping[str, Any]],
 ) -> dict[str, Any] | None:
     alias = aliases.get(entity.def_id)
-    if alias is not None and alias.get("source_hash") != entity.source_hash:
+    if alias is not None and not _alias_matches(alias, entity):
         alias = None
     registry = default_registry()
     if entity.kind == "location":
@@ -118,8 +141,8 @@ def _compile_entity(
         )
         return item
     override = overrides.get(entity.def_id)
-    if override is not None:
-        if override.get("source_hash") not in (None, entity.source_hash):
+    if override is not None and override.get("source_hash") is not None:
+        if not _source_hash_matches(override, entity.source_hash):
             override = None
     if override is not None:
         item["effects"] = list(override.get("effects") or [])
@@ -147,9 +170,14 @@ def _compile_entity(
         item["executable"] = True
         return item
 
-    if not entity.text:
+    if (
+        not entity.text
+        or _normalise_effect_text(entity.text) in {"! none", "none"}
+    ):
         item["effects"] = [{"passive": True}]
-        item["test_refs"] = ["tests/test_catalog_bodies.py::test_passive_body"]
+        item["test_refs"] = [
+            "tests/test_catalog_bodies.py::test_passive_body"
+        ]
         item["executable"] = True
         return item
 
@@ -454,6 +482,34 @@ def _infer_effects(
             ]
         }
 
+    if match := re.fullmatch(
+        r"Frontline \| On Reveal: Add a character to your hand with "
+        r"\+(\d+) Power\. Backline \| Ongoing: This has \+(\d+) Power "
+        r"for each allied created card\.",
+        text,
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "condition": {"op": "self_in_front_row"},
+                    "effects": [
+                        {
+                            "op": "add_random_character_to_hand",
+                            "power_delta": int(match.group(1)),
+                        }
+                    ],
+                }
+            ],
+            "statics": [
+                {
+                    "op": "per_created_ally",
+                    "amount": int(match.group(2)),
+                    "row": "back",
+                }
+            ],
+        }
+
     if re.fullmatch(
         r"Frontline \| Ongoing: Your opponent can only play 2 cards per "
         r"turn\. Backline \| Ongoing: \+2 Power for each location where "
@@ -497,6 +553,19 @@ def _infer_effects(
         return {
             "statics": [
                 {"op": "aura_other_cards_here", "amount": int(match.group(1))}
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"Ongoing: \+(\d+) Power if this is your only card here\.", text
+    ):
+        return {
+            "statics": [
+                {
+                    "op": "conditional_power",
+                    "amount": int(match.group(1)),
+                    "condition": {"op": "only_card_here"},
+                }
             ]
         }
 
@@ -767,6 +836,25 @@ def _infer_effects(
             ]
         }
 
+    if re.fullmatch(
+        r"Start of Turn: Give \+1 Power to each character in your hand with "
+        r"less Power than this\.",
+        text,
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "start_of_turn",
+                    "effects": [
+                        {
+                            "op": "buff_weaker_characters_in_hand",
+                            "amount": 1,
+                        }
+                    ],
+                }
+            ]
+        }
+
     if re.fullmatch(r"On Reveal: Discard a card from your hand\.", text):
         return {
             "triggers": [
@@ -774,6 +862,44 @@ def _infer_effects(
                     "event": "on_reveal",
                     "effects": [
                         {"op": "discard", "target": "hand_random", "count": 1}
+                    ],
+                }
+            ]
+        }
+
+    if re.fullmatch(
+        r"On Reveal: Discard the highest-Power character from your hand\.",
+        text,
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {
+                            "op": "discard",
+                            "target": "hand_highest_power_character",
+                            "count": 1,
+                        }
+                    ],
+                }
+            ]
+        }
+
+    if re.fullmatch(
+        r"On Reveal: Discard an odd-costed card from your hand\.",
+        text,
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {
+                            "op": "discard",
+                            "target": "hand_odd_cost",
+                            "count": 1,
+                        }
                     ],
                 }
             ]
@@ -1002,6 +1128,23 @@ def _infer_effects(
                 {
                     "event": "on_reveal",
                     "effects": [{"op": "replace_location", "mode": "random"}],
+                }
+            ]
+        }
+
+    if re.fullmatch(
+        r"On Reveal: Replace this location with a new one\. Next turn, "
+        r"all cards here are Moveable\s*\.",
+        text,
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {"op": "replace_location", "mode": "random"},
+                        {"op": "grant_moveable_here_next_turn"},
+                    ],
                 }
             ]
         }
@@ -1581,6 +1724,28 @@ def _infer_effects(
         return {
             "effects": [
                 {"op": "location_block_play_on_turn", "turn": int(match.group(1))}
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"On Reveal: Add Doctor Doom to your hand with \+(\d+) Power for "
+        r"each game in a row you['’]ve won\. \(\+(\d+)\)",
+        text,
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {
+                            "op": "add_to_hand",
+                            "source": "card_def",
+                            "card_def_id": "DrDoom",
+                            "count": 1,
+                            "power_delta": int(match.group(2)),
+                        }
+                    ],
+                }
             ]
         }
 
@@ -3360,7 +3525,7 @@ def _infer_effects(
     if re.fullmatch(r"Power here doesn't count toward winning the game\.", text):
         return {"effects": [{"op": "location_power_does_not_count"}]}
     if re.fullmatch(r"Card text is disabled here\.", text):
-        return {"effects": [{"op": "location_ongoing_disabled"}]}
+        return {"effects": [{"op": "location_card_text_disabled"}]}
     if re.fullmatch(r"Ongoing effects are disabled here\.", text):
         return {"effects": [{"op": "location_ongoing_disabled"}]}
     if match := re.fullmatch(r"Cards reveal here with \+(\d+) Power\.", text):
@@ -3510,6 +3675,21 @@ def _infer_effects(
         return {"statics": [{"op": "play_only_if_no_play_last_turn"}]}
     if re.fullmatch(r"When Discarded: Fill your hand with random cards\.", text):
         return {"triggers": [{"event": "on_discarded", "effects": [{"op": "fill_hand_random"}]}]}
+    if re.fullmatch(
+        r"When Discarded: Fill your hand with random cards\. "
+        r"Give them -1 Cost\.",
+        text,
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "on_discarded",
+                    "effects": [
+                        {"op": "fill_hand_random", "cost_delta": -1}
+                    ],
+                }
+            ]
+        }
     if re.fullmatch(
         r"When Discarded: This jumps to your lowest-Power location\. "
         r"\(that isn't full\)",

@@ -320,6 +320,7 @@ class AutoplaySupervisor:
             if shadow_summary is not None:
                 session["shadow_gate"] = shadow_summary()
             rewards_ready = True
+            rewards_unsettled = False
             if session.get("ok") and (
                 self.reward_collector is not None
                 or self.clan_bounty_manager is not None
@@ -331,7 +332,10 @@ class AutoplaySupervisor:
                 and rewards_ready
             ):
                 if rewards_ready:
-                    claims = self._collect_rewards()
+                    claims, rewards_settled = (
+                        self._collect_rewards_before_next_match()
+                    )
+                    rewards_unsettled = not rewards_settled
                     session["reward_claims"] = claims
                     result.reward_claims.extend(claims)
             if session.get("ok") and self.clan_bounty_manager is not None:
@@ -379,6 +383,13 @@ class AutoplaySupervisor:
                     )
             if not session["ok"]:
                 result.stopped_reason = str(session["reason"])
+                break
+            if rewards_unsettled:
+                self.on_status(
+                    "mission rewards could not be confirmed; "
+                    "not starting another match"
+                )
+                result.stopped_reason = "mission_rewards_unconfirmed"
                 break
         advisor = getattr(self.center, "decision_advisor", None)
         shadow_summary = getattr(advisor, "shadow_gate_summary", None)
@@ -461,6 +472,44 @@ class AutoplaySupervisor:
                     "detail": f"{type(exc).__name__}: {exc}",
                 }
             ]
+
+    @staticmethod
+    def _mission_rewards_unsettled(
+        events: list[dict[str, Any]],
+    ) -> bool:
+        return any(
+            event.get("kind") == "missions"
+            and event.get("status") in {"failed", "unconfirmed"}
+            for event in events
+        )
+
+    def _collect_rewards_before_next_match(
+        self,
+    ) -> tuple[list[dict[str, Any]], bool]:
+        events: list[dict[str, Any]] = []
+        for attempt in range(3):
+            current = self._collect_rewards()
+            events.extend(current)
+            if not self._mission_rewards_unsettled(current):
+                return events, True
+            if any(
+                event.get("kind") == "missions"
+                and event.get("status") == "stopped"
+                for event in current
+            ):
+                return events, True
+            if (
+                self.stop_file is not None
+                and self.stop_file.exists()
+            ):
+                return events, True
+            if attempt < 2:
+                self.on_status(
+                    "mission rewards not confirmed; "
+                    f"retrying before next match ({attempt + 1}/2)"
+                )
+                self.sleep(2.0)
+        return events, False
 
     def _rewards_ready_after_session(self) -> bool:
         if getattr(self.mode, "navigation", None) != "conquest":

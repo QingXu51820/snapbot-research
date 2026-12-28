@@ -27,6 +27,7 @@ except Exception:  # pragma: no cover
     TORCH_AVAILABLE = False
 
 from snapbot.ml.actions import CANDIDATE_COUNT
+from snapbot.ml.action_preview import ACTION_PREVIEW_FEATURES
 from snapbot.ml.tensorizer import (
     CANDIDATE_FEATURES,
     CardVocab,
@@ -131,6 +132,9 @@ if TORCH_AVAILABLE:  # pragma: no branch
             self.norm = nn.LayerNorm(d)
             self.candidate_card = nn.Embedding(config.vocab_size, d, padding_idx=0)
             self.candidate_proj = nn.Linear(CANDIDATE_FEATURES, d)
+            self.preview_proj = nn.Linear(ACTION_PREVIEW_FEATURES, d)
+            nn.init.zeros_(self.preview_proj.weight)
+            nn.init.zeros_(self.preview_proj.bias)
             self.candidate_attention = nn.MultiheadAttention(
                 d,
                 config.heads,
@@ -205,6 +209,14 @@ if TORCH_AVAILABLE:  # pragma: no branch
                 self.candidate_card(candidate_ids)
                 + self.candidate_proj(candidate_features)
             )
+            preview_features = batch.get("preview_features")
+            if (
+                preview_features is not None
+                and preview_features.shape[:2] == candidates.shape[:2]
+            ):
+                candidates = candidates + self.preview_proj(
+                    preview_features.float()
+                )
             any_visible = token_mask.any(dim=1, keepdim=True)
             safe_token_mask = token_mask | (~any_visible)
             attended_candidates, attention = self.candidate_attention(
@@ -236,6 +248,15 @@ if TORCH_AVAILABLE:  # pragma: no branch
                     self.candidate_card(candidate_ids)
                     + self.candidate_proj(candidate_features)
                 )
+                preview_features = batch.get("preview_features")
+                if (
+                    preview_features is not None
+                    and preview_features.shape[:2]
+                    == candidates_base.shape[:2]
+                ):
+                    candidates_base = candidates_base + self.preview_proj(
+                        preview_features.float()
+                    )
                 _state, encoded = self.encode_state(batch)
                 any_visible = token_mask.any(dim=1, keepdim=True)
                 safe_token_mask = token_mask | (~any_visible)
@@ -497,6 +518,7 @@ def load_compatible_state_dict(
     for key in (
         "token_proj.weight",
         "candidate_proj.weight",
+        "preview_proj.weight",
         "global_proj.weight",
     ):
         source_weight = state.get(key)
@@ -533,6 +555,7 @@ def batch_from_samples(samples: list[dict[str, np.ndarray]], device: str = "cpu"
         "global_features",
         "candidate_ids",
         "candidate_features",
+        "preview_features",
         "legal_mask",
     ]
     max_candidates = max(len(sample["candidate_ids"]) for sample in samples)
@@ -544,13 +567,25 @@ def batch_from_samples(samples: list[dict[str, np.ndarray]], device: str = "cpu"
             values = np.zeros(
                 (len(samples), max_candidates, CANDIDATE_FEATURES), dtype=np.float32
             )
+        elif key == "preview_features":
+            values = np.zeros(
+                (len(samples), max_candidates, ACTION_PREVIEW_FEATURES),
+                dtype=np.float32,
+            )
         elif key == "legal_mask":
             values = np.zeros((len(samples), max_candidates), dtype=np.bool_)
         else:
             values = np.stack([sample[key] for sample in samples])
         for index, sample in enumerate(samples):
+            if key not in sample:
+                continue
             source = np.asarray(sample[key])
-            if key in ("candidate_ids", "candidate_features", "legal_mask"):
+            if key in (
+                "candidate_ids",
+                "candidate_features",
+                "preview_features",
+                "legal_mask",
+            ):
                 values[index, : len(source)] = source
             else:
                 values[index] = source
@@ -562,6 +597,7 @@ def batch_from_samples(samples: list[dict[str, np.ndarray]], device: str = "cpu"
                 "token_features",
                 "global_features",
                 "candidate_features",
+                "preview_features",
             )
             else torch.bool
         )
@@ -583,6 +619,11 @@ def empty_batch(**overrides: Any) -> dict[str, Any]:
         "global_features": torch.zeros(1, GLOBAL_FEATURES),
         "candidate_ids": torch.zeros(1, CANDIDATE_COUNT, dtype=torch.long),
         "candidate_features": torch.zeros(1, CANDIDATE_COUNT, CANDIDATE_FEATURES),
+        "preview_features": torch.zeros(
+            1,
+            CANDIDATE_COUNT,
+            ACTION_PREVIEW_FEATURES,
+        ),
         "legal_mask": torch.ones(1, CANDIDATE_COUNT, dtype=torch.bool),
     }
     batch.update(overrides)

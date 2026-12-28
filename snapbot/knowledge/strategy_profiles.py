@@ -855,6 +855,21 @@ def _effect_text(value: Any) -> str:
     return " ".join(parts).casefold()
 
 
+def _effect_ops(value: Any) -> tuple[str, ...]:
+    operations: set[str] = set()
+    stack: list[Any] = [value]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, Mapping):
+            operation = item.get("op")
+            if operation:
+                operations.add(str(operation).casefold())
+            stack.extend(item.values())
+        elif isinstance(item, (list, tuple)):
+            stack.extend(item)
+    return tuple(sorted(operations))
+
+
 def _card_profile(card: CardSpec, override: Mapping[str, Any]) -> CardStrategicProfile:
     text = _effect_text(
         {
@@ -1030,7 +1045,7 @@ def _card_profile(card: CardSpec, override: Mapping[str, Any]) -> CardStrategicP
         str(trigger.get("event"))
         for trigger in card.triggers
         if trigger.get("event")
-    ) | ({"ongoing"} if "ongoing" in card.keywords or card.statics else set())
+    ) | ({"ongoing"} if "ongoing" in card.keywords else set())
     if "scaling" in tags:
         growth = "scaling"
     elif "power_growth" in tags:
@@ -1072,7 +1087,8 @@ def _location_profile(
     override: Mapping[str, Any],
 ) -> LocationStrategicProfile:
     effects = location.effects or ()
-    text = _effect_text(list(effects))
+    operations = _effect_ops(list(effects))
+    text = " ".join(operations)
     timing = set(str(item) for item in override.get("timing", ()))
     if "after_card_resolved" in text:
         timing.add("after_play")
@@ -1129,6 +1145,94 @@ def _location_profile(
     semantics.setdefault("uncertainty", 0.0)
     semantics.setdefault("move_reward", 0.0)
     semantics.setdefault("move_penalty", 0.0)
+    def category_share(tokens: tuple[str, ...]) -> float:
+        return min(
+            1.0,
+            sum(
+                1
+                for operation in operations
+                if any(token in operation for token in tokens)
+            )
+            / 4.0,
+        )
+
+    rule_features = [
+        1.0 if "least_power_wins" in text else 0.0,
+        1.0 if "power_does_not_count" in text else 0.0,
+        1.0
+        if any(
+            token in text
+            for token in (
+                "block_play",
+                "block_power",
+                "one_card_per_turn",
+                "require_first_play",
+                "require_snap",
+                "block_first_card",
+                "force_play_here",
+                "autoplay",
+            )
+        )
+        else 0.0,
+        category_share(("cost", "energy")),
+        category_share(
+            (
+                "move",
+                "destroy",
+                "shuffle",
+                "switch",
+                "return",
+                "transform",
+                "replace",
+                "fight",
+                "double",
+                "invert",
+                "reset",
+                "steal",
+                "win_power",
+                "lose_power",
+                "retreat_win",
+            )
+        ),
+        category_share(
+            (
+                "draw",
+                "copy_",
+                "add_",
+                "discard",
+                "_hand",
+                "_deck",
+            )
+        ),
+        category_share(
+            (
+                "random",
+                "morph",
+                "replace",
+                "transform",
+                "swap",
+                "shuffle",
+                "hidden",
+                "delay",
+            )
+        ),
+        category_share(
+            (
+                "end_turn",
+                "start_turn",
+                "after_turn",
+                "scheduled",
+                "per_",
+                "each_turn",
+                "_next_",
+                "reveal_turn",
+                "skip_turn",
+            )
+        ),
+    ]
+    if operations and not any(rule_features):
+        rule_features[-1] = min(1.0, len(operations) / 4.0)
+
     features = (
         1.0 if "wide" in benefits else 0.0,
         1.0 if "ongoing" in benefits else 0.0,
@@ -1138,14 +1242,7 @@ def _location_profile(
         1.0 if "movement" in hazards else 0.0,
         1.0 if urgency == "immediate" else 0.0,
         1.0 if "ability_disabled" in hazards else 0.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
+        *rule_features,
         semantics["repeat_play_value"],
         semantics["one_shot_generation"],
         semantics["hand_resource"],

@@ -29,9 +29,10 @@ class CatalogEntity:
     source_hash: str
     description_language: str = "en"
     release_timestamps: tuple[float, ...] = ()
+    card_type: str = ""
 
     def as_record(self) -> dict[str, Any]:
-        return {
+        record = {
             "def_id": self.def_id,
             "kind": self.kind,
             "released": self.released,
@@ -45,6 +46,9 @@ class CatalogEntity:
             "description_language": self.description_language,
             "release_timestamps": list(self.release_timestamps),
         }
+        if self.card_type:
+            record["card_type"] = self.card_type
+        return record
 
 
 @dataclass(frozen=True)
@@ -226,6 +230,12 @@ def _entity(record: Mapping[str, Any], kind: str) -> CatalogEntity:
     if not parents:
         parents.extend(record.get("parentCards") or ())
         parents.extend(record.get("parentLocations") or ())
+    card_type = str(record.get("cardType") or "")
+    if not card_type and kind == "card_token" and "type" in record:
+        card_type = {
+            0: "character",
+            1: "skill",
+        }.get(int(record["type"]), "")
     return CatalogEntity(
         def_id=str(record.get("defId") or record.get("def_id") or ""),
         kind=kind,
@@ -243,6 +253,7 @@ def _entity(record: Mapping[str, Any], kind: str) -> CatalogEntity:
             for value in (record.get("seriesStartTimestamps") or ())
             if isinstance(value, (int, float))
         ),
+        card_type=card_type if kind == "card_token" else "",
     )
 
 
@@ -253,6 +264,7 @@ def build_ranked_catalog(
     *,
     now: float | None = None,
     asset_urls: Sequence[str] = (),
+    location_lifecycle: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> SnapCompleteCatalog:
     current_time = time.time() if now is None else now
     included: dict[str, CatalogEntity] = {}
@@ -268,6 +280,12 @@ def build_ranked_catalog(
     for raw in locations:
         record = dict(raw)
         record["_now"] = current_time
+        if location_lifecycle is not None:
+            life = location_lifecycle.get(str(record.get("defId") or ""))
+            if not isinstance(life, Mapping):
+                continue
+            if str(life.get("status") or "").casefold() != "active":
+                continue
         entity = _entity(record, "location")
         if entity.def_id and entity.released and entity.ranked_legal:
             included[entity.def_id] = entity
@@ -315,10 +333,38 @@ class _UrllibClient:
         with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
             return HttpResponse(response.status, response.read(), dict(response.headers))
 
+    def post_json(
+        self,
+        url: str,
+        payload: Mapping[str, Any],
+        *,
+        headers: Mapping[str, str] | None = None,
+    ) -> Any:
+        body = json.dumps(dict(payload)).encode("utf-8")
+        request_headers = {
+            "User-Agent": "snapbot/0.1",
+            "Accept": "application/json",
+            **dict(headers or {}),
+        }
+        request = urllib.request.Request(
+            url,
+            data=body,
+            headers=request_headers,
+            method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
+            if response.status != 200:
+                raise JavaScriptLiteralError(
+                    f"request failed for {url}: HTTP {response.status}"
+                )
+            return json.loads(response.read().decode("utf-8"))
+
 
 class SnapCompleteCatalogClient:
     HOME_URL = "https://snapcomplete.com/play/decks"
     ASSET_BASE = "https://app-assets.snapcomplete.com/"
+    SUPABASE_URL = "https://ytdzngkbndthkutccrkn.supabase.co"
+    SUPABASE_KEY = "sb_publishable_VlU5KB6tysM0IlsvxsskUg_Bo9Jz6BO"
 
     def __init__(
         self,
@@ -377,10 +423,38 @@ class SnapCompleteCatalogClient:
         base_cards = parse_cards_asset(sources["cards"])
         generated = parse_runtime_asset(sources["runtime"])
         locations = parse_location_asset(sources["locations"])
+        lifecycle = self._location_lifecycle()
         return build_ranked_catalog(
             base_cards,
             generated,
             locations,
             now=now,
             asset_urls=tuple(assets.values()),
+            location_lifecycle=lifecycle,
         )
+
+    def _location_lifecycle(self) -> Mapping[str, Mapping[str, Any]] | None:
+        """Return SnapComplete's authoritative location Active/Inactive state."""
+
+        post_json = getattr(self.http, "post_json", None)
+        if post_json is None:
+            return None
+        from snapbot.knowledge.active_locations import (
+            SnapCompleteLocationClient,
+        )
+
+        def post(method: str, payload: Mapping[str, Any]) -> Any:
+            return post_json(
+                f"{self.SUPABASE_URL}/rest/v1/rpc/{method}",
+                payload,
+                headers={
+                    "apikey": self.SUPABASE_KEY,
+                    "Authorization": f"Bearer {self.SUPABASE_KEY}",
+                    "Content-Type": "application/json",
+                },
+            )
+
+        records, _source_method = SnapCompleteLocationClient(
+            post=post
+        ).fetch_lifecycle()
+        return records

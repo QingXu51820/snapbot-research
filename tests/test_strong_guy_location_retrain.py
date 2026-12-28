@@ -64,9 +64,9 @@ def test_migrated_strong_guy_model_uses_current_feature_widths() -> None:
     assert model.token_proj.in_features == TOKEN_FEATURES
     assert model.global_proj.in_features == GLOBAL_FEATURES
     assert model.candidate_proj.in_features == CANDIDATE_FEATURES
-    assert TOKEN_FEATURES == 58
-    assert GLOBAL_FEATURES == 40
-    assert CANDIDATE_FEATURES == 32
+    assert TOKEN_FEATURES == 60
+    assert GLOBAL_FEATURES == 42
+    assert CANDIDATE_FEATURES == 34
 
 
 def test_strong_guy_strategy_avoids_brooklyn_on_turn_five() -> None:

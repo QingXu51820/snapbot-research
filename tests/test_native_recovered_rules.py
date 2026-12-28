@@ -45,8 +45,17 @@ def _state_with_aero() -> tuple[MatchState, int]:
     return _state_with_card("Aero", location=1)
 
 
-def _state_with_card(def_id: str, *, location: int = 0) -> tuple[MatchState, int]:
-    state = MatchState(seed=7)
+def _state_with_card(
+    def_id: str,
+    *,
+    location: int = 0,
+    registry: Registry | None = None,
+) -> tuple[MatchState, int]:
+    state = (
+        MatchState(seed=7)
+        if registry is None
+        else MatchState(seed=7, registry=registry)
+    )
     state.locations = [LocationInPlay("Ruins", revealed=True) for _ in range(3)]
     state.turn = 4
     eid = state.new_card(def_id, 0, "board", location=location)
@@ -755,6 +764,68 @@ def test_super_skrull_and_moonstone_execute_copied_ongoing_auras() -> None:
     assert moon_state.card_power(blue) == 7
 
 
+def test_ongoing_copiers_ignore_static_cards_without_ongoing_keyword() -> None:
+    skrull_state = MatchState(seed=7)
+    skrull_state.locations = [
+        LocationInPlay("Ruins", revealed=True) for _ in range(3)
+    ]
+    skrull = skrull_state.new_card("SuperSkrull", 0, "board", location=0)
+    nightcrawler = skrull_state.new_card(
+        "Nightcrawler", 1, "board", location=0
+    )
+    for owner, eid in ((0, skrull), (1, nightcrawler)):
+        skrull_state.cards[eid].revealed = True
+        skrull_state.players[owner].lanes[0].append(eid)
+
+    assert skrull_state.movable_limit(skrull) == 0
+
+    moon_state = MatchState(seed=7)
+    moon_state.locations = [
+        LocationInPlay("Ruins", revealed=True) for _ in range(3)
+    ]
+    moon = moon_state.new_card("Moonstone", 0, "board", location=0)
+    ally = moon_state.new_card("Nightcrawler", 0, "board", location=0)
+    for eid in (moon, ally):
+        moon_state.cards[eid].revealed = True
+        moon_state.players[0].lanes[0].append(eid)
+
+    assert moon_state.movable_limit(moon) == 0
+
+
+def test_onslaught_does_not_double_static_effects_without_ongoing_keyword() -> None:
+    state = MatchState(seed=7)
+    state.locations = [
+        LocationInPlay("Ruins", revealed=True) for _ in range(3)
+    ]
+    onslaught = state.new_card("Onslaught", 0, "board", location=0)
+    jeff = state.new_card("JeffTheBabyDolphin", 0, "board", location=0)
+    hulk = state.new_card("Hulk", 0, "board", location=0)
+    for eid in (onslaught, jeff, hulk):
+        state.cards[eid].revealed = True
+        state.players[0].lanes[0].append(eid)
+
+    assert state.card_power(hulk) == state._raw_spec_of(hulk).power + 1
+
+    location_state = MatchState(seed=7)
+    location_state.locations = [
+        LocationInPlay("OnslaughtsCitadel", revealed=True),
+        LocationInPlay("Ruins", revealed=True),
+        LocationInPlay("Ruins", revealed=True),
+    ]
+    jeff = location_state.new_card(
+        "JeffTheBabyDolphin", 0, "board", location=0
+    )
+    hulk = location_state.new_card("Hulk", 0, "board", location=0)
+    for eid in (jeff, hulk):
+        location_state.cards[eid].revealed = True
+        location_state.players[0].lanes[0].append(eid)
+
+    assert (
+        location_state.card_power(hulk)
+        == location_state._raw_spec_of(hulk).power + 1
+    )
+
+
 def test_madame_web_and_web_sling_auto_choose_moveable_card() -> None:
     madame_effects = _infer_effects(
         _entity(
@@ -1332,7 +1403,7 @@ def test_ghost_rider_firelord_elixir_and_hela_resurrection_filters() -> None:
     assert ghost_state.cards[discarded].location == 1
 
     fire_state, firelord = _state_with_card("Firelord", location=1)
-    cost_three = fire_state.new_card("SwordMaster", 0, "board", location=0)
+    cost_three = fire_state.new_card("Cyclops", 0, "board", location=0)
     fire_state.cards[cost_three].revealed = True
     fire_state.players[0].lanes[0].append(cost_three)
     assert fire_state.destroy(cost_three)
@@ -1597,6 +1668,64 @@ def test_chameleon_absorbing_man_and_astral_copy_runtime_text() -> None:
     astral_state.players[0].hand.append(hand_card)
     run_effects(astral_state, astral, "on_reveal", location=0, player=0)
     assert astral_state.cards[astral].copied_def_id == "Forge"
+
+
+def test_absorbing_man_copies_effective_text_not_raw_card_identity() -> None:
+    state, absorbing = _state_with_card("AbsorbingMan", location=1)
+    previous = state.new_card("Forge", 0, "board", location=0)
+    state.cards[previous].revealed = True
+    state.cards[previous].copied_def_id = "Ironheart"
+    state.players[0].lanes[0].append(previous)
+    state.players[0].plays_in_order.extend((previous, absorbing))
+
+    run_effects(state, absorbing, "on_reveal", location=1, player=0)
+
+    assert state.cards[absorbing].copied_def_id == "Ironheart"
+
+
+def test_on_reveal_typing_uses_card_keyword_not_internal_setup_trigger() -> None:
+    snapshot = CatalogStore(DATA_DIR / "catalog").load_current()
+    assert snapshot is not None
+    registry = Registry.from_snapshot(snapshot)
+    assert registry.card("RedOnslaught").has_keyword("ongoing")
+    assert not registry.card("RedOnslaught").has_keyword("on_reveal")
+    assert registry.card("ZombieNova").has_keyword("on_reveal")
+
+    state, absorbing = _state_with_card(
+        "AbsorbingMan", location=1, registry=registry
+    )
+    red_onslaught = state.new_card(
+        "RedOnslaught", 0, "board", location=0
+    )
+    state.cards[red_onslaught].revealed = True
+    state.players[0].lanes[0].append(red_onslaught)
+    state.players[0].plays_in_order.extend((red_onslaught, absorbing))
+
+    run_effects(state, absorbing, "on_reveal", location=1, player=0)
+
+    assert state.cards[absorbing].copied_def_id is None
+
+    merged_state, merged_absorbing = _state_with_card(
+        "AbsorbingMan", location=1, registry=registry
+    )
+    zombie_nova = merged_state.new_card(
+        "ZombieNova", 0, "board", location=0
+    )
+    merged_state.cards[zombie_nova].revealed = True
+    merged_state.players[0].lanes[0].append(zombie_nova)
+    merged_state.players[0].plays_in_order.extend(
+        (zombie_nova, merged_absorbing)
+    )
+
+    run_effects(
+        merged_state,
+        merged_absorbing,
+        "on_reveal",
+        location=1,
+        player=0,
+    )
+
+    assert merged_state.cards[merged_absorbing].copied_def_id == "ZombieNova"
 
 
 def test_generation_mystique_magneto_and_namora_native_rules() -> None:
@@ -2088,6 +2217,54 @@ def test_thaddeus_marvel_boy_and_eson_end_of_turn_card_flow() -> None:
     assert eson_state.cards[ordinary].zone == "hand"
 
 
+def test_thaddeus_respects_full_hand_limit() -> None:
+    ross_state, ross = _state_with_card("ThaddeusRoss")
+    for _ in range(7):
+        filler = ross_state.new_card("MistyKnight", 0, "hand")
+        ross_state.players[0].hand.append(filler)
+    strong = ross_state.new_card("Hulk", 0, "deck")
+    ross_state.players[0].deck.append(strong)
+    ross_state.players[1].energy = 1
+
+    run_effects(ross_state, ross, "end_of_turn", location=0)
+
+    assert len(ross_state.players[0].hand) == 7
+    assert ross_state.cards[strong].zone == "deck"
+
+
+def test_mr_fantastic_and_beast_frontline_and_backline_modes() -> None:
+    snapshot = CatalogStore(DATA_DIR / "catalog").load_current()
+    assert snapshot is not None
+    registry = Registry.from_snapshot(snapshot)
+    state, card = _state_with_card(
+        "MrFantasticAndBeast",
+        registry=registry,
+    )
+    state.players[0].hand.clear()
+    state.cards[card].slot_index = 0
+
+    run_effects(state, card, "on_reveal", location=0, player=0)
+
+    assert len(state.players[0].hand) == 1
+    created_eid = state.players[0].hand[0]
+    created = state.cards[created_eid]
+    assert state._spec_of(created_eid).kind == "character"
+    assert created.created_turn is not None
+    assert created.power_delta == 3
+
+    state.cards[card].slot_index = 2
+    ally = state.new_card("MistyKnight", 0, "board", location=0, created=True)
+    state.cards[ally].revealed = True
+    state.cards[ally].slot_index = 0
+    state.players[0].lanes[0].append(ally)
+    state.invalidate_power()
+    assert state.card_power(card) == 4
+
+    state.cards[card].slot_index = 0
+    state.invalidate_power()
+    assert state.card_power(card) == 3
+
+
 def test_native_play_restrictions_and_ongoing_conditions() -> None:
     crossbones, _ = _state_with_card("Hulk")
     card = crossbones.new_card("Crossbones", 0, "hand")
@@ -2290,7 +2467,7 @@ def test_filtered_ongoing_auras_and_counting() -> None:
         goliath_state.cards[eid].revealed = True
         goliath_state.players[0].lanes[0].append(eid)
     goliath_state.invalidate_power()
-    assert goliath_state.card_power(goliath) == 3
+    assert goliath_state.card_power(goliath) == 2
 
     gorr_state, gorr = _state_with_card("Gorr")
     for def_id in ("WhiteTiger", "DrDoom"):
@@ -3427,6 +3604,221 @@ def test_remove_ability_filters() -> None:
     assert sauron_state.cards[ongoing].no_ability
 
 
+def test_sauron_leaves_non_ongoing_static_deck_cards_unchanged() -> None:
+    state, sauron = _state_with_card("Sauron")
+    percy = state.new_card("SirPercyBlackKnight", 0, "deck")
+    nightcrawler = state.new_card("Nightcrawler", 0, "deck")
+    ongoing = state.new_card("KaZar", 0, "deck")
+    state.players[0].deck.extend((percy, nightcrawler, ongoing))
+
+    run_effects(state, sauron, "on_reveal", location=0, player=0)
+
+    assert state.cards[ongoing].no_ability
+    assert not state.cards[percy].no_ability
+    assert not state.cards[nightcrawler].no_ability
+
+
+def test_sword_master_counts_generated_character_as_a_character() -> None:
+    snapshot = CatalogStore(DATA_DIR / "catalog").load_current()
+    assert snapshot is not None
+    registry = Registry.from_snapshot(snapshot)
+    state, sword_master = _state_with_card(
+        "SwordMaster", registry=registry
+    )
+    winter_soldier = state.new_card("WinterSoldier", 0, "hand")
+    cyclops = state.new_card("Cyclops", 0, "hand")
+    state.players[0].hand.extend((winter_soldier, cyclops))
+
+    run_effects(state, sword_master, "on_reveal", location=0, player=0)
+
+    assert state.cards[winter_soldier].zone == "discard"
+    assert cyclops in state.players[0].hand
+
+
+def test_generated_skill_type_is_used_by_skill_triggers_and_random_skills() -> None:
+    snapshot = CatalogStore(DATA_DIR / "catalog").load_current()
+    assert snapshot is not None
+    registry = Registry.from_snapshot(snapshot)
+    state, nicholas = _state_with_card(
+        "NicholasScratch", registry=registry
+    )
+    generated_skill = state.new_card(
+        "Spell01Agamotto", 0, "board", location=1
+    )
+    state.cards[generated_skill].revealed = True
+    state.players[0].lanes[1].append(generated_skill)
+
+    state.fire_trigger(
+        "after_card_resolved",
+        card=generated_skill,
+        location=1,
+        player=0,
+    )
+
+    assert state.cards[nicholas].power_delta == 1
+
+    scarlet_state, scarlet = _state_with_card(
+        "ScarletWitchQueenOfChaos", registry=registry
+    )
+    sampled: list[str] = []
+
+    def choose(values: list[str]) -> str:
+        sampled.extend(values)
+        return values[0]
+
+    scarlet_state.rng.choice = choose
+    run_effects(
+        scarlet_state,
+        scarlet,
+        "start_of_turn",
+        location=0,
+        player=0,
+    )
+
+    assert "Spell01Agamotto" in sampled
+    assert all(
+        scarlet_state.registry.card(def_id).is_skill
+        for def_id in sampled
+    )
+
+
+def test_end_of_turn_typing_excludes_internal_delayed_triggers() -> None:
+    snapshot = CatalogStore(DATA_DIR / "catalog").load_current()
+    assert snapshot is not None
+    registry = Registry.from_snapshot(snapshot)
+    assert registry.card("AdamWarlock").has_keyword("end_of_turn")
+    assert not registry.card("Nebula").has_keyword("end_of_turn")
+    assert registry.card("JessicaJones").has_keyword("on_reveal")
+    assert not registry.card("JessicaJones").has_keyword("end_of_turn")
+
+    state, fantasticar = _state_with_card(
+        "Fantasticar", registry=registry
+    )
+    adam = state.new_card("AdamWarlock", 0, "board", location=0)
+    nebula = state.new_card("Nebula", 0, "board", location=0)
+    for eid in (adam, nebula):
+        state.cards[eid].revealed = True
+        state.players[0].lanes[0].append(eid)
+
+    run_effects(state, fantasticar, "activate", location=0, player=0)
+
+    assert state.cards[adam].power_delta == 2
+    assert state.cards[nebula].power_delta == 0
+
+    aurora_state, aurora = _state_with_card("Aurora", registry=registry)
+    adam = aurora_state.new_card("AdamWarlock", 0, "board", location=0)
+    nebula = aurora_state.new_card("Nebula", 0, "board", location=0)
+    for eid in (adam, nebula):
+        aurora_state.cards[eid].revealed = True
+        aurora_state.players[0].lanes[0].append(eid)
+
+    run_effects(
+        aurora_state, aurora, "on_reveal", location=0, player=0
+    )
+
+    assert aurora_state.cards[adam].power_delta == 2
+    assert aurora_state.cards[nebula].power_delta == 0
+
+
+def test_island_of_silence_disables_only_ongoing_card_effects() -> None:
+    snapshot = CatalogStore(DATA_DIR / "catalog").load_current()
+    assert snapshot is not None
+    registry = Registry.from_snapshot(snapshot)
+
+    ongoing_state, blue_marvel = _state_with_card(
+        "BlueMarvel", registry=registry
+    )
+    ongoing_state.locations[0] = LocationInPlay(
+        "IsleOfSilence", revealed=True
+    )
+    hulk = ongoing_state.new_card("Hulk", 0, "board", location=0)
+    ongoing_state.cards[hulk].revealed = True
+    ongoing_state.players[0].lanes[0].append(hulk)
+    assert not ongoing_state.is_ability_active(blue_marvel)
+    assert (
+        ongoing_state.card_power(hulk)
+        == ongoing_state._raw_spec_of(hulk).power
+    )
+
+    reveal_state, squirrel_girl = _state_with_card(
+        "SquirrelGirl", registry=registry
+    )
+    reveal_state.locations[0] = LocationInPlay(
+        "IsleOfSilence", revealed=True
+    )
+    assert squirrel_girl in triggered_sources(
+        reveal_state, "on_reveal", card=squirrel_girl
+    )
+    run_effects(
+        reveal_state,
+        squirrel_girl,
+        "on_reveal",
+        location=0,
+        player=0,
+    )
+    assert any(
+        reveal_state.cards[eid].def_id == "Squirrel"
+        for eid in reveal_state.players[0].lanes[1]
+    )
+
+    cosmo_state, cosmo = _state_with_card(
+        "Cosmo", registry=registry
+    )
+    cosmo_state.locations[0] = LocationInPlay(
+        "IsleOfSilence", revealed=True
+    )
+    squirrel_girl = cosmo_state.new_card(
+        "SquirrelGirl", 0, "board", location=0
+    )
+    cosmo_state.cards[squirrel_girl].revealed = True
+    cosmo_state.players[0].lanes[0].append(squirrel_girl)
+    assert not cosmo_state.is_ability_active(cosmo)
+    assert squirrel_girl in triggered_sources(
+        cosmo_state, "on_reveal", card=squirrel_girl
+    )
+
+    activate_state, arana = _state_with_card(
+        "Arana", registry=registry
+    )
+    activate_state.locations[0] = LocationInPlay(
+        "IsleOfSilence", revealed=True
+    )
+    assert activate_state.can_activate(0, arana)
+
+    jeff_state, jeff = _state_with_card(
+        "JeffTheBabyDolphin", registry=registry
+    )
+    jeff_state.locations[0] = LocationInPlay(
+        "IsleOfSilence", revealed=True
+    )
+    ally = jeff_state.new_card("Hulk", 0, "board", location=0)
+    jeff_state.cards[ally].revealed = True
+    jeff_state.players[0].lanes[0].append(ally)
+    assert jeff_state.is_ability_active(jeff)
+    assert (
+        jeff_state.card_power(ally)
+        == jeff_state._raw_spec_of(ally).power + 1
+    )
+
+    deep_state, squirrel_girl = _state_with_card(
+        "SquirrelGirl", registry=registry
+    )
+    deep_state.locations[0] = LocationInPlay(
+        "DeepSpace", revealed=True
+    )
+    assert triggered_sources(
+        deep_state, "on_reveal", card=squirrel_girl
+    ) == []
+
+    deep_activate_state, arana = _state_with_card(
+        "Arana", registry=registry
+    )
+    deep_activate_state.locations[0] = LocationInPlay(
+        "DeepSpace", revealed=True
+    )
+    assert not deep_activate_state.can_activate(0, arana)
+
+
 def test_red_guardian_stegron_and_toxin() -> None:
     guardian_state, guardian = _state_with_card("RedGuardian")
     enemy = guardian_state.new_card("Hulk", 1, "board", location=0)
@@ -3549,15 +3941,17 @@ def test_warlock_activate_reduces_random_hand_cost_per_energy() -> None:
 
 def test_fantasticar_activate_buffs_all_end_of_turn_cards() -> None:
     state, fantasticar = _state_with_card("Fantasticar")
-    jessica = state.new_card("JessicaJones", 0, "board", location=1)
+    sunspot = state.new_card("Sunspot", 0, "board", location=1)
+    delayed = state.new_card("JessicaJones", 0, "board", location=1)
     vanilla = state.new_card("Hulk", 0, "board", location=2)
-    for eid in (jessica, vanilla):
+    for eid in (sunspot, delayed, vanilla):
         state.cards[eid].revealed = True
         state.players[0].lanes[state.cards[eid].location].append(eid)
 
     assert state.activate_card(0, fantasticar)
 
-    assert state.card_power(jessica) == 7
+    assert state.card_power(sunspot) == state._raw_spec_of(sunspot).power + 2
+    assert state.card_power(delayed) == state._raw_spec_of(delayed).power
     assert state.card_power(vanilla) == 12
 
 
@@ -4206,6 +4600,18 @@ def test_rogue_steals_random_enemy_ongoing_text() -> None:
     assert state.cards[ongoing].no_ability
 
 
+def test_rogue_ignores_enemy_static_text_without_ongoing_keyword() -> None:
+    state, rogue = _state_with_card("Rogue")
+    percy = state.new_card("SirPercyBlackKnight", 1, "board", location=0)
+    state.cards[percy].revealed = True
+    state.players[1].lanes[0].append(percy)
+
+    run_effects(state, rogue, "on_reveal", location=0, player=0)
+
+    assert state.cards[rogue].copied_def_id is None
+    assert not state.cards[percy].no_ability
+
+
 def test_rogue_scion_steals_highest_cost_opponent_hand_text() -> None:
     state, rogue = _state_with_card("RogueScionOfDivision")
     high = state.new_card("Hulk", 1, "hand")
@@ -4231,6 +4637,32 @@ def test_tao_mandala_copies_ongoing_text_to_other_characters_here() -> None:
 
     assert state.cards[ally].copied_def_id == "KaZar"
     assert state.cards[tao].copied_def_id is None
+
+
+def test_tao_mandala_ignores_static_text_without_ongoing_keyword() -> None:
+    state, tao = _state_with_card("TaoMandala", location=0)
+    percy = state.new_card("SirPercyBlackKnight", 0, "board", location=0)
+    ally = state.new_card("Cyclops", 0, "board", location=0)
+    for eid in (percy, ally):
+        state.cards[eid].revealed = True
+        state.players[0].lanes[0].append(eid)
+
+    run_effects(state, tao, "on_reveal", location=0, player=0)
+
+    assert state.cards[ally].copied_def_id is None
+    assert not state.cards[percy].no_ability
+
+
+def test_enchantress_recognizes_copied_ongoing_text() -> None:
+    state, enchantress = _state_with_card("Enchantress", location=0)
+    mystique = state.new_card("Mystique", 0, "board", location=0)
+    state.cards[mystique].revealed = True
+    state.cards[mystique].copied_def_id = "KaZar"
+    state.players[0].lanes[0].append(mystique)
+
+    run_effects(state, enchantress, "on_reveal", location=0, player=0)
+
+    assert state.cards[mystique].no_ability
 
 
 def test_mysterio_adds_illusion_and_activate_swaps_power() -> None:

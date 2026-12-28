@@ -349,9 +349,11 @@ def test_generated_token_cards_use_client_cost_power_and_effects() -> None:
     assert state.cards[target].power_delta == 1
 
     doom_guard = _place(state, "DoomGuard", 0, 1)
-    state.players[0].energy = 2
-    run_effects(state, doom_guard, "start_of_turn", location=1, player=0)
-    assert state.players[0].energy == 3
+    run_effects(state, doom_guard, "on_reveal", location=1, player=0)
+    assert any(
+        state.cards[eid].def_id == "DrDoom"
+        for eid in state.players[0].hand
+    )
 
     djinn = _place(state, "Djinn", 0, 2)
     run_effects(state, djinn, "on_reveal", location=2, player=0)
@@ -530,6 +532,29 @@ def test_red_onslaught_uses_three_persistent_random_ongoing_abilities() -> None:
         "aura_ongoing_cards_here",
         "aura_filtered_cards",
     } <= copied_ops
+
+
+def test_red_onslaught_samples_only_keyword_ongoing_cards() -> None:
+    state = MatchState(seed=22)
+    state.locations = [LocationInPlay("Ruins", revealed=True) for _ in range(3)]
+    red = _place(state, "RedOnslaught", 0, 0)
+    sampled: list[str] = []
+
+    def sample(values: list[str], count: int) -> list[str]:
+        sampled.extend(values)
+        return values[:count]
+
+    state.rng.sample = sample
+
+    run_effects(state, red, "on_reveal", location=0, player=0)
+
+    assert sampled
+    assert "SirPercyBlackKnight" not in sampled
+    assert "Nightcrawler" not in sampled
+    assert all(
+        state.registry.card(def_id).has_keyword("ongoing")
+        for def_id in state.cards[red].flags["random_ongoing_card_def_ids"]
+    )
 
 
 def test_omniversal_presence_replaces_location_and_buffs_merlin() -> None:
@@ -1018,6 +1043,7 @@ def test_rama_tut_uses_three_old_on_reveal_abilities() -> None:
                     "cost": 1,
                     "power": 1,
                     "series": "1",
+                    "text": "On Reveal: +1 Power.",
                     "release_timestamps": [100],
                     "triggers": [
                         {
@@ -1040,6 +1066,7 @@ def test_rama_tut_uses_three_old_on_reveal_abilities() -> None:
                 "cost": 1,
                 "power": 1,
                 "series": "5",
+                "text": "On Reveal: +10 Power.",
                 "release_timestamps": [300],
                 "triggers": [
                     {

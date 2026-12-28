@@ -728,9 +728,18 @@ def test_location_conditional_power_auras_and_no_count_rule() -> None:
     first = _place(smithsonian, "KaZar", 0, 0)
     second = _place(smithsonian, "Vision", 0, 0)
     vanilla = _place(smithsonian, "Cyclops", 0, 0)
-    assert smithsonian.card_power(vanilla) == 6
-    assert smithsonian.card_power(first) == 8
-    assert smithsonian.card_power(second) == 11
+    assert smithsonian.card_power(vanilla) == 5
+    assert smithsonian.card_power(first) == 7
+    assert smithsonian.card_power(second) == 10
+
+    smithsonian_static_only = _state("SmithsonianMuseum")
+    percy = _place(
+        smithsonian_static_only,
+        "SirPercyBlackKnight",
+        0,
+        0,
+    )
+    assert smithsonian_static_only.card_power(percy) == 9
 
     mojo = _state("Mojoworld")
     own = [_place(mojo, "Rock", 0, 0) for _ in range(2)]
@@ -902,8 +911,13 @@ def test_worldship_and_both_tva_variants() -> None:
 
     tva = _state("TVA")
     tva.turn = 4
+    havok = _place(tva, "Havok", 0, 1)
+    tva.players[0].max_energy = 3
     resolve_turn(tva)
     assert tva.finished
+    assert tva.turn == 4
+    assert tva.cards[havok].power_delta == 3
+    assert tva.players[0].max_energy == 2
 
     tva_alias = _state("Tva")
     apply_location_reveal(tva_alias, 0)
@@ -1059,6 +1073,233 @@ def test_location_winner_loser_cross_power_auras() -> None:
     assert nexus.lane_power(0, 0) == 12
     assert nexus.lane_power(0, 2) == 12
     assert nexus.lane_power(1, 0) == 0
+
+
+def test_multiple_nexus_locations_transfer_power_left_to_right() -> None:
+    nexus = _state("TheNexus", "TheNexus", "TheNexus")
+    left = _place(nexus, "Hulk", 0, 0)
+    middle = _place(nexus, "Hulk", 0, 1)
+    right = _place(nexus, "Hulk", 0, 2)
+    nexus.cards[left].power_delta = 0       # a = 12
+    nexus.cards[middle].power_delta = -4    # b = 8
+    nexus.cards[right].power_delta = -8     # c = 4
+
+    # a+(a+b)+(2a+b+c), a+b+(2a+b+c), 2a+b+c
+    assert [nexus.lane_power(0, index) for index in range(3)] == [
+        68,
+        56,
+        36,
+    ]
+
+    reordered = _state("TheNexus", "TheNexus", "TheNexus")
+    weakest = _place(reordered, "Hulk", 0, 0)
+    middle_card = _place(reordered, "Hulk", 0, 1)
+    strongest = _place(reordered, "Hulk", 0, 2)
+    reordered.cards[weakest].power_delta = -8
+    reordered.cards[middle_card].power_delta = -4
+    reordered.cards[strongest].power_delta = 0
+
+    assert reordered.total_power(0) == 112
+    assert nexus.total_power(0) == 160
+    assert nexus.total_power(0) > reordered.total_power(0)
+
+
+def test_ongoing_doubling_runs_after_all_location_power_transfers() -> None:
+    nexus = _state("TheNexus", "TheNexus", "TheNexus")
+    left = _place(nexus, "Hulk", 0, 0)
+    middle = _place(nexus, "Hulk", 0, 1)
+    _place(nexus, "IronMan", 0, 2)
+    nexus.cards[left].power_delta = 0
+    nexus.cards[middle].power_delta = -4
+
+    # Nexus transfers use raw a=12, b=8, c=0 before any Ongoing doubling.
+    assert [nexus.lane_power(0, index) for index in range(3)] == [
+        64,
+        52,
+        64,
+    ]
+
+
+def test_end_of_turn_locations_resolve_before_card_triggers() -> None:
+    state = _state("WarriorFalls")
+    state.turn = 6
+    state.total_turns = 6
+    havok = _place(state, "Havok", 0, 0)
+    state.players[0].max_energy = 3
+    state.players[0].energy = 3
+
+    resolve_turn(state)
+
+    assert state.cards[havok].zone == "destroyed"
+    assert state.cards[havok].power_delta == 0
+    assert state.players[0].max_energy == 3
+
+
+def test_scheduled_and_relative_locations_share_left_to_right_order(
+    monkeypatch,
+) -> None:
+    import snapbot.engine.rules as rules
+
+    calls: list[tuple[str, tuple[int, ...]]] = []
+    scheduled = rules._resolve_scheduled_location_effects
+    relative = rules._resolve_relative_location_effects
+
+    def record_scheduled(state, *, locations=None):
+        calls.append(("scheduled", tuple(locations or ())))
+        return scheduled(state, locations=locations)
+
+    def record_relative(state, *, locations=None):
+        calls.append(("relative", tuple(locations or ())))
+        return relative(state, locations=locations)
+
+    monkeypatch.setattr(
+        rules,
+        "_resolve_scheduled_location_effects",
+        record_scheduled,
+    )
+    monkeypatch.setattr(
+        rules,
+        "_resolve_relative_location_effects",
+        record_relative,
+    )
+
+    resolve_turn(_state("Ruins", "Ruins", "Ruins"))
+
+    assert calls == [
+        ("scheduled", (0,)),
+        ("relative", (0,)),
+        ("scheduled", (1,)),
+        ("relative", (1,)),
+        ("scheduled", (2,)),
+        ("relative", (2,)),
+    ]
+
+
+def test_card_end_of_turn_triggers_follow_reveal_order(monkeypatch) -> None:
+    import snapbot.engine.effects as effects
+
+    state = _state("Ruins", "Ruins", "Ruins")
+    state.turn = 6
+    state.total_turns = 6
+    right = _place(state, "Havok", 0, 2)
+    left = _place(state, "Havok", 0, 0)
+    state.players[0].priority = True
+    state.players[1].priority = False
+    state.players[0].plays_in_order = [right, left]
+    calls: list[int] = []
+    original = effects.run_effects
+
+    def record(source_state, eid, event, **kwargs):
+        if event == "end_of_turn":
+            calls.append(int(eid))
+        return original(source_state, eid, event, **kwargs)
+
+    monkeypatch.setattr(effects, "run_effects", record)
+
+    resolve_turn(state)
+
+    assert calls == [right, left]
+
+
+def test_end_of_turn_order_keeps_cross_turn_priority_reveal_history(
+    monkeypatch,
+) -> None:
+    import snapbot.engine.effects as effects
+
+    state = _state("Ruins", "Ruins", "Ruins")
+    state.turn = 2
+    state.total_turns = 6
+    a = _place(state, "Havok", 0, 2)
+    b = _place(state, "Havok", 0, 0)
+    c = _place(state, "Havok", 1, 1)
+    state.players[0].priority = True
+    state.players[1].priority = False
+    state.players[0].plays_in_order = [a, b]
+    state.players[1].plays_in_order = [c]
+    calls: list[tuple[int, int]] = []
+    original = effects.run_effects
+
+    def record(source_state, eid, event, **kwargs):
+        if event == "end_of_turn":
+            calls.append((source_state.turn, int(eid)))
+        return original(source_state, eid, event, **kwargs)
+
+    monkeypatch.setattr(effects, "run_effects", record)
+
+    resolve_turn(state)
+    assert calls == [(2, a), (2, b), (2, c)]
+
+    # The next turn reverses priority and interleaves two versus one play.
+    calls.clear()
+    d = _place(state, "Havok", 1, 0)
+    e = _place(state, "Havok", 1, 2)
+    f = _place(state, "Havok", 0, 1)
+    state.players[1].priority = True
+    state.players[0].priority = False
+    state.players[1].plays_in_order = [d, e]
+    state.players[0].plays_in_order = [f]
+
+    resolve_turn(state)
+
+    assert calls == [
+        (3, a),
+        (3, b),
+        (3, c),
+        (3, d),
+        (3, e),
+        (3, f),
+    ]
+
+
+def test_end_of_turn_source_zones_follow_explicit_card_text() -> None:
+    from snapbot.engine.effects import triggered_sources
+
+    state = _state("Ruins", "Ruins", "Ruins")
+    eids = {}
+    for def_id in ("BlackCat", "Makkari", "RedHulk", "GalactusFirstSteps", "Havok"):
+        eid = state.new_card(def_id, 0, "hand")
+        state.players[0].hand.append(eid)
+        eids[def_id] = eid
+
+    sources = set(triggered_sources(state, "end_of_turn"))
+
+    assert eids["BlackCat"] in sources
+    assert eids["Makkari"] in sources
+    assert eids["RedHulk"] in sources
+    assert eids["GalactusFirstSteps"] in sources
+    # A normal board-only End of Turn card does not fire merely because it
+    # was returned to hand.
+    assert eids["Havok"] not in sources
+
+    black_cat = state.cards[eids["BlackCat"]]
+    state.players[0].hand.remove(eids["BlackCat"])
+    black_cat.zone = "board"
+    black_cat.location = 0
+    black_cat.revealed = True
+    state.players[0].lanes[0].append(eids["BlackCat"])
+    state.invalidate_power()
+
+    assert eids["BlackCat"] not in set(
+        triggered_sources(state, "end_of_turn")
+    )
+
+
+def test_board_reentry_sets_reveal_order_but_movement_preserves_it() -> None:
+    state = _state("Ruins", "Ruins", "Ruins")
+    state.turn = 6
+    state.total_turns = 6
+    card = state.new_card("Hulk", 0, "board", location=0)
+    state.cards[card].revealed = True
+    state.players[0].lanes[0].append(card)
+    first_order = state.cards[card].latest_resolution_order
+    assert first_order > 0
+
+    state.move_card(card, 2)
+    assert state.cards[card].latest_resolution_order == first_order
+
+    assert state.destroy(card, cause="test")
+    assert state.resurrect(card, 1)
+    assert state.cards[card].latest_resolution_order > first_order
 
 
 def test_souper_duck_world_new_york_and_jean_grey_timing() -> None:

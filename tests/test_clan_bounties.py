@@ -156,7 +156,34 @@ def test_initial_selection_falls_back_to_scored_generic_and_misc() -> None:
 
     selected = select_initial_bounties(offers)
 
-    assert [item.mission_id for item in selected] == ["g1", "g2", "x1"]
+    assert [item.mission_id for item in selected] == ["g1", "g2"]
+
+
+def test_skill_and_activate_tasks_require_separate_opt_in() -> None:
+    offers = [
+        _bounty("skill", "BountyPlaySkills", 100),
+        _bounty("activate", "BountyActivateCards", 90),
+        _bounty("generic", "BountySpendEnergy", 80),
+    ]
+
+    assert [
+        item.mission_id
+        for item in select_initial_bounties(offers)
+    ] == ["generic"]
+    assert {
+        item.mission_id
+        for item in select_initial_bounties(
+            offers,
+            allow_skill_tasks=True,
+        )
+    } == {"skill", "generic"}
+    assert {
+        item.mission_id
+        for item in select_initial_bounties(
+            offers,
+            allow_activate_tasks=True,
+        )
+    } == {"activate", "generic"}
 
 
 def test_refill_first_preserves_existing_same_category() -> None:

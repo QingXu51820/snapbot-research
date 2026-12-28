@@ -8,7 +8,9 @@ from snapbot.engine.state import LocationInPlay, MatchState
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SNAPSHOT = CatalogStore(ROOT / "data" / "catalog").load_current()
+SNAPSHOT = CatalogStore(ROOT / "data" / "catalog").load_version(
+    "26f7c21cf40a283f"
+)
 assert SNAPSHOT is not None
 REGISTRY = Registry.from_snapshot(SNAPSHOT)
 

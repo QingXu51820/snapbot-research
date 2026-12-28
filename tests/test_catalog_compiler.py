@@ -57,6 +57,43 @@ def test_compiles_yelena_belova_exactly_two_played_cards_buff() -> None:
     assert manifest["unresolved"] == []
 
 
+def test_compiles_mr_fantastic_and_beast_frontline_backline() -> None:
+    manifest = _manifest(
+        _entity(
+            "MrFantasticAndBeast",
+            "Frontline | On Reveal: Add a character to your hand with "
+            "+3 Power. Backline | Ongoing: This has +1 Power for each "
+            "allied created card.",
+        )
+    )
+    by_id = {entity["def_id"]: entity for entity in manifest["entities"]}
+
+    assert by_id["MrFantasticAndBeast"]["effects"] == [
+        {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "condition": {"op": "self_in_front_row"},
+                    "effects": [
+                        {
+                            "op": "add_random_character_to_hand",
+                            "power_delta": 3,
+                        }
+                    ],
+                }
+            ],
+            "statics": [
+                {
+                    "op": "per_created_ally",
+                    "amount": 1,
+                    "row": "back",
+                }
+            ],
+        }
+    ]
+    assert manifest["unresolved"] == []
+
+
 def test_compiles_simple_power_and_location_templates():
     manifest = _manifest(
         _entity("Buffer", "On Reveal: Give your other cards here +2 Power."),

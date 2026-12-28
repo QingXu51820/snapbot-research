@@ -24,6 +24,8 @@ def test_reward_schedule_uses_credits_window_after_one_minute() -> None:
     assert ready.shop_slot.hour == 11
     assert before.token_slot.hour == 3
     assert ready.token_slot.hour == 3
+    assert before.gold_slot.hour == 3
+    assert ready.gold_slot.hour == 3
 
 
 def test_reward_schedule_keeps_previous_evening_slot_after_midnight() -> None:
@@ -35,6 +37,8 @@ def test_reward_schedule_keeps_previous_evening_slot_after_midnight() -> None:
     assert schedule.shop_slot.hour == 19
     assert schedule.token_slot.day == 23
     assert schedule.token_slot.hour == 3
+    assert schedule.gold_slot.day == 23
+    assert schedule.gold_slot.hour == 3
 
 
 def test_reward_schedule_covers_all_refresh_boundaries() -> None:
@@ -66,6 +70,9 @@ def test_reward_schedule_covers_all_refresh_boundaries() -> None:
         ) == shop_hour
         assert (
             None if schedule.token_slot is None else schedule.token_slot.hour
+        ) == token_hour
+        assert (
+            None if schedule.gold_slot is None else schedule.gold_slot.hour
         ) == token_hour
 
 
@@ -149,6 +156,87 @@ def test_reward_collector_refuses_to_navigate_during_active_match() -> None:
 
     assert report.events[0]["status"] == "failed"
     assert bridge.clicks == 0
+
+
+def test_reward_navigation_advances_collect_rewards_result() -> None:
+    class Bridge:
+        def __init__(self) -> None:
+            self.state = "result"
+            self.web_reward = True
+            self.clicks: list[int] = []
+
+        def inspect(self):
+            return {"controller": True}
+
+        def battle(self):
+            raise BridgeError("result screen has no battle state")
+
+        def ui(self):
+            if self.state == "result":
+                return [
+                    {
+                        "instance_id": 50,
+                        "path": (
+                            "GameView/GameCanvases/GameCanvas/GameUI/"
+                            "BottomHudContainer/EndTurnButton/Root/Button/"
+                            "EndTurnSDButton"
+                        ),
+                        "label": "Collect Rewards",
+                        "interactable": True,
+                    }
+                ]
+            rows = [
+                {
+                    "instance_id": 51,
+                    "path": "PlayScreen_Header/Missions/btn_mission",
+                    "label": "Missions",
+                    "interactable": True,
+                },
+                {
+                    "instance_id": 52,
+                    "path": (
+                        "PlayScreen/MainCanvas/SafeArea Bottom/"
+                        "PlayScreen_Bottom/btn_start"
+                    ),
+                    "label": "Play",
+                    "interactable": True,
+                },
+            ]
+            if self.web_reward:
+                rows.append(
+                    {
+                        "instance_id": 53,
+                        "path": (
+                            "Canvas-Rewards/RewardPanel/"
+                            "WebPurchaseRewardPreviewView(Clone)/"
+                            "SafeAreaPanel/DefaultContainer/ButtonBone/"
+                            "ClaimButton"
+                        ),
+                        "label": "Claim!",
+                        "interactable": True,
+                    }
+                )
+            return rows
+
+        def click(self, instance_id):
+            self.clicks.append(instance_id)
+            if instance_id == 50:
+                self.state = "home"
+            elif instance_id == 53:
+                self.web_reward = False
+
+    bridge = Bridge()
+    collector = RewardCollector(
+        bridge,
+        RewardClaimOptions(missions=True),
+        sleep=lambda _seconds: None,
+    )
+
+    collector._ensure_home()
+
+    assert bridge.state == "home"
+    assert bridge.web_reward is False
+    assert bridge.clicks == [50, 53]
 
 
 def test_reward_collector_waits_for_pause_before_navigation(
@@ -562,6 +650,107 @@ def test_refresh_slots_are_shared_across_one_match_worker_processes(
     # The 11:00/19:00 credits refreshes do not recheck the 03:00 token.
     assert len(token_collector(17, 12)) == 0
     assert len(token_collector(18, 3)) == 1
+
+    def gold_collector(day: int, hour: int):
+        now = datetime(2026, 12, day, hour, 10, tzinfo=SHANGHAI)
+        value = RewardCollector(
+            object(),
+            RewardClaimOptions(gold=True),
+            now=lambda: now,
+            state_file=state_file,
+            sleep=lambda _seconds: None,
+        )
+        calls = []
+        value._collect_gold_reward = (
+            lambda report, window: calls.append(window.gold_slot)
+        )
+        value.collect()
+        return calls
+
+    assert len(gold_collector(17, 3)) == 1
+    assert len(gold_collector(17, 3)) == 0
+    # The 11:00/19:00 shop refreshes do not recheck the daily Gold Pass claim.
+    assert len(gold_collector(17, 12)) == 0
+    assert len(gold_collector(17, 19)) == 0
+    assert len(gold_collector(18, 3)) == 1
+
+
+def test_login_event_reward_is_claimed_then_only_its_prompt_is_closed(
+    tmp_path,
+) -> None:
+    class Bridge:
+        def __init__(self):
+            self.open = True
+            self.claimed = False
+            self.clicks = []
+
+        def ui(self):
+            if not self.open:
+                return []
+            buttons = [
+                {
+                    "instance_id": 1,
+                    "path": (
+                        "LoginBonusSubSceneContainer/Canvas/"
+                        "LoginRewardsPrompt/Cell0/ClaimButton"
+                    ),
+                    "label": "Future Reward",
+                    "interactable": True,
+                }
+            ]
+            if not self.claimed:
+                buttons.append(
+                    {
+                        "instance_id": 2,
+                        "path": (
+                            "LoginBonusSubSceneContainer/Canvas/"
+                            "LoginRewardsPrompt/Cell1/ClaimButton"
+                        ),
+                        "label": "Daily Reward",
+                        "interactable": True,
+                    }
+                )
+            buttons.append(
+                {
+                    "instance_id": 3,
+                    "path": (
+                        "LoginBonusSubSceneContainer/Canvas/"
+                        "LoginRewardsPrompt/Footer_BackButton/"
+                        "btn_hex_red"
+                    ),
+                    "label": "",
+                    "interactable": True,
+                }
+            )
+            return buttons
+
+        def click(self, instance_id):
+            self.clicks.append(instance_id)
+            if instance_id == 2:
+                self.claimed = True
+            if instance_id == 3:
+                self.open = False
+            return "OK"
+
+        def dismiss_overlays(self):
+            return False
+
+    bridge = Bridge()
+    state = tmp_path / "reward-state.json"
+    collector = RewardCollector(
+        bridge,
+        RewardClaimOptions(login_bonus=True),
+        now=lambda: datetime(2026, 12, 17, 9, 0, tzinfo=SHANGHAI),
+        state_file=state,
+        sleep=lambda _seconds: None,
+    )
+
+    report = collector.collect()
+
+    assert report.events[-1]["kind"] == "login_bonus"
+    assert report.events[-1]["status"] == "claimed"
+    assert bridge.clicks == [1, 2, 3]
+    assert bridge.open is False
 
 
 def test_shop_collector_does_not_retry_an_unconfirmed_slot() -> None:
@@ -1048,6 +1237,289 @@ def test_token_collector_retries_with_direct_button_click() -> None:
     assert report.events[-1]["status"] == "claimed"
 
 
+def test_gold_collector_claims_pass_and_delayed_reward_confirmation() -> None:
+    class Bridge:
+        def __init__(self) -> None:
+            self.screen = "home"
+            self.claimed = False
+            self.confirmation_visible = False
+            self.confirmation_pending = 0
+            self.clicks: list[str] = []
+
+        def inspect(self):
+            return {"controller": False}
+
+        def battle(self):
+            raise BridgeError("no battle")
+
+        def ui(self):
+            rows = [
+                {
+                    "instance_id": 1,
+                    "path": (
+                        "Canvas-Navigator/Navigator/BottomHUD Container/"
+                        "Button_Play"
+                    ),
+                    "interactable": True,
+                },
+                {
+                    "instance_id": 2,
+                    "path": (
+                        "Canvas-Navigator/Navigator/BottomHUD Container/"
+                        "Button_Shop"
+                    ),
+                    "interactable": True,
+                },
+            ]
+            if self.screen == "home":
+                rows.append(
+                    {
+                        "instance_id": 3,
+                        "path": "PlayScreen_Header/Missions/btn_mission",
+                        "interactable": True,
+                    }
+                )
+            else:
+                rows.append(
+                    {
+                        "instance_id": 4,
+                        "path": (
+                            "ShopScreenWithCardShop/TopContainer/"
+                            "offershop_menu_tabs/tabs_container/layout/"
+                            "shop-tab-Gold/TooltipViewContainer"
+                        ),
+                        "interactable": True,
+                    }
+                )
+            if self.confirmation_pending > 0:
+                self.confirmation_pending -= 1
+                if self.confirmation_pending == 0:
+                    self.confirmation_visible = True
+            if self.screen == "gold":
+                pass_path = (
+                    "shop_section_gold(Clone)/GoldPassContainer/"
+                    "shop_section_gold_pass/CellContainer/"
+                    "shop_cell_gold_pass(Clone)/Contents/"
+                )
+                rows.extend(
+                    [
+                        {
+                            "instance_id": 5,
+                            "path": pass_path + "Purchased/btn_buy",
+                            "label": "$4.99",
+                            "interactable": True,
+                        },
+                    ]
+                )
+                rows.append(
+                    {
+                        "instance_id": 6,
+                        "path": pass_path + "Purchased/btn_claim",
+                        "label": "Claim!",
+                        "interactable": not self.claimed,
+                    }
+                )
+                if self.confirmation_visible:
+                    rows.append(
+                        {
+                            "instance_id": 7,
+                            "path": (
+                                "Canvas-Rewards/RewardPanel/"
+                                "WaitAndReceiveRewardView(Clone)/"
+                                "RewardReceivedView/SafeAreaPanel/"
+                                "ButtonCanvasGroup/btn_collect"
+                            ),
+                            "label": "Claim!",
+                            "interactable": True,
+                        }
+                    )
+            return rows
+
+        def click(self, instance_id):
+            self.clicks.append(f"button:{instance_id}")
+            if instance_id == 6:
+                self.claimed = True
+                self.confirmation_pending = 3
+            elif instance_id == 7:
+                self.confirmation_visible = False
+
+        def click_ui(self, fragment):
+            self.clicks.append(f"ui:{fragment}")
+            if "Button_Play" in fragment:
+                self.screen = "home"
+            elif "Button_Shop" in fragment:
+                self.screen = "shop"
+            elif "shop-tab-Gold" in fragment:
+                self.screen = "gold"
+
+    bridge = Bridge()
+    collector = RewardCollector(
+        bridge,
+        RewardClaimOptions(gold=True),
+        now=lambda: datetime(2026, 11, 23, 3, 10, tzinfo=SHANGHAI),
+        sleep=lambda _seconds: None,
+    )
+
+    report = collector.collect()
+    collector.collect()
+
+    assert "ui:shop-tab-Gold" in bridge.clicks
+    assert bridge.clicks.count("button:6") == 1
+    assert bridge.clicks.count("button:7") == 1
+    assert "button:5" not in bridge.clicks
+    assert bridge.confirmation_visible is False
+    assert report.events[-1]["kind"] == "gold"
+    assert report.events[-1]["status"] == "claimed"
+
+    bridge.confirmation_visible = True
+    recovery = RewardCollector(
+        bridge,
+        RewardClaimOptions(gold=True),
+        now=lambda: datetime(2026, 11, 23, 3, 10, tzinfo=SHANGHAI),
+        sleep=lambda _seconds: None,
+    ).collect()
+
+    assert recovery.events[-1]["status"] == "claimed"
+    assert recovery.events[-1]["detail"] == "free daily gold confirmation settled"
+    assert bridge.clicks.count("button:7") == 2
+    assert bridge.confirmation_visible is False
+
+
+def test_battlepass_collector_claims_mastery_rewards_from_variant_cache() -> None:
+    class Bridge:
+        def __init__(self) -> None:
+            self.screen = "home"
+            self.popup: str | None = None
+            self.animation_reads = 0
+            self.caches = [{"button_id": 10}]
+            self.clicks: list[int] = []
+
+        def battle(self):
+            raise BridgeError("no battle")
+
+        def ui(self):
+            rows = [
+                {
+                    "instance_id": 1,
+                    "path": "PlayScreen_Header/Missions/btn_mission",
+                    "interactable": True,
+                },
+                {
+                    "instance_id": 2,
+                    "path": (
+                        "Canvas-Navigator/Navigator/BottomHUD Container/"
+                        "Button_Play"
+                    ),
+                    "interactable": True,
+                },
+            ]
+            if self.screen != "home":
+                rows.extend(
+                    [
+                        {
+                            "instance_id": 3,
+                            "path": "SubSceneController/BattlePassScreen(Clone)",
+                            "interactable": True,
+                        },
+                        {
+                            "instance_id": 4,
+                            "path": (
+                                "BattlePassScreen(Clone)/TopCanvas/SafeArea/"
+                                "FooterAnchor/Footer_BackButton/btn_hex_red"
+                            ),
+                            "interactable": True,
+                        },
+                    ]
+                )
+            if self.animation_reads > 0:
+                self.animation_reads -= 1
+                rows.append(
+                    {
+                        "instance_id": 19,
+                        "path": "Canvas-Dialogs/BackgroundPanel",
+                        "interactable": True,
+                    }
+                )
+                if self.animation_reads == 0:
+                    self.popup = "reward"
+            if self.popup == "reward":
+                rows.append(
+                    {
+                        "instance_id": 20,
+                        "path": (
+                            "Canvas-Rewards/RewardPanel/"
+                            "RewardReceivedView(Clone)/SafeAreaPanel/"
+                            "ButtonCanvasGroup/btn_collect"
+                        ),
+                        "label": "Claim!",
+                        "interactable": True,
+                    }
+                )
+            elif self.popup == "mastery":
+                prefix = (
+                    "Canvas-Rewards/RewardPanel/"
+                    "RewardReceivedView_CharacterMasteryLevelUp(Clone)/"
+                )
+                rows.extend(
+                    [
+                        {
+                            "instance_id": 21,
+                            "path": (
+                                prefix
+                                + "SafeAreaPanel/ButtonCanvasGroup/"
+                                "btn_hex_claimall"
+                            ),
+                            "label": "Nice!",
+                            "interactable": True,
+                        },
+                        {
+                            "instance_id": 30,
+                            "path": (
+                                prefix
+                                + "SafeAreaPanel/DetailsBone/"
+                                "MasteryRewardItemCell(Clone)/img_bg_panel"
+                            ),
+                            "label": "Cosmic",
+                            "interactable": True,
+                        },
+                    ]
+                )
+            return rows
+
+        def click(self, instance_id):
+            self.clicks.append(instance_id)
+            if instance_id == 10:
+                self.animation_reads = 8
+            elif instance_id == 20:
+                self.popup = "mastery"
+            elif instance_id == 21:
+                self.popup = None
+                self.caches = []
+
+        def click_ui(self, fragment):
+            if "btn_battlepass" in fragment:
+                self.screen = "battlepass"
+            elif "Button_Play" in fragment:
+                self.screen = "home"
+
+        def battlepass_caches(self):
+            return list(self.caches)
+
+    bridge = Bridge()
+    report = RewardCollector(
+        bridge,
+        RewardClaimOptions(battlepass=True),
+        sleep=lambda _seconds: None,
+    ).collect()
+
+    assert bridge.clicks == [10, 20, 21]
+    assert bridge.popup is None
+    assert bridge.screen == "home"
+    assert report.events[-1]["kind"] == "battlepass"
+    assert report.events[-1]["status"] == "claimed"
+    assert report.events[-1]["count"] == 1
+
+
 def test_collection_collector_claims_only_unlocked_and_closes_popup_x() -> None:
     class Bridge:
         def __init__(self) -> None:
@@ -1420,6 +1892,23 @@ def test_daily_token_command_parser() -> None:
     )
 
     assert args.command == "daily-token"
+    assert args.watch is True
+    assert args.start_snap is True
+    assert args.poll_seconds == 30
+
+
+def test_daily_gold_command_parser() -> None:
+    args = build_parser().parse_args(
+        [
+            "daily-gold",
+            "--watch",
+            "--start-snap",
+            "--poll-seconds",
+            "30",
+        ]
+    )
+
+    assert args.command == "daily-gold"
     assert args.watch is True
     assert args.start_snap is True
     assert args.poll_seconds == 30

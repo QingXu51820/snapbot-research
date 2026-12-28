@@ -95,7 +95,11 @@ def location_hazard_kinds(def_id: str, registry=None) -> frozenset[str]:
     ):
         kinds.add("reveal_disabled")
     if def_id in _ONGOING_DISABLED_FALLBACK or (
-        "location_ongoing_disabled" in ops
+        ops
+        & {
+            "location_card_text_disabled",
+            "location_ongoing_disabled",
+        }
         or ("ongoing" in text and "disabled" in text)
     ):
         kinds.add("ongoing_disabled")

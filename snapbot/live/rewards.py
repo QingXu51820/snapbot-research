@@ -11,7 +11,12 @@ import sys
 import time as time_module
 from typing import Any, Callable
 
-from snapbot.live.bepinex_backend import BridgeError
+from snapbot.live.bepinex_backend import (
+    BridgeError,
+    _result_button_after_battle_error,
+    _result_flow_button,
+    advance_match_result,
+)
 from snapbot.live.direct_input import WindowPointerController
 from snapbot.live.input import InputConfig
 from snapbot.live.window import find_snap_window
@@ -19,14 +24,18 @@ from snapbot.live.window import find_snap_window
 
 CREDITS_REFRESH_GRACE = timedelta(minutes=1)
 TOKEN_REFRESH_GRACE = timedelta(minutes=5)
+GOLD_REFRESH_GRACE = timedelta(minutes=5)
+BATTLEPASS_SETTLEMENT_TIMEOUT = 30.0
 SHOP_REFRESH_HOURS = (3, 11, 19)
 TOKEN_REFRESH_HOURS = (3,)
+GOLD_REFRESH_HOURS = (3,)
 
 
 @dataclass(frozen=True)
 class RewardWindow:
     shop_slot: datetime | None
     token_slot: datetime | None
+    gold_slot: datetime | None
 
 
 @dataclass(frozen=True)
@@ -34,11 +43,24 @@ class RewardClaimOptions:
     missions: bool = False
     shop: bool = False
     token: bool = False
+    gold: bool = False
     collection: bool = False
+    login_bonus: bool = False
+    card_wishlist: bool = False
+    battlepass: bool = False
 
     @property
     def any(self) -> bool:
-        return self.missions or self.shop or self.token or self.collection
+        return (
+            self.missions
+            or self.shop
+            or self.token
+            or self.gold
+            or self.collection
+            or self.login_bonus
+            or self.card_wishlist
+            or self.battlepass
+        )
 
 
 @dataclass
@@ -51,6 +73,7 @@ def reward_schedule(
     *,
     credits_grace: timedelta = CREDITS_REFRESH_GRACE,
     token_grace: timedelta = TOKEN_REFRESH_GRACE,
+    gold_grace: timedelta = GOLD_REFRESH_GRACE,
 ) -> RewardWindow:
     """Return the latest refresh slots that have cleared the grace period."""
 
@@ -65,6 +88,11 @@ def reward_schedule(
             local_now,
             TOKEN_REFRESH_HOURS,
             grace=token_grace,
+        ),
+        gold_slot=_active_slot(
+            local_now,
+            GOLD_REFRESH_HOURS,
+            grace=gold_grace,
         ),
     )
 
@@ -117,6 +145,7 @@ class RewardCollector:
     CREDITS_TAB = "shop-tab-Credits"
     CARDS_TAB = "ShopSubSceneTabGroup/ViewPanel/CardsTab"
     TOKEN_TAB = "cards-shop-tab-TokenPackCardShopModule"
+    GOLD_TAB = "shop-tab-Gold"
     MISSION_BACK_BUTTONS = (
         "MissionScreen",
         "Footer_BackButton/btn_hex_red",
@@ -140,6 +169,7 @@ class RewardCollector:
         on_status: Callable[[str], None] | None = None,
         click_control: Callable[[int], None] | None = None,
         state_file: Path | None = None,
+        wishlist_file: Path | None = None,
     ):
         self.bridge = bridge
         self.options = options
@@ -152,8 +182,12 @@ class RewardCollector:
         self.on_status = on_status or (lambda _message: None)
         self.click_control = click_control or self._click_bridge_control
         self.state_file = state_file
+        self.wishlist_file = wishlist_file
         self._handled_shop_slot: str | None = None
         self._handled_token_slot: str | None = None
+        self._handled_gold_slot: str | None = None
+        self._handled_login_bonus_date: str | None = None
+        self._handled_card_wishlist_slot: str | None = None
         self._load_refresh_state()
 
     def _load_refresh_state(self) -> None:
@@ -169,6 +203,16 @@ class RewardCollector:
             self._handled_shop_slot = payload["shop_slot"]
         if isinstance(payload.get("token_slot"), str):
             self._handled_token_slot = payload["token_slot"]
+        if isinstance(payload.get("gold_slot"), str):
+            self._handled_gold_slot = payload["gold_slot"]
+        if isinstance(payload.get("login_bonus_date"), str):
+            self._handled_login_bonus_date = payload[
+                "login_bonus_date"
+            ]
+        if isinstance(payload.get("card_wishlist_slot"), str):
+            self._handled_card_wishlist_slot = payload[
+                "card_wishlist_slot"
+            ]
 
     def _save_refresh_state(self) -> None:
         if self.state_file is None:
@@ -183,6 +227,13 @@ class RewardCollector:
                     {
                         "shop_slot": self._handled_shop_slot,
                         "token_slot": self._handled_token_slot,
+                        "gold_slot": self._handled_gold_slot,
+                        "login_bonus_date": (
+                            self._handled_login_bonus_date
+                        ),
+                        "card_wishlist_slot": (
+                            self._handled_card_wishlist_slot
+                        ),
                     },
                     indent=2,
                 )
@@ -206,6 +257,11 @@ class RewardCollector:
             )
             return report
 
+        if self.options.login_bonus:
+            self._collect_login_bonus_rewards(report)
+        if self.options.battlepass:
+            self._collect_battlepass_rewards(report)
+
         if self.options.missions:
             self._collect_mission_rewards(report)
 
@@ -220,6 +276,17 @@ class RewardCollector:
         if self.options.collection:
             self._collect_collection_rewards(report)
         window = reward_schedule(self.now())
+        if (
+            self.options.card_wishlist
+            and window.shop_slot is not None
+            and window.shop_slot.isoformat()
+            != self._handled_card_wishlist_slot
+        ):
+            self._handled_card_wishlist_slot = (
+                window.shop_slot.isoformat()
+            )
+            self._save_refresh_state()
+            self._collect_card_wishlist(report)
         if (
             self.options.shop
             and window.shop_slot is not None
@@ -244,7 +311,175 @@ class RewardCollector:
             self._handled_token_slot = window.token_slot.isoformat()
             self._save_refresh_state()
             self._collect_token_reward(report, window)
+        if (
+            self.options.gold
+            and window.gold_slot is not None
+            and window.gold_slot.isoformat() != self._handled_gold_slot
+        ):
+            self._handled_gold_slot = window.gold_slot.isoformat()
+            self._save_refresh_state()
+            self._collect_gold_reward(report, window)
         return report
+
+    @staticmethod
+    def _login_bonus_rows(
+        rows: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        return [
+            row
+            for row in rows
+            if row.get("interactable")
+            and "LoginBonusSubSceneContainer" in row["path"]
+            and "LoginRewardsPrompt" in row["path"]
+        ]
+
+    def _collect_login_bonus_rewards(
+        self,
+        report: RewardCollectionReport,
+    ) -> None:
+        """Claim a visible event login reward, then close only that event.
+
+        Matching is deliberately limited to the game's LoginBonus scene and
+        its ClaimButton controls. Generic dialogs and unrelated overlays are
+        never closed by this path.
+        """
+
+        date_key = self.now().astimezone().date().isoformat()
+        if self._handled_login_bonus_date == date_key:
+            return
+        try:
+            rows = self.bridge.ui()
+            prompt = self._login_bonus_rows(rows)
+            if not prompt:
+                return
+            buttons = [
+                row
+                for row in prompt
+                if "ClaimButton" in row["path"]
+            ]
+            claimed = 0
+            for button in buttons:
+                instance_id = int(button["instance_id"])
+                try:
+                    self.bridge.click(instance_id)
+                except (BridgeError, OSError):
+                    continue
+                self.sleep(self.poll_interval)
+                self._settle_reward_overlays()
+                refreshed = self._login_bonus_rows(self.bridge.ui())
+                still_present = any(
+                    int(row["instance_id"]) == instance_id
+                    for row in refreshed
+                )
+                if not still_present:
+                    claimed += 1
+                    break
+            self._close_login_bonus_prompt()
+            if claimed:
+                self._handled_login_bonus_date = date_key
+                self._save_refresh_state()
+                self._event(
+                    report,
+                    "login_bonus",
+                    "claimed",
+                    f"claimed {claimed} event login rewards",
+                    count=claimed,
+                )
+            else:
+                self._event(
+                    report,
+                    "login_bonus",
+                    "closed",
+                    "event login prompt had no claimable reward",
+                )
+        except (BridgeError, TimeoutError, OSError) as exc:
+            self._event(
+                report,
+                "login_bonus",
+                "failed",
+                f"{type(exc).__name__}: {exc}",
+            )
+
+    def _collect_card_wishlist(
+        self,
+        report: RewardCollectionReport,
+    ) -> None:
+        from snapbot.live.card_shop import (
+            CardNameDictionary,
+            pin_requested_cards,
+        )
+
+        if self.wishlist_file is None or not self.wishlist_file.exists():
+            return
+        payload = json.loads(
+            self.wishlist_file.read_text(encoding="utf-8-sig")
+        )
+        wanted = [
+            str(item.get("card_def_id") or "")
+            for item in payload.get("desired_cards", ())
+            if isinstance(item, dict) and item.get("card_def_id")
+        ]
+        if not wanted:
+            return
+        try:
+            self._ensure_home()
+            if not self._click_ui(self.SHOP_BUTTON):
+                raise TimeoutError("shop navigation button not found")
+            self._wait_for_path("ShopScreenWithCardShop")
+            self._click_ui(self.CARDS_TAB)
+            self.sleep(self.poll_interval)
+            dictionary = CardNameDictionary({})
+            result = pin_requested_cards(
+                self.bridge,
+                dictionary,
+                wanted,
+                sleep=self.sleep,
+            )
+            detail = (
+                f"locked={len(result.locked)} "
+                f"already={len(result.already_pinned)} "
+                f"problems={len(result.problems)}"
+            )
+            self._event(
+                report,
+                "card_wishlist",
+                "claimed" if result.locked else "checked",
+                detail,
+                locked=list(result.locked),
+                problems=list(result.problems),
+            )
+        except (BridgeError, TimeoutError, OSError) as exc:
+            self._event(
+                report,
+                "card_wishlist",
+                "failed",
+                f"{type(exc).__name__}: {exc}",
+            )
+        finally:
+            self._return_home()
+
+    def _close_login_bonus_prompt(self) -> None:
+        rows = self.bridge.ui()
+        close = next(
+            (
+                row
+                for row in rows
+                if row.get("interactable")
+                and "LoginBonusSubSceneContainer" in row["path"]
+                and "Footer_BackButton/btn_hex_red" in row["path"]
+            ),
+            None,
+        )
+        if close is None:
+            return
+        self.bridge.click(int(close["instance_id"]))
+        self._wait_until(
+            lambda: not any(
+                "LoginBonusSubSceneContainer" in row["path"]
+                for row in self.bridge.ui()
+            ),
+            timeout=5.0,
+        )
 
     def _collect_mission_rewards(
         self,
@@ -474,6 +709,111 @@ class RewardCollector:
             self._close_collection_reward_popup()
             self._close_collection_screen()
             self._return_home()
+
+    def _collect_battlepass_rewards(
+        self,
+        report: RewardCollectionReport,
+    ) -> None:
+        """Claim all currently available Season Pass cache nodes.
+
+        Reward popups are settled before the next cache is considered.
+        """
+
+        try:
+            self._ensure_home()
+            if not self._click_ui(
+                "PlayScreen_Header/Battlepass/btn_battlepass"
+            ):
+                raise TimeoutError("season pass navigation button not found")
+            self._wait_for_path("BattlePassScreen")
+            self.sleep(self.poll_interval)
+            claimed = 0
+            attempted: set[int] = set()
+            if not self._wait_for_battlepass_settlement():
+                raise TimeoutError("season pass screen did not settle")
+            for _ in range(80):
+                if self._control_requested() == "stop_requested":
+                    raise TimeoutError("stop requested")
+                caches = [
+                    item
+                    for item in self.bridge.battlepass_caches()
+                    if int(item["button_id"]) not in attempted
+                ]
+                if not caches:
+                    break
+                instance_id = int(caches[0]["button_id"])
+                attempted.add(instance_id)
+                self.bridge.click(instance_id)
+                self.sleep(self.poll_interval)
+                if not self._wait_for_battlepass_settlement():
+                    raise TimeoutError(
+                        "season pass reward settlement timed out"
+                    )
+                remaining = {
+                    int(item["button_id"])
+                    for item in self.bridge.battlepass_caches()
+                }
+                if instance_id not in remaining:
+                    claimed += 1
+            self._event(
+                report,
+                "battlepass",
+                "claimed" if claimed else "unavailable",
+                f"claimed {claimed} season pass caches",
+                count=claimed,
+            )
+        except (BridgeError, TimeoutError, OSError) as exc:
+            self._event(
+                report,
+                "battlepass",
+                "failed",
+                f"{type(exc).__name__}: {exc}",
+            )
+        finally:
+            self._return_home()
+
+    def _wait_for_battlepass_settlement(self) -> bool:
+        """Wait for cache rewards, reveals, and upgrade animations to finish."""
+
+        poll = max(0.05, self.poll_interval)
+        startup_polls = max(1, int(round(0.5 / poll)))
+        quiet_polls = max(2, int(round(1.0 / poll)))
+        deadline = (
+            time_module.monotonic() + BATTLEPASS_SETTLEMENT_TIMEOUT
+        )
+        polls = 0
+        quiet = 0
+        while time_module.monotonic() <= deadline:
+            if self._control_requested() == "stop_requested":
+                raise TimeoutError("stop requested")
+            settled = self._settle_reward_overlays()
+            rows = self.bridge.ui()
+            busy = self._battlepass_settlement_busy(rows)
+            polls += 1
+            if settled or busy or polls <= startup_polls:
+                quiet = 0
+            else:
+                quiet += 1
+                if quiet >= quiet_polls:
+                    return True
+            self.sleep(poll)
+        return False
+
+    @staticmethod
+    def _battlepass_settlement_busy(rows: list[dict[str, Any]]) -> bool:
+        for row in rows:
+            path = str(row.get("path", ""))
+            if path == "Canvas-Dialogs/BackgroundPanel":
+                return True
+            if "Canvas-Rewards/RewardPanel" in path:
+                return True
+            if (
+                "BattlePassScreen" in path
+                and "Footer_BackButton/btn_hex_red" in path
+                and not row.get("interactable")
+            ):
+                return True
+        return False
 
     def _drain_collection_reward_popups(
         self,
@@ -855,6 +1195,69 @@ class RewardCollector:
         finally:
             self._return_home()
 
+    def _collect_gold_reward(
+        self,
+        report: RewardCollectionReport,
+        window: RewardWindow,
+    ) -> None:
+        assert window.gold_slot is not None
+        slot = window.gold_slot.isoformat()
+        settled_pending_confirmation = False
+        try:
+            if self._gold_reward_confirmation_row() is not None:
+                settled_pending_confirmation = (
+                    self._settle_gold_reward_confirmation()
+                )
+            self._ensure_home()
+            if not self._click_ui(self.SHOP_BUTTON):
+                raise TimeoutError("shop navigation button not found")
+            self._wait_for_path("ShopScreenWithCardShop")
+            if not self._click_ui(self.GOLD_TAB):
+                raise TimeoutError("gold shop tab not found")
+            self._wait_for_path("shop_section_gold_pass")
+            self._dismiss_overlays()
+            claim = self._gold_claim_row()
+            confirmation = self._gold_reward_confirmation_row()
+            if claim is None:
+                if settled_pending_confirmation and confirmation is None:
+                    status = "claimed"
+                    detail = "free daily gold confirmation settled"
+                elif confirmation is None:
+                    status = "unavailable"
+                    detail = "no free daily gold claim button"
+                elif self._settle_gold_reward_confirmation():
+                    status = "claimed"
+                    detail = "free daily gold confirmation settled"
+                else:
+                    status = "unconfirmed"
+                    detail = "free daily gold confirmation still visible"
+            elif self._claim_gold_pass_button(int(claim["instance_id"])):
+                status = "claimed"
+                detail = "free daily gold and confirmation claimed"
+            else:
+                status = "unconfirmed"
+                detail = "free daily gold claim was not fully confirmed"
+            if status != "unconfirmed":
+                self._handled_gold_slot = slot
+                self._save_refresh_state()
+            self._event(
+                report,
+                "gold",
+                status,
+                detail,
+                slot=slot,
+            )
+        except (BridgeError, TimeoutError, OSError) as exc:
+            self._event(
+                report,
+                "gold",
+                "failed",
+                f"{type(exc).__name__}: {exc}",
+                slot=slot,
+            )
+        finally:
+            self._return_home()
+
     def _ensure_home(self) -> None:
         if self._control_requested() == "stop_requested":
             raise TimeoutError("stop requested")
@@ -865,14 +1268,28 @@ class RewardCollector:
         if battle is not None and not battle.finished:
             raise TimeoutError("match is still active")
         if battle is not None and battle.finished:
-            from snapbot.live.bepinex_backend import advance_match_result
-
             advance_match_result(
                 self.bridge,
                 timeout=self.timeout,
                 settle_grace=3.0,
                 sleep=self.sleep,
             )
+        else:
+            rows = self.bridge.ui()
+            if (
+                _result_button_after_battle_error(rows) is not None
+                or _result_flow_button(rows) is not None
+            ):
+                # The result screen often has no readable GameState. Its
+                # Collect Rewards / Continue control is still the transition
+                # back to the menu, so advance it before looking for navigation.
+                advance_match_result(
+                    self.bridge,
+                    timeout=self.timeout,
+                    settle_grace=3.0,
+                    sleep=self.sleep,
+                )
+        self._settle_reward_overlays()
         self._close_collection_reward_popup()
         self._close_collection_screen()
         rows = self.bridge.ui()
@@ -882,11 +1299,17 @@ class RewardCollector:
         ):
             return
         if self._click_all(self.MISSION_BACK_BUTTONS):
-            self._wait_for_any(self.MISSION_BUTTONS)
+            self._wait_for_ui(
+                self.MISSION_BUTTONS,
+                settle_rewards=True,
+            )
             return
         if not self._click_ui(self.HOME_BUTTON):
             raise TimeoutError("home navigation button not found")
-        self._wait_for_any(self.MISSION_BUTTONS)
+        self._wait_for_ui(
+            self.MISSION_BUTTONS,
+            settle_rewards=True,
+        )
 
     def _return_home(self) -> None:
         try:
@@ -1068,6 +1491,78 @@ class RewardCollector:
             None,
         )
 
+    def _gold_claim_row(self) -> dict[str, Any] | None:
+        return next(
+            (
+                row
+                for row in self.bridge.ui()
+                if row.get("interactable")
+                and "shop_section_gold" in row["path"]
+                and "shop_cell_gold_pass" in row["path"]
+                and row["path"].endswith("/btn_claim")
+                and _claim_label(str(row.get("label", "")))
+            ),
+            None,
+        )
+
+    def _gold_reward_confirmation_row(self) -> dict[str, Any] | None:
+        return next(
+            (
+                row
+                for row in self.bridge.ui()
+                if row.get("interactable")
+                and "Canvas-Rewards/RewardPanel" in row["path"]
+                and self.RECEIVED_REWARD in row["path"]
+                and row["path"].endswith("/btn_collect")
+                and _claim_label(str(row.get("label", "")))
+            ),
+            None,
+        )
+
+    def _claim_gold_pass_button(self, instance_id: int) -> bool:
+        self._activate(instance_id)
+        self.sleep(self.poll_interval)
+        if not self._wait_until(
+            lambda: self._gold_claim_row() is None,
+            timeout=2.0,
+        ):
+            current = self._gold_claim_row()
+            if current is not None:
+                self.bridge.click(int(current["instance_id"]))
+                self.sleep(self.poll_interval)
+            if not self._wait_until(
+                lambda: self._gold_claim_row() is None,
+                timeout=4.0,
+            ):
+                return False
+        return self._settle_gold_reward_confirmation()
+
+    def _settle_gold_reward_confirmation(self) -> bool:
+        deadline = time_module.monotonic() + min(5.0, self.timeout)
+        confirmation = self._gold_reward_confirmation_row()
+        while confirmation is None and time_module.monotonic() <= deadline:
+            if self._control_requested() == "stop_requested":
+                return False
+            self.sleep(self.poll_interval)
+            confirmation = self._gold_reward_confirmation_row()
+        if confirmation is None:
+            return False
+        self._activate(int(confirmation["instance_id"]))
+        self.sleep(self.poll_interval)
+        if self._wait_until(
+            lambda: self._gold_reward_confirmation_row() is None,
+            timeout=2.0,
+        ):
+            return True
+        current = self._gold_reward_confirmation_row()
+        if current is not None:
+            self.bridge.click(int(current["instance_id"]))
+            self.sleep(self.poll_interval)
+        return self._wait_until(
+            lambda: self._gold_reward_confirmation_row() is None,
+            timeout=4.0,
+        )
+
     def _mission_claim_visible(self, instance_id: int) -> bool:
         return self._mission_claim(instance_id) is not None
 
@@ -1102,11 +1597,21 @@ class RewardCollector:
         self._wait_for_any((fragment,))
 
     def _wait_for_any(self, fragments: tuple[str, ...]) -> None:
+        self._wait_for_ui(fragments)
+
+    def _wait_for_ui(
+        self,
+        fragments: tuple[str, ...],
+        *,
+        settle_rewards: bool = False,
+    ) -> None:
         deadline = time_module.monotonic() + self.timeout
         while time_module.monotonic() <= deadline:
             if self._control_requested() == "stop_requested":
                 raise TimeoutError("stop requested")
             rows = self.bridge.ui()
+            if settle_rewards and self._settle_reward_overlays():
+                continue
             if any(
                 any(fragment in str(row.get("path", "")) for fragment in fragments)
                 for row in rows
@@ -1132,10 +1637,11 @@ class RewardCollector:
             self.sleep(self.poll_interval)
         return predicate()
 
-    def _settle_reward_overlays(self) -> None:
+    def _settle_reward_overlays(self) -> bool:
+        settled = False
         for _ in range(8):
             if self._control_requested() == "stop_requested":
-                return
+                return settled
             rows = self.bridge.ui()
             target = next(
                 (
@@ -1151,15 +1657,24 @@ class RewardCollector:
                             "ClaimRewardsCell_Won" in row["path"]
                             and "btn_claim" in row["path"]
                         )
+                        or (
+                            "Canvas-Rewards/RewardPanel"
+                            in row["path"]
+                            and "RewardReceivedView_CharacterMasteryLevelUp"
+                            in row["path"]
+                            and "btn_hex_claimall" in row["path"]
+                        )
                         or "TapToSkipButton" in row["path"]
                     )
                 ),
                 None,
             )
             if target is None:
-                return
+                return settled
             self.bridge.click(int(target["instance_id"]))
+            settled = True
             self.sleep(self.poll_interval)
+        return settled
 
     def _dismiss_overlays(self) -> None:
         dismiss = getattr(self.bridge, "dismiss_overlays", None)

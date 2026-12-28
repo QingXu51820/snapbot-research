@@ -504,6 +504,7 @@ def test_task_stage_uses_existing_auto_bounty_and_auto_deck_runtime(tmp_path):
         project_root=tmp_path,
         output_root=tmp_path / "out",
         claim_mission_rewards=True,
+        claim_gold_rewards=True,
     )
     arguments = executor._arguments(value.stages[0], tmp_path / "match")
     assert arguments[arguments.index("--mode") + 1] == "ai-test"
@@ -512,6 +513,7 @@ def test_task_stage_uses_existing_auto_bounty_and_auto_deck_runtime(tmp_path):
         tmp_path / "runs" / "launcher-settings.json"
     )
     assert "--claim-mission-rewards" in arguments
+    assert "--claim-gold-rewards" in arguments
     assert "--skip-startup-reward-check" not in arguments
     assert value.stages[0].deck.selection == "auto"
 

@@ -20,7 +20,8 @@
     ]
   },
   "Attuma": {
-    "source_hash": "5780eeab0fd3cc769c55996ec4fbd9978e2663a339cc9ee70e17fe651671cea4",
+    "source_hash": "22484500ada1982fa495803aa9ce4ccbcea78958b72018b643fd27946ba257de",
+    "previous_source_hashes": ["5780eeab0fd3cc769c55996ec4fbd9978e2663a339cc9ee70e17fe651671cea4"],
     "effects": [
       {
         "triggers": [
@@ -41,7 +42,8 @@
     ]
   },
   "Beast": {
-    "source_hash": "7ea09325708ab5c82e6ed77379723fbde8b790e4fe9abd4c26ed1a60139a8ae0",
+    "source_hash": "6289747df2d27778f8f00999a4346d527935e8dce3ab10f3b193feae7fdcd17a",
+    "previous_source_hashes": ["7ea09325708ab5c82e6ed77379723fbde8b790e4fe9abd4c26ed1a60139a8ae0"],
     "effects": [
       {
         "triggers": [
@@ -62,7 +64,8 @@
     ]
   },
   "Caiera": {
-    "source_hash": "d6594a71432971966a1aefb35f40b732a1c2271947f04477a16b36366c89f0d5",
+    "source_hash": "5928bf5969f23bd58883a058f754cf2a8a5a0a0cd47d8ecbfc2c81ad183dcd1e",
+    "previous_source_hashes": ["d6594a71432971966a1aefb35f40b732a1c2271947f04477a16b36366c89f0d5"],
     "effects": [
       {
         "statics": [
@@ -77,7 +80,8 @@
     ]
   },
   "Cannonball": {
-    "source_hash": "9590b1f9dbd1a1415d2a9b4a79822fc409b44c33307c3f7adb15f6ffbe0bb78b",
+    "source_hash": "4e5307911f0966df2c84cca553290a37b718def276688cdedf8b7fbca529b76a",
+    "previous_source_hashes": ["9590b1f9dbd1a1415d2a9b4a79822fc409b44c33307c3f7adb15f6ffbe0bb78b"],
     "effects": [
       {
         "triggers": [
@@ -97,7 +101,8 @@
     ]
   },
   "CaptainCarter": {
-    "source_hash": "ad242e8cf567f1e95eb90eb3a26912615c93c19538d1d222b1e2ca13bc633536",
+    "source_hash": "4d2bfe589cbbb5fcc39db85d2912922335638ac5b2d6112ae5c6d70364fa5ae8",
+    "previous_source_hashes": ["ad242e8cf567f1e95eb90eb3a26912615c93c19538d1d222b1e2ca13bc633536"],
     "effects": [
       {
         "statics": [
@@ -135,7 +140,8 @@
     ]
   },
   "Cerebro": {
-    "source_hash": "22a3cb83c2961aa0f3a746017a6c4ec156f9e2fc6fa11b287ccce400a2ea863e",
+    "source_hash": "50260b7c46646435b802f3646146f3f1271738ccb9f4e803978da5cdabea85c0",
+    "previous_source_hashes": ["22a3cb83c2961aa0f3a746017a6c4ec156f9e2fc6fa11b287ccce400a2ea863e"],
     "effects": [
       {
         "statics": [
@@ -151,7 +157,8 @@
     ]
   },
   "ColonelAmerica": {
-    "source_hash": "be5371b44d47c760d897ac45fd7aec52a7d54198f83587cd5bb1318a8f504fbb",
+    "source_hash": "3b07e3d16a27c19dc1dcd42b2428d9e6d3b5a7dd9fd4b8561c304732eef143ae",
+    "previous_source_hashes": ["be5371b44d47c760d897ac45fd7aec52a7d54198f83587cd5bb1318a8f504fbb"],
     "effects": [
       {
         "statics": [
@@ -167,7 +174,8 @@
     ]
   },
   "CosmicGhostRider": {
-    "source_hash": "a90b554a9525f11f3c5f86d829bdec740b17aa953cfdc0b07bfa3684783199b7",
+    "source_hash": "4f25cd645e800c24188a84f54d399f8645d4caa07085479c0ff130d35012e99c",
+    "previous_source_hashes": ["a90b554a9525f11f3c5f86d829bdec740b17aa953cfdc0b07bfa3684783199b7"],
     "effects": [
       {
         "triggers": [
@@ -188,7 +196,8 @@
     ]
   },
   "ElderDragonOfTheMoon": {
-    "source_hash": "fbf36a1250cb987f71b590d066b904b67b71c0159d92ba077d3dddffd5d35889",
+    "source_hash": "882c1f143988e4a806e3b090c17bdef83dedae9f7c06d021b4d27b508c19dd18",
+    "previous_source_hashes": ["fbf36a1250cb987f71b590d066b904b67b71c0159d92ba077d3dddffd5d35889"],
     "effects": [
       {
         "statics": [
@@ -204,7 +213,8 @@
     ]
   },
   "Fantomex": {
-    "source_hash": "666d0a3fd821d6e92de9a47d9c88806cde11c1035ba0360966d004a343023c92",
+    "source_hash": "6f36a5ad700123364862a106f0508f088d50c1db2c27c5bd8032f205c84d24cf",
+    "previous_source_hashes": ["666d0a3fd821d6e92de9a47d9c88806cde11c1035ba0360966d004a343023c92"],
     "effects": [
       {
         "triggers": [
@@ -228,7 +238,8 @@
     ]
   },
   "FinFangFoom": {
-    "source_hash": "b93bc1658345eef2a4be642f42abaeae2c46a9feacc8e7d7a42220bf196d7eb1",
+    "source_hash": "27d7bdd771378b7195790f82fc24cfdc19a57e422efaaae060cf865d9814dd61",
+    "previous_source_hashes": ["b93bc1658345eef2a4be642f42abaeae2c46a9feacc8e7d7a42220bf196d7eb1"],
     "effects": [
       {
         "triggers": [
@@ -248,7 +259,8 @@
     ]
   },
   "Gambit": {
-    "source_hash": "298efbbf515ebf14f7abd071f0f70a5ca0379ab944be68b6ce97dc58fb1100ee",
+    "source_hash": "fbc21111358ecf7693ac093b0f3125783f4f69d7eb03877d26ed138434a39826",
+    "previous_source_hashes": ["298efbbf515ebf14f7abd071f0f70a5ca0379ab944be68b6ce97dc58fb1100ee"],
     "effects": [
       {
         "triggers": [
@@ -279,7 +291,8 @@
     ]
   },
   "JotunheimFoundry": {
-    "source_hash": "1d7c6ee73f3eb89a8419056743b2a449d5db34b2f18e3693758c2cd22507c9a7",
+    "source_hash": "f9a1d8d0324998584d1ab855bbb90d01a45d662ba7caba1b8f5757544d12b184",
+    "previous_source_hashes": ["1d7c6ee73f3eb89a8419056743b2a449d5db34b2f18e3693758c2cd22507c9a7"],
     "effects": [
       {
         "effects": [
@@ -301,7 +314,8 @@
     ]
   },
   "KnightsVow": {
-    "source_hash": "d432183abe5e05f865f8c0b6336c991708f9c0632644b7e6eeeec1b72dd1d76b",
+    "source_hash": "b91c87a791a6a3f18c0d91ccc0db58f297f7f4bb7960b33ac811a9a75d6ff273",
+    "previous_source_hashes": ["d432183abe5e05f865f8c0b6336c991708f9c0632644b7e6eeeec1b72dd1d76b"],
     "effects": [
       {
         "triggers": [
@@ -323,7 +337,8 @@
     ]
   },
   "Lancelot": {
-    "source_hash": "38bf7cb67d8dd764800a9305705870f0450f1ce9d50d4f8c397d0680c0a89898",
+    "source_hash": "48ff8ff11181c1927862f33bac1ea4d703765a563a0ba77aa81b5025671ca90b",
+    "previous_source_hashes": ["38bf7cb67d8dd764800a9305705870f0450f1ce9d50d4f8c397d0680c0a89898"],
     "effects": [
       {
         "statics": [
@@ -342,7 +357,8 @@
     ]
   },
   "NidavellirStarforge": {
-    "source_hash": "6d53c56d9bed64671032eb9e2948ef295401698cb9f3b2d755d44c99eb4b43c6",
+    "source_hash": "89caa363f879e30e4dc31a5b0fdfa5a83cddc9e16617a85f5f11f9731eeabc38",
+    "previous_source_hashes": ["6d53c56d9bed64671032eb9e2948ef295401698cb9f3b2d755d44c99eb4b43c6"],
     "effects": [
       {
         "effects": [
@@ -357,7 +373,8 @@
     ]
   },
   "Prodigy": {
-    "source_hash": "0973da8a6e5f85848190d68fdd54991618f7afde35f3fe02fb5fc613ebf4da58",
+    "source_hash": "dd502f8f34133d6724dd4d975ba98d80abd0d7029ab58b64f9768b9ee661e4e1",
+    "previous_source_hashes": ["0973da8a6e5f85848190d68fdd54991618f7afde35f3fe02fb5fc613ebf4da58"],
     "effects": [
       {
         "triggers": [
@@ -380,7 +397,8 @@
     ]
   },
   "Sandstorm": {
-    "source_hash": "906398eab27395c1779647442358b3773a025a5a64ae15063c38855542cd8a46",
+    "source_hash": "33590aeb19bd10e5a7e6c499447a4398481e42b7dda4b2393e85152979f54b4c",
+    "previous_source_hashes": ["906398eab27395c1779647442358b3773a025a5a64ae15063c38855542cd8a46"],
     "effects": [
       {
         "triggers": [
@@ -402,7 +420,8 @@
     ]
   },
   "ShangChi": {
-    "source_hash": "1b2e9fd8904432b100b6049e1ecb0b5a99d64d74b535b2e4d59fb9ddb77ef26d",
+    "source_hash": "eee872e0dfa5abea8afbfad49d29821c26ef8519c26eba1f66fbb9560dbe7e28",
+    "previous_source_hashes": ["1b2e9fd8904432b100b6049e1ecb0b5a99d64d74b535b2e4d59fb9ddb77ef26d"],
     "effects": [
       {
         "triggers": [
@@ -460,7 +479,8 @@
     ]
   },
   "WeaponXWolverine": {
-    "source_hash": "0f2aa5b51bd44d68e634d54ab87c005e3a7a597c9ddf5c8478921fda4e426b9e",
+    "source_hash": "b1f935637f14f7cb8598174df3995c391e7a6ca9ed59f185bc1bb016e8f465cd",
+    "previous_source_hashes": ["0f2aa5b51bd44d68e634d54ab87c005e3a7a597c9ddf5c8478921fda4e426b9e"],
     "effects": [
       {
         "triggers": [
@@ -494,7 +514,8 @@
     ]
   },
   "ZombieMisterFantastic": {
-    "source_hash": "df44726b1603ca77748e32d98eab9eb6d407a8d4e7b0fd54f1162ca9c00c0bc4",
+    "source_hash": "d4bdb50f1a8549da3f17332fea014e19518d9fc0522716c38d35a5fc1ae28603",
+    "previous_source_hashes": ["df44726b1603ca77748e32d98eab9eb6d407a8d4e7b0fd54f1162ca9c00c0bc4"],
     "effects": [
       {
         "triggers": [
@@ -525,7 +546,8 @@
     ]
   },
   "ZombieSentry": {
-    "source_hash": "91f7d190cd7c7551a38f27a196a966b209f1769e50a9c5d7416c6bcaa6c5ba2e",
+    "source_hash": "d6684efbb3160c2f61c2864d2356e21a84344b59bd65d5348a859c8be059604a",
+    "previous_source_hashes": ["91f7d190cd7c7551a38f27a196a966b209f1769e50a9c5d7416c6bcaa6c5ba2e"],
     "effects": [
       {
         "triggers": [
@@ -546,7 +568,8 @@
     ]
   },
   "ZombieVenom": {
-    "source_hash": "3f2738a911d38e4b2eae0fad753030eeae29b737dcffdeccc485de66d33fa550",
+    "source_hash": "a1383035cb48f46e25c2ea27f1500bd297c5310e295b2c73fbd37d8a1a39896c",
+    "previous_source_hashes": ["3f2738a911d38e4b2eae0fad753030eeae29b737dcffdeccc485de66d33fa550"],
     "effects": [
       {
         "triggers": [

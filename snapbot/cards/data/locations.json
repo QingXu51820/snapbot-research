@@ -157,7 +157,7 @@
   {"def_id": "Cancun", "name": "Cancún", "text": "Power here doesn't count toward winning the game.",
    "effects": [{"op": "location_power_does_not_count"}]},
   {"def_id": "DeepSpace", "name": "Deep Space", "text": "Card text is disabled here.",
-   "effects": [{"op": "location_ongoing_disabled"}]},
+   "effects": [{"op": "location_card_text_disabled"}]},
   {"def_id": "IsleOfSilence", "name": "Isle of Silence", "text": "Ongoing effects are disabled here.",
    "effects": [{"op": "location_ongoing_disabled"}]},
   {"def_id": "Proscenium", "name": "Proscenium", "text": "Cards reveal here with +2 Power.",

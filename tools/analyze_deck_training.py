@@ -151,10 +151,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--traces",
-        default=(
-            "runs/models/venus-kitty-quickdraw/"
-            "candidate-strategy/matches.jsonl"
-        ),
+        default="runs/autoplay/matches.jsonl",
     )
     parser.add_argument(
         "--out",

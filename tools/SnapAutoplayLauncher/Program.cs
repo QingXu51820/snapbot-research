@@ -117,6 +117,7 @@ internal sealed class ModelOption
 
 internal sealed class StrategyOption
 {
+    public string? DisplayText { get; init; }
     public string Name { get; init; } = "";
     public string StrategyId { get; init; } = "";
     public string DeckPath { get; init; } = "";
@@ -136,9 +137,11 @@ internal sealed class StrategyOption
         Usable == true && PromotionPassed == false;
 
     public override string ToString() =>
-        string.IsNullOrWhiteSpace(ModelId)
-            ? Name
-            : $"{Name}  ·  {ModelId}";
+        !string.IsNullOrWhiteSpace(DisplayText)
+            ? DisplayText
+            : string.IsNullOrWhiteSpace(ModelId)
+                ? Name
+                : $"{Name}  ·  {ModelId}";
 }
 
 internal sealed class TaskDeckBindingSetting
@@ -158,11 +161,21 @@ internal sealed class LauncherSettings
 {
     public int Version { get; set; } = 1;
     public string LastMode { get; set; } = "ai-test";
+    public string LastStrategy { get; set; } = "";
     public bool TaskModeEnabled { get; set; }
+    public bool AllowSkillTasks { get; set; }
+    public bool AllowActivateTasks { get; set; }
+    public List<DesiredCardSetting> DesiredCards { get; set; } = [];
     public Dictionary<string, TaskDeckBindingSetting> TaskBindings { get; set; } =
         new(StringComparer.OrdinalIgnoreCase);
     public LauncherPlanDocument Plan { get; set; } = new();
     public bool UsePlan { get; set; }
+}
+
+internal sealed class DesiredCardSetting
+{
+    public string CardDefId { get; set; } = "";
+    public string DisplayName { get; set; } = "";
 }
 
 internal sealed class MatchStats
@@ -190,6 +203,16 @@ internal sealed record ButtonPalette(Color Background, Color Foreground);
 
 internal sealed class MainForm : Form
 {
+    private static readonly HashSet<string> RetiredStrategyKeys =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            "anti-polar-magneto",
+            "scorpion-brand-new-day",
+            "spectrum-zoo-best",
+            "venus-kitty-prior",
+            "zabu-front-row",
+        };
+
     private static readonly Color PageBackground = ColorTranslator.FromHtml("#0F172A");
     private static readonly Color HeaderBackground = ColorTranslator.FromHtml("#111827");
     private static readonly Color CardBackground = ColorTranslator.FromHtml("#1B2336");
@@ -224,6 +247,7 @@ internal sealed class MainForm : Form
     private readonly string _stopFile;
     private readonly string _pauseFile;
     private readonly string _launcherSettingsPath;
+    private CardNameIndex _cardNameIndex = null!;
 
     private readonly ComboBox _modeCombo = new();
     private readonly ComboBox _strategyCombo = new();
@@ -236,7 +260,15 @@ internal sealed class MainForm : Form
     private readonly CheckBox _claimMissionRewards = new();
     private readonly CheckBox _claimShopRewards = new();
     private readonly CheckBox _claimTokenRewards = new();
+    private readonly CheckBox _claimGoldRewards = new();
+    private readonly CheckBox _claimLoginRewards = new();
+    private readonly TextBox _cardLockNames = new();
+    private readonly FlowLayoutPanel _cardChipsPanel = new();
+    private readonly ListBox _cardSuggestionList = new();
+    private readonly Label _cardSuggestionEmpty = new();
     private readonly CheckBox _autoClanBounties = new();
+    private readonly CheckBox _allowSkillTasks = new();
+    private readonly CheckBox _allowActivateTasks = new();
     private readonly CheckBox _usePlan = new();
     private readonly Button _editPlanButton = new();
     private readonly Label _planSummaryLabel = new();
@@ -251,6 +283,7 @@ internal sealed class MainForm : Form
     private readonly Button _pauseButton = new();
     private readonly Button _continueButton = new();
     private readonly Button _claimCollectionRewardsButton = new();
+    private readonly Button _claimBattlepassButton = new();
     private readonly Button _refreshButton = new();
     private readonly Button _clearStatsButton = new();
     private readonly RichTextBox _logBox = new();
@@ -265,6 +298,10 @@ internal sealed class MainForm : Form
     private readonly System.Windows.Forms.Timer _statsTimer = new()
     {
         Interval = 1500,
+    };
+    private readonly System.Windows.Forms.Timer _cardLookupTimer = new()
+    {
+        Interval = 300,
     };
 
     private Process? _process;
@@ -299,9 +336,7 @@ internal sealed class MainForm : Form
         KeyPreview = true;
 
         _projectRoot = FindProjectRoot();
-        _pythonPath = _projectRoot is null
-            ? ""
-            : Path.Combine(_projectRoot, ".venv", "Scripts", "python.exe");
+        _pythonPath = ResolvePythonPath(_projectRoot) ?? "";
         _runsRoot = _projectRoot is null
             ? ""
             : Path.Combine(_projectRoot, "runs");
@@ -313,6 +348,11 @@ internal sealed class MainForm : Form
         _launcherSettingsPath = Path.Combine(
             _runsRoot,
             "launcher-settings.json");
+        if (_projectRoot is not null)
+        {
+            _cardNameIndex = CardNameIndex.Load(
+                Path.Combine(_projectRoot, "configs", "card-name-index.json"));
+        }
 
         BuildLayout();
         BindEvents();
@@ -325,12 +365,32 @@ internal sealed class MainForm : Form
         if (_projectRoot is null)
         {
             AppendLog(
-                "未找到项目根目录或 .venv。请把程序放在 SNAP 项目目录内运行。",
+                "未找到项目根目录或 Python。请把程序放在项目内，或设置 "
+                    + "SNAP_PROJECT_ROOT 与 SNAP_PYTHON。",
                 LogKind.Error);
         }
         else
         {
             AppendLog($"项目目录：{_projectRoot}", LogKind.Info);
+            if (!File.Exists(
+                    Path.Combine(
+                        _projectRoot,
+                        "data",
+                        "catalog",
+                        "CURRENT")))
+            {
+                AppendLog(
+                    "未找到活动卡牌目录 data/catalog；请先运行 "
+                        + "catalog-sync，否则新卡牌和完整效果不可用。",
+                    LogKind.Warning);
+            }
+            if (!HasInstalledModelCheckpoint())
+            {
+                AppendLog(
+                    "未找到 runs/models 检查点；模型权重不会随 Git 提交，"
+                        + "请安装模型包并放置对应卡组、策略文件。",
+                    LogKind.Warning);
+            }
         }
     }
 
@@ -519,6 +579,18 @@ internal sealed class MainForm : Form
         _autoClanBounties.AccessibleDescription =
             "保持最多三个联盟任务；每一项完成后领取并补充同类任务。";
         grid.Controls.Add(_autoClanBounties);
+        ConfigureCheckBox(
+            _allowSkillTasks,
+            "允许接取并完成技能任务");
+        _allowSkillTasks.AccessibleDescription =
+            "默认关闭；关闭时完全不接取技能任务。开启后按与普通任务相同的规则参与选择，不额外提高优先级。";
+        grid.Controls.Add(_allowSkillTasks);
+        ConfigureCheckBox(
+            _allowActivateTasks,
+            "允许接取并完成激活任务");
+        _allowActivateTasks.AccessibleDescription =
+            "默认关闭；关闭时完全不接取激活任务。开启后按与普通任务相同的规则参与选择，不额外提高优先级。";
+        grid.Controls.Add(_allowActivateTasks);
         _taskBindingPanel.Dock = DockStyle.Fill;
         _taskBindingPanel.AutoSize = true;
         _taskBindingPanel.BackColor = Color.Transparent;
@@ -582,6 +654,63 @@ internal sealed class MainForm : Form
             "每天 3:05 后，在自动对战启动时或下一局结束时领取免费代币奖励。";
         grid.Controls.Add(_claimTokenRewards);
 
+        ConfigureCheckBox(
+            _claimGoldRewards,
+            "自动领取每日金块奖励");
+        _claimGoldRewards.Checked = true;
+        _claimGoldRewards.AccessibleDescription =
+            "每天 3:05 后，在自动对战启动时或下一局结束时领取 Gold Pass 的免费金块奖励。";
+        grid.Controls.Add(_claimGoldRewards);
+
+        ConfigureCheckBox(
+            _claimLoginRewards,
+            "自动领取活动登录奖励并关闭活动提示");
+        _claimLoginRewards.Checked = true;
+        _claimLoginRewards.AccessibleDescription =
+            "只识别 LoginBonus 活动奖励面板：领取可领取奖励后关闭该面板；不会关闭普通弹窗。";
+        grid.Controls.Add(_claimLoginRewards);
+        var cardLockLabel = FieldLabel("输入卡名加入换卡心愿单；自动监视 03:00 / 11:00 / 19:00 轮换");
+        grid.Controls.Add(cardLockLabel);
+        _cardLockNames.PlaceholderText =
+            "输入一张卡名后按 Enter，例如：黑天鹅";
+        _cardLockNames.BackColor = FieldBackground;
+        _cardLockNames.ForeColor = Foreground;
+        _cardLockNames.BorderStyle = BorderStyle.FixedSingle;
+        _cardLockNames.Dock = DockStyle.Fill;
+        _cardLockNames.Height = 30;
+        _cardLockNames.Margin = new Padding(0, 3, 0, 5);
+        grid.Controls.Add(_cardLockNames);
+        _cardChipsPanel.Dock = DockStyle.Fill;
+        _cardChipsPanel.AutoSize = true;
+        _cardChipsPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _cardChipsPanel.WrapContents = true;
+        _cardChipsPanel.BackColor = Color.Transparent;
+        _cardChipsPanel.Margin = new Padding(0, 2, 0, 6);
+        grid.Controls.Add(_cardChipsPanel);
+        _cardSuggestionList.Height = 142;
+        _cardSuggestionList.Dock = DockStyle.Fill;
+        _cardSuggestionList.Visible = false;
+        _cardSuggestionList.BackColor = FieldBackground;
+        _cardSuggestionList.ForeColor = Foreground;
+        _cardSuggestionList.BorderStyle = BorderStyle.FixedSingle;
+        _cardSuggestionList.IntegralHeight = false;
+        _cardSuggestionList.HorizontalScrollbar = true;
+        _cardSuggestionList.Margin = new Padding(0, 0, 0, 6);
+        grid.Controls.Add(_cardSuggestionList);
+        grid.Controls.SetChildIndex(
+            _cardSuggestionList,
+            grid.Controls.GetChildIndex(_cardLockNames) + 1);
+        _cardSuggestionEmpty.Text = "没有找到相关基础卡";
+        _cardSuggestionEmpty.ForeColor = MutedText;
+        _cardSuggestionEmpty.Dock = DockStyle.Fill;
+        _cardSuggestionEmpty.AutoSize = true;
+        _cardSuggestionEmpty.MaximumSize = new Size(300, 0);
+        _cardSuggestionEmpty.Visible = false;
+        _cardSuggestionEmpty.Margin = new Padding(0, 2, 0, 6);
+        grid.Controls.Add(_cardSuggestionEmpty);
+        grid.Controls.SetChildIndex(
+            _cardSuggestionEmpty,
+            grid.Controls.GetChildIndex(_cardSuggestionList) + 1);
         ConfigureButton(
             _claimCollectionRewardsButton,
             "领取收藏树全部奖励",
@@ -593,6 +722,14 @@ internal sealed class MainForm : Form
         _claimCollectionRewardsButton.AccessibleDescription =
             "领取收藏等级道路上的可用奖励；获得卡牌或变体后自动关闭展示弹窗。";
         grid.Controls.Add(_claimCollectionRewardsButton);
+        ConfigureButton(
+            _claimBattlepassButton,
+            "领取通行证全部箱子",
+            Blue,
+            ColorTranslator.FromHtml("#0F172A"),
+            38);
+        _claimBattlepassButton.Margin = new Padding(0, 2, 0, 10);
+        grid.Controls.Add(_claimBattlepassButton);
         grid.Controls.Add(BuildStatsStrip());
 
         card.Controls.Add(grid);
@@ -1014,7 +1151,11 @@ internal sealed class MainForm : Form
             UpdateReadiness();
             LogClanBountyCompatibilityWarning();
         };
-        _strategyCombo.SelectedIndexChanged += (_, _) => UpdateReadiness();
+        _strategyCombo.SelectedIndexChanged += (_, _) =>
+        {
+            SaveLauncherSettings();
+            UpdateReadiness();
+        };
         _autoClanBounties.CheckedChanged += (_, _) =>
         {
             UpdateTaskBindingVisibility();
@@ -1029,9 +1170,41 @@ internal sealed class MainForm : Form
         _continueButton.Click += (_, _) => RequestContinue();
         _claimCollectionRewardsButton.Click +=
             (_, _) => StartCollectionRewardClaim();
+        _claimBattlepassButton.Click += (_, _) => StartBattlepassClaim();
         _refreshButton.Click += (_, _) => RefreshOptions();
         _clearStatsButton.Click += (_, _) => ClearMatchStats();
         _editPlanButton.Click += (_, _) => EditPlan();
+        _cardLockNames.KeyDown += (_, eventArgs) =>
+        {
+            if (eventArgs.KeyCode == Keys.Enter)
+            {
+                eventArgs.SuppressKeyPress = true;
+                CommitSelectedSuggestion();
+            }
+        };
+        _cardLockNames.TextChanged += (_, _) =>
+        {
+            _cardLookupTimer.Stop();
+            _cardSuggestionList.Visible = false;
+            _cardSuggestionEmpty.Visible = false;
+            var query = _cardLockNames.Text.Trim();
+            var ready = query.Length >= 2
+                || query.Any(character => character > 127);
+            if (ready && _process is null)
+            {
+                _cardLookupTimer.Start();
+            }
+        };
+        _cardLookupTimer.Tick += (_, _) =>
+        {
+            _cardLookupTimer.Stop();
+            if (_process is null && _cardLockNames.Text.Trim().Length > 0)
+            {
+                QueryCardSuggestions();
+            }
+        };
+        _cardSuggestionList.DoubleClick += (_, _) =>
+            CommitSelectedSuggestion();
         _usePlan.CheckedChanged += (_, _) =>
         {
             UpdatePlanSummary();
@@ -1079,8 +1252,26 @@ internal sealed class MainForm : Form
 
     private void OnFormClosing(object? sender, FormClosingEventArgs e)
     {
-        if (_closing || _process is null)
+        if (_closing)
         {
+            return;
+        }
+
+        SaveLauncherSettings();
+        if (_process is null)
+        {
+            _closing = true;
+            try
+            {
+                WriteControlFile(
+                    _stopFile,
+                    "SNAP launcher closed");
+                TryDeleteFile(_pauseFile);
+            }
+            catch (Exception exc)
+            {
+                AppendLog($"写入停止标记失败：{exc.Message}", LogKind.Error);
+            }
             return;
         }
 
@@ -1587,6 +1778,7 @@ internal sealed class MainForm : Form
                 StringComparer.OrdinalIgnoreCase);
             _settings.Plan ??= new LauncherPlanDocument();
             _settings.Plan.Stages ??= [];
+            _settings.DesiredCards ??= [];
             foreach (var stage in _settings.Plan.Stages)
             {
                 if (stage.Goal.Kind is not ("task" or "consume_resource"))
@@ -1599,9 +1791,12 @@ internal sealed class MainForm : Form
                 ? "ai-test"
                 : _settings.LastMode;
             _autoClanBounties.Checked = _settings.TaskModeEnabled;
+            _allowSkillTasks.Checked = _settings.AllowSkillTasks;
+            _allowActivateTasks.Checked = _settings.AllowActivateTasks;
             _usePlan.Checked = _settings.UsePlan;
             UpdateTaskBindingVisibility();
             UpdatePlanSummary();
+            RefreshCardChips();
         }
         catch (Exception exc)
         {
@@ -1618,6 +1813,8 @@ internal sealed class MainForm : Form
     private void UpdateTaskBindingVisibility()
     {
         _taskBindingPanel.Visible = _autoClanBounties.Checked;
+        _allowSkillTasks.Visible = _autoClanBounties.Checked;
+        _allowActivateTasks.Visible = _autoClanBounties.Checked;
     }
 
     private void SaveLauncherSettings()
@@ -1633,7 +1830,15 @@ internal sealed class MainForm : Form
         _lastSelectedMode = mode;
         _settings.Version = 1;
         _settings.LastMode = mode;
+        if (_strategyCombo.SelectedItem is StrategyOption selectedStrategy)
+        {
+            _settings.LastStrategy = selectedStrategy.StrategyId;
+        }
         _settings.TaskModeEnabled = _autoClanBounties.Checked;
+        _settings.AllowSkillTasks =
+            _autoClanBounties.Checked && _allowSkillTasks.Checked;
+        _settings.AllowActivateTasks =
+            _autoClanBounties.Checked && _allowActivateTasks.Checked;
         _settings.UsePlan = _usePlan.Checked;
         _settings.Plan ??= new LauncherPlanDocument();
         var bindings = new Dictionary<string, TaskDeckBindingSetting>(
@@ -1706,6 +1911,10 @@ internal sealed class MainForm : Form
                 ?? _lastSelectedMode;
             var previousStrategy =
                 (_strategyCombo.SelectedItem as StrategyOption)?.StrategyId;
+            if (string.IsNullOrWhiteSpace(previousStrategy))
+            {
+                previousStrategy = _settings.LastStrategy;
+            }
 
             _modeCombo.Items.Clear();
             _modeCombo.Items.AddRange(
@@ -2208,7 +2417,7 @@ internal sealed class MainForm : Form
         {
             var strategyPath = FindStrategyPath(
                 deck.Path,
-                deck.ModelId ?? Path.GetFileNameWithoutExtension(deck.Path));
+                deck.ModelId);
             var strategyId = ReadStrategyId(strategyPath)
                 ?? deck.ModelId
                 ?? Path.GetFileNameWithoutExtension(deck.Path);
@@ -2251,9 +2460,34 @@ internal sealed class MainForm : Form
             }
 
             var model = ChooseModel(models.Where(MatchesStrategy));
-            model ??= ChooseModel(models.Where(item => item.IsGeneralist));
             if (model is null)
             {
+                if (string.Equals(
+                        strategyId,
+                        "arthur-captain-britain",
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    var trainingCheckpoint = FindLatestArthurCheckpoint();
+                    if (trainingCheckpoint is not null)
+                    {
+                        strategies.Add(new StrategyOption
+                        {
+                            DisplayText =
+                                "Arthur Captain Britain  ·  当前训练 best.pt",
+                            Name = deck.Name,
+                            StrategyId = strategyId,
+                            DeckPath = deck.Path,
+                            StrategyPath = null,
+                            CardDefIds = deck.CardDefIds,
+                            ModelId = "arthur-captain-britain",
+                            Checkpoint = trainingCheckpoint,
+                            Usable = true,
+                            LiveUseAllowed = true,
+                            LastWriteTime =
+                                File.GetLastWriteTime(trainingCheckpoint),
+                        });
+                    }
+                }
                 continue;
             }
 
@@ -2277,7 +2511,7 @@ internal sealed class MainForm : Form
             });
         }
 
-        return strategies
+        var result = strategies
             .GroupBy(
                 strategy => NormalizeStrategyKey(strategy.StrategyId),
                 StringComparer.OrdinalIgnoreCase)
@@ -2288,9 +2522,73 @@ internal sealed class MainForm : Form
                         StringComparison.OrdinalIgnoreCase))
                 .ThenByDescending(strategy => strategy.LastWriteTime)
                 .First())
+            .Where(strategy =>
+                !RetiredStrategyKeys.Contains(
+                    NormalizeStrategyKey(strategy.StrategyId)))
             .OrderByDescending(strategy => strategy.LastWriteTime)
             .ThenBy(strategy => strategy.Name, StringComparer.CurrentCulture)
             .ToList();
+        var generalist = models
+            .Where(model =>
+                model.IsGeneralist
+                && model.Usable != false
+                && model.LiveUseAllowed != false
+                && !string.IsNullOrWhiteSpace(model.PreferredCheckpoint)
+                && File.Exists(model.PreferredCheckpoint))
+            .OrderByDescending(model =>
+                Directory.GetLastWriteTime(model.Directory))
+            .FirstOrDefault();
+        var callerDeck = decks.FirstOrDefault(deck =>
+            Path.GetFileName(deck.Path).Equals(
+                "current-deck.json",
+                StringComparison.OrdinalIgnoreCase))
+            ?? decks.FirstOrDefault();
+        if (generalist is not null && callerDeck is not null)
+        {
+            result.Add(new StrategyOption
+            {
+                DisplayText = $"全卡模型  ·  {generalist.Id}",
+                Name = "全卡模型",
+                StrategyId = generalist.ManifestModelId ?? generalist.Id,
+                DeckPath = callerDeck.Path,
+                StrategyPath = null,
+                CardDefIds = callerDeck.CardDefIds,
+                ModelId = generalist.Id,
+                Checkpoint = generalist.PreferredCheckpoint!,
+                Usable = generalist.Usable,
+                LiveUseAllowed = generalist.LiveUseAllowed,
+                PromotionPassed = generalist.PromotionPassed,
+                BlockingReason = generalist.BlockingReason,
+                PerformanceWarning = generalist.PerformanceWarning,
+                EvaluationWinRate = generalist.EvaluationWinRate,
+                LastWriteTime =
+                    Directory.GetLastWriteTime(generalist.Directory),
+            });
+        }
+        return result
+            .OrderByDescending(strategy => strategy.LastWriteTime)
+            .ThenBy(strategy => strategy.Name, StringComparer.CurrentCulture)
+            .ToList();
+    }
+
+    private string? FindLatestArthurCheckpoint()
+    {
+        if (_projectRoot is null)
+        {
+            return null;
+        }
+        var directory = Path.Combine(
+            _projectRoot,
+            "runs",
+            "arthur-captain-britain");
+        if (!Directory.Exists(directory))
+        {
+            return null;
+        }
+        return Directory
+            .EnumerateFiles(directory, "best.pt", SearchOption.AllDirectories)
+            .OrderByDescending(File.GetLastWriteTime)
+            .FirstOrDefault();
     }
 
     private string? ReadStrategyId(string? path)
@@ -2463,14 +2761,14 @@ internal sealed class MainForm : Form
             .ToList();
     }
 
-    private string? FindStrategyPath(string? deckPath, string modelId)
+    private string? FindStrategyPath(string? deckPath, string? modelId)
     {
         if (_projectRoot is null)
         {
             return null;
         }
 
-        var candidates = new List<string>();
+        var candidates = new List<(string Path, bool RequireMatchingDeckId)>();
         if (deckPath is not null)
         {
             var stem = deckPath.EndsWith(
@@ -2484,13 +2782,46 @@ internal sealed class MainForm : Form
                     : Path.Combine(
                         Path.GetDirectoryName(deckPath) ?? "",
                         Path.GetFileNameWithoutExtension(deckPath));
-            candidates.Add(stem + ".strategy.json");
+            candidates.Add((stem + ".strategy.json", false));
         }
-        candidates.Add(Path.Combine(_runsRoot, modelId + ".strategy.json"));
-        candidates.Add(
-            Path.Combine(_runsRoot, "current-deck.strategy.json"));
+        if (!string.IsNullOrWhiteSpace(modelId))
+        {
+            candidates.Add((
+                Path.Combine(_runsRoot, modelId + ".strategy.json"),
+                false));
+        }
+        candidates.Add((
+            Path.Combine(_runsRoot, "current-deck.strategy.json"),
+            true));
 
-        return candidates.FirstOrDefault(File.Exists);
+        foreach (var candidate in candidates)
+        {
+            if (!File.Exists(candidate.Path))
+            {
+                continue;
+            }
+            if (string.IsNullOrWhiteSpace(modelId))
+            {
+                return candidate.Path;
+            }
+            var strategyDeckId = ReadStrategyId(candidate.Path);
+            if (string.IsNullOrWhiteSpace(strategyDeckId))
+            {
+                if (!candidate.RequireMatchingDeckId)
+                {
+                    return candidate.Path;
+                }
+                continue;
+            }
+            if (string.Equals(
+                    NormalizeStrategyKey(strategyDeckId),
+                    NormalizeStrategyKey(modelId),
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return candidate.Path;
+            }
+        }
+        return null;
     }
 
     private void UpdateReadiness()
@@ -2555,6 +2886,337 @@ internal sealed class MainForm : Form
             + (checks > 0
                 ? $"；{checks} 个阶段在 03:00、11:00、19:00 检查"
                 : "；未开启定时检查");
+    }
+
+    private void StartCardLock()
+    {
+        if (_process is not null)
+        {
+            MessageBox.Show(
+                this,
+                "当前有任务正在运行，请先等待或停止它。",
+                "锁定 Card 商店",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+            return;
+        }
+        var names = _settings.DesiredCards
+            .Select(card => card.CardDefId)
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (names.Length == 0 || _projectRoot is null)
+        {
+            MessageBox.Show(
+                this,
+                "请先通过输入框添加至少一张期望锁定的卡牌。",
+                "锁定 Card 商店",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+            return;
+        }
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = _pythonPath,
+            WorkingDirectory = _projectRoot,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+        };
+        startInfo.Environment["PYTHONUTF8"] = "1";
+        foreach (var argument in new[]
+                 {
+                     "-m", "snapbot.cli", "card-lock",
+                     "--glossary",
+                     Path.Combine(_projectRoot, "configs", "snap-glossary.json"),
+                     "--names",
+                 }.Concat(names))
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+        try
+        {
+            var process = new Process
+            {
+                StartInfo = startInfo,
+                EnableRaisingEvents = true,
+            };
+            process.OutputDataReceived += (_, eventArgs) =>
+                QueueProcessLine(eventArgs.Data, false);
+            process.ErrorDataReceived += (_, eventArgs) =>
+                QueueProcessLine(eventArgs.Data, true);
+            process.Exited += (_, _) => QueueProcessExit(process);
+            AppendLog($"锁定 Card 商店：{string.Join("、", names)}", LogKind.Info);
+            _activeProcessName = "卡牌锁定";
+            process.Start();
+            _process = process;
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            SetRunningState(true);
+            SetStatus("锁定卡牌中", Amber);
+        }
+        catch (Exception exc)
+        {
+            _activeProcessName = "";
+            AppendLog($"启动卡牌锁定失败：{exc.Message}", LogKind.Error);
+        }
+    }
+
+    private void StartBattlepassClaim()
+    {
+        if (_process is not null || _projectRoot is null)
+        {
+            return;
+        }
+        if (!ConfirmControlFile(
+                _stopFile,
+                "检测到上次留下的 STOP 文件。清除停止标记并领取通行证箱子吗？")
+            || !ConfirmControlFile(
+                _pauseFile,
+                "检测到 PAUSE 文件。清除暂停标记并领取通行证箱子吗？"))
+        {
+            return;
+        }
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = _pythonPath,
+            WorkingDirectory = _projectRoot,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+        };
+        startInfo.Environment["PYTHONUTF8"] = "1";
+        foreach (var argument in new[]
+                 {
+                     "-m", "snapbot.cli", "claim-battlepass",
+                 })
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+        var process = new Process
+        {
+            StartInfo = startInfo,
+            EnableRaisingEvents = true,
+        };
+        process.OutputDataReceived += (_, eventArgs) =>
+            QueueProcessLine(eventArgs.Data, false);
+        process.ErrorDataReceived += (_, eventArgs) =>
+            QueueProcessLine(eventArgs.Data, true);
+        process.Exited += (_, _) => QueueProcessExit(process);
+        _activeProcessName = "通行证奖励领取";
+        process.Start();
+        _process = process;
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        SetRunningState(true);
+        SetStatus("领取通行证箱子", Amber);
+    }
+
+    private void QueryCardSuggestions()
+    {
+        _cardLookupTimer.Stop();
+        if (_process is not null || _projectRoot is null)
+        {
+            return;
+        }
+        var query = _cardLockNames.Text.Trim();
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return;
+        }
+        var localSuggestions = _cardNameIndex.Search(query);
+        if (localSuggestions.Count == 0)
+        {
+            _cardSuggestionList.Visible = false;
+            _cardSuggestionEmpty.Text = "没有找到相关基础卡";
+            _cardSuggestionEmpty.Visible = true;
+            return;
+        }
+        _cardSuggestionEmpty.Visible = false;
+        _cardSuggestionList.BeginUpdate();
+        try
+        {
+            _cardSuggestionList.Items.Clear();
+            foreach (var suggestion in localSuggestions)
+            {
+                _cardSuggestionList.Items.Add(suggestion);
+            }
+            _cardSuggestionList.SelectedIndex = 0;
+            _cardSuggestionList.Visible = true;
+        }
+        finally
+        {
+            _cardSuggestionList.EndUpdate();
+        }
+        return;
+        try
+        {
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = _pythonPath,
+                WorkingDirectory = _projectRoot,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8,
+            };
+            startInfo.Environment["PYTHONUTF8"] = "1";
+            foreach (var argument in new[]
+                     {
+                         "-m", "snapbot.cli", "card-search",
+                         "--glossary",
+                         Path.Combine(_projectRoot, "configs", "snap-glossary.json"),
+                         "--query", query,
+                     })
+            {
+                startInfo.ArgumentList.Add(argument);
+            }
+            using var process = Process.Start(startInfo)
+                ?? throw new InvalidOperationException("无法启动卡牌查找。");
+            var output = process.StandardOutput.ReadToEnd();
+            var error = process.StandardError.ReadToEnd();
+            process.WaitForExit();
+            if (process.ExitCode != 0)
+            {
+                throw new InvalidOperationException(error.Trim());
+            }
+            using var document = JsonDocument.Parse(output);
+            var suggestions = document.RootElement
+                .EnumerateArray()
+                .Select(item => new CardSuggestion
+                {
+                    CardDefId = ReadString(item, "card_def_id") ?? "",
+                    DisplayName = ReadString(item, "display_name") ?? "",
+                    Score = item.TryGetProperty("score", out var score)
+                        ? score.GetDouble()
+                        : 0,
+                    InCurrentShop =
+                        item.TryGetProperty("in_current_shop", out var current)
+                        && current.GetBoolean(),
+                })
+                .Where(item => item.CardDefId.Length > 0)
+                .ToList();
+            if (suggestions.Count == 0)
+            {
+                _cardSuggestionList.Visible = false;
+                _cardSuggestionEmpty.Visible = true;
+                return;
+            }
+            _cardSuggestionEmpty.Visible = false;
+            _cardSuggestionList.Items.Clear();
+            foreach (var item in suggestions)
+            {
+                _cardSuggestionList.Items.Add(item);
+            }
+            _cardSuggestionList.SelectedIndex = 0;
+            _cardSuggestionList.Visible = true;
+        }
+        catch (Exception exc)
+        {
+            _cardSuggestionList.Visible = false;
+            _cardSuggestionEmpty.Text = $"查找失败：{exc.Message}";
+            _cardSuggestionEmpty.Visible = true;
+        }
+    }
+
+    private void CommitSelectedSuggestion()
+    {
+        if (!_cardSuggestionList.Visible
+            || _cardSuggestionList.SelectedItem is not CardSuggestion selected)
+        {
+            if (_cardLockNames.Text.Trim().Length > 0)
+            {
+                QueryCardSuggestions();
+            }
+            return;
+        }
+        if (!_settings.DesiredCards.Any(card =>
+                string.Equals(
+                    card.CardDefId,
+                    selected.CardDefId,
+                    StringComparison.OrdinalIgnoreCase)))
+        {
+            _settings.DesiredCards.Add(new DesiredCardSetting
+            {
+                CardDefId = selected.CardDefId,
+                DisplayName = selected.DisplayName,
+            });
+        }
+        _cardSuggestionList.Visible = false;
+        _cardSuggestionEmpty.Visible = false;
+        _cardLockNames.Clear();
+        SaveLauncherSettings();
+        RefreshCardChips();
+    }
+
+    private void RefreshCardChips()
+    {
+        _cardChipsPanel.SuspendLayout();
+        try
+        {
+            _cardChipsPanel.Controls.Clear();
+            foreach (var card in _settings.DesiredCards)
+            {
+                var chip = new Panel
+                {
+                    AutoSize = false,
+                    BackColor = ColorTranslator.FromHtml("#1D4ED8"),
+                    Margin = new Padding(0, 2, 7, 2),
+                    Padding = new Padding(8, 3, 3, 3),
+                };
+                var label = new Label
+                {
+                    Text = card.DisplayName == card.CardDefId
+                        ? card.CardDefId
+                        : $"{card.DisplayName}\n{card.CardDefId}",
+                    ForeColor = Foreground,
+                    AutoSize = true,
+                    Margin = new Padding(0, 0, 6, 0),
+                };
+                var remove = new Button
+                {
+                    Text = "×",
+                    Tag = card.CardDefId,
+                    Width = 26,
+                    Height = 26,
+                    FlatStyle = FlatStyle.Flat,
+                    BackColor = ColorTranslator.FromHtml("#334155"),
+                    ForeColor = Foreground,
+                    Padding = Padding.Empty,
+                    Margin = Padding.Empty,
+                    AccessibleName = $"从待锁定清单移除 {card.DisplayName}",
+                };
+                remove.Click += (_, _) =>
+                {
+                    _settings.DesiredCards.RemoveAll(item =>
+                        string.Equals(
+                            item.CardDefId,
+                            card.CardDefId,
+                            StringComparison.OrdinalIgnoreCase));
+                    SaveLauncherSettings();
+                    RefreshCardChips();
+                };
+                chip.Controls.Add(label);
+                chip.Controls.Add(remove);
+                label.Location = new Point(8, 7);
+                remove.Location = new Point(label.Right + 4, 3);
+                chip.Width = remove.Right + 3;
+                chip.Height = Math.Max(34, label.Height + 10);
+                _cardChipsPanel.Controls.Add(chip);
+            }
+        }
+        finally
+        {
+            _cardChipsPanel.ResumeLayout();
+        }
     }
 
     private string? PlanValidationMessage()
@@ -2725,6 +3387,14 @@ internal sealed class MainForm : Form
             {
                 arguments.Add("--claim-token-rewards");
             }
+            if (_claimGoldRewards.Checked)
+            {
+                arguments.Add("--claim-gold-rewards");
+            }
+            if (_claimLoginRewards.Checked)
+            {
+                arguments.Add("--claim-login-rewards");
+            }
         }
         else
         {
@@ -2759,6 +3429,14 @@ internal sealed class MainForm : Form
             if (_claimTokenRewards.Checked)
             {
                 arguments.Add("--claim-token-rewards");
+            }
+            if (_claimGoldRewards.Checked)
+            {
+                arguments.Add("--claim-gold-rewards");
+            }
+            if (_claimLoginRewards.Checked)
+            {
+                arguments.Add("--claim-login-rewards");
             }
             if (_autoClanBounties.Checked)
             {
@@ -3199,8 +3877,14 @@ internal sealed class MainForm : Form
         _claimMissionRewards.Enabled = !running;
         _claimShopRewards.Enabled = !running;
         _claimTokenRewards.Enabled = !running;
+        _claimGoldRewards.Enabled = !running;
+        _claimLoginRewards.Enabled = !running;
+        _cardLockNames.Enabled = !running;
         _claimCollectionRewardsButton.Enabled = !running;
+        _claimBattlepassButton.Enabled = !running;
         _autoClanBounties.Enabled = !running;
+        _allowSkillTasks.Enabled = !running;
+        _allowActivateTasks.Enabled = !running;
         _usePlan.Enabled = !running;
         _editPlanButton.Enabled = !running;
         foreach (var combo in _taskDeckCombos.Values)
@@ -3465,6 +4149,13 @@ internal sealed class MainForm : Form
 
     private static string? FindProjectRoot()
     {
+        var configured = Environment.GetEnvironmentVariable(
+            "SNAP_PROJECT_ROOT");
+        if (!string.IsNullOrWhiteSpace(configured)
+            && IsProjectRoot(configured))
+        {
+            return Path.GetFullPath(configured);
+        }
         var starts = new[]
         {
             AppContext.BaseDirectory,
@@ -3475,14 +4166,7 @@ internal sealed class MainForm : Form
             var directory = new DirectoryInfo(start);
             for (var depth = 0; directory is not null && depth < 10; depth++)
             {
-                if (File.Exists(
-                        Path.Combine(
-                            directory.FullName,
-                            ".venv",
-                            "Scripts",
-                            "python.exe"))
-                    && Directory.Exists(
-                        Path.Combine(directory.FullName, "snapbot")))
+                if (IsProjectRoot(directory.FullName))
                 {
                     return directory.FullName;
                 }
@@ -3491,6 +4175,65 @@ internal sealed class MainForm : Form
         }
         return null;
     }
+
+    private static bool IsProjectRoot(string directory) =>
+        Directory.Exists(Path.Combine(directory, "snapbot"))
+        && (File.Exists(Path.Combine(directory, "pyproject.toml"))
+            || File.Exists(Path.Combine(directory, "requirements.txt")));
+
+    private static string? ResolvePythonPath(string? projectRoot)
+    {
+        var configured = Environment.GetEnvironmentVariable("SNAP_PYTHON");
+        if (!string.IsNullOrWhiteSpace(configured)
+            && File.Exists(configured))
+        {
+            return Path.GetFullPath(configured);
+        }
+        if (projectRoot is null)
+        {
+            return null;
+        }
+        var candidates = new List<string>
+        {
+            Path.Combine(
+                projectRoot,
+                ".venv",
+                "Scripts",
+                "python.exe"),
+            Path.Combine(
+                projectRoot,
+                "venv",
+                "Scripts",
+                "python.exe"),
+        };
+        var virtualEnvironment = Environment.GetEnvironmentVariable(
+            "VIRTUAL_ENV");
+        if (!string.IsNullOrWhiteSpace(virtualEnvironment))
+        {
+            candidates.Add(Path.Combine(
+                virtualEnvironment,
+                "Scripts",
+                "python.exe"));
+        }
+        foreach (var directory in (
+                     Environment.GetEnvironmentVariable("PATH") ?? "")
+                 .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            candidates.Add(Path.Combine(directory.Trim('"'), "python.exe"));
+        }
+        return candidates.FirstOrDefault(File.Exists);
+    }
+
+    private bool HasInstalledModelCheckpoint() =>
+        Directory.Exists(_modelsRoot)
+        && Directory
+            .EnumerateDirectories(_modelsRoot)
+            .Any(directory => Directory
+                .EnumerateFiles(
+                    directory,
+                    "*.pt",
+                    SearchOption.TopDirectoryOnly)
+                .Any());
 
     private enum LogKind
     {

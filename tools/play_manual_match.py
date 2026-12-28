@@ -130,11 +130,11 @@ def main() -> int:
     parser.add_argument("--checkpoint", required=True)
     parser.add_argument(
         "--deck",
-        default="runs/zabu-front-row.deck.json",
+        default="runs/strong-guy.deck.json",
     )
     parser.add_argument(
         "--strategy",
-        default="runs/zabu-front-row.strategy.json",
+        default="runs/strong-guy.strategy.json",
     )
     parser.add_argument("--seed", type=int, default=2026)
     parser.add_argument(

@@ -41,6 +41,7 @@ _WORKER: dict[str, Any] = {}
 _CANDIDATE_ARRAY_KEYS = {
     "candidate_ids",
     "candidate_features",
+    "preview_features",
     "legal_mask",
 }
 MAX_PARALLEL_ROLLOUT_ATTEMPTS = 3

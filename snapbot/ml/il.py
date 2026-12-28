@@ -221,6 +221,7 @@ def train_il(
         "config": config.__dict__,
     }
     if output_dir is not None:
+        result["output_dir"] = str(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
         model.save(output_dir / "last.pt")
         (output_dir / "metrics.json").write_text(json.dumps(result, indent=2), encoding="utf-8")

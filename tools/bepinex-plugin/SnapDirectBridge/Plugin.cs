@@ -9,6 +9,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using App.View;
+using App.Shop.View.CardShopModuleItems;
 using BepInEx;
 using BepInEx.Logging;
 using BepInEx.Unity.IL2CPP;
@@ -17,10 +18,12 @@ using CubeUnity.App.GameMode;
 using CubeUnity.App.State;
 using CubeUnity.App.State.ViewModels;
 using CubeUnity.App.View;
+using CubeUnity.App.View.BattlePass;
 using CubeUnity.Ui;
 using Cube.Common;
 using CubeDef;
 using CubeMission;
+using Cube.Reward;
 using EnhancedUI.EnhancedScroller;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using UnityEngine;
@@ -181,6 +184,10 @@ public sealed class BridgeBehaviour : MonoBehaviour
                 return EndTurn();
             case "UI":
                 return ListButtons();
+            case "CARDSHOP":
+                return DescribeCardShop();
+            case "BATTLEPASSCACHES":
+                return BattlePassCaches();
             case "DIALOGS":
                 return ListDialogs();
             case "OVERLAYS":
@@ -1255,6 +1262,228 @@ public sealed class BridgeBehaviour : MonoBehaviour
         return $"ERR UI path not found: {pathQuery}";
     }
 
+    private static string BattlePassCaches()
+    {
+        var entries = new List<object>();
+        var views = Resources.FindObjectsOfTypeAll<BattlePassLevelView>();
+        for (var index = 0; index < views.Length; index++)
+        {
+            var view = views[index];
+            if (
+                view == null
+                || !view.gameObject.activeInHierarchy
+                || view._Button == null
+                || view._claimed
+                || view._isLocked
+                || !view._isClaimable
+                || !view._Button.IsInteractable()
+            )
+            {
+                continue;
+            }
+            entries.Add(
+                new
+                {
+                    button_id = view._Button.GetInstanceID(),
+                    level = view._level,
+                    path = HierarchyPath(view.transform),
+                }
+            );
+        }
+        return "OK " + JsonSerializer.Serialize(entries);
+    }
+
+    private static string DescribeCardShop()
+    {
+        var typedOffers = new List<object>();
+        var typedViews =
+            Resources.FindObjectsOfTypeAll<BaseCardShopModuleItemView>();
+        for (var index = 0; index < typedViews.Length; index++)
+        {
+            var view = typedViews[index];
+            if (
+                view == null
+                || !view.gameObject.activeInHierarchy
+            )
+            {
+                continue;
+            }
+            var item = view.CardShopModuleItem;
+            var provider = view.CardShopModuleItemDataProvider;
+            var cardReward = item?.RewardData?.TryCast<CardRewardData>();
+            var card = cardReward?.Card;
+            var pinButton = view._PinButtonUnlocked?
+                .GetComponentInChildren<Button>(true);
+            typedOffers.Add(
+                new
+                {
+                    path = HierarchyPath(view.transform),
+                    item_state_guid = item?.ItemStateGuid ?? "",
+                    item_def_id = item?.DefId.Key ?? "",
+                    item_type = item?.ItemType.Key ?? "",
+                    shop_id = item?.ShopId ?? "",
+                    purchased = item?.Purchased ?? false,
+                    frozen = item?.Frozen ?? false,
+                    freezable = item?.IsFreezable ?? false,
+                    is_pinned = provider?.IsPinned?.Value ?? false,
+                    is_pinnable = provider?.IsPinnable?.Value ?? false,
+                    currency_cost = item?.CurrencyCost ?? 0,
+                    card_def_id = card?.CardDefId.Key ?? "",
+                    art_variant_id = card?.ArtVariantDefId.Key ?? "",
+                    is_card_reward = cardReward != null,
+                    reward_data_type =
+                        item?.RewardData?.GetType().Name ?? "",
+                    title_key = item?.TitleLocalizationKey ?? "",
+                    pin_button = view._PinButtonUnlocked != null
+                        && view._PinButtonUnlocked.gameObject.activeInHierarchy
+                        ? HierarchyPath(
+                            view._PinButtonUnlocked.transform
+                        )
+                        : "",
+                    pin_button_id = pinButton != null
+                        ? pinButton.GetInstanceID()
+                        : 0,
+                }
+            );
+        }
+        if (typedOffers.Count > 0)
+        {
+            return "OK " + JsonSerializer.Serialize(typedOffers);
+        }
+        var transforms = Resources.FindObjectsOfTypeAll<Transform>();
+        var offers = new List<object>();
+        for (var index = 0; index < transforms.Length; index++)
+        {
+            var item = transforms[index];
+            if (
+                item == null
+                || !item.gameObject.activeInHierarchy
+                || !item.name.StartsWith(
+                    "DefaultCardShopModuleItemView",
+                    StringComparison.OrdinalIgnoreCase
+                )
+            )
+            {
+                continue;
+            }
+            var path = HierarchyPath(item);
+            if (
+                path.IndexOf(
+                    "MyCardsShopModuleView",
+                    StringComparison.OrdinalIgnoreCase
+                ) < 0
+                || path.IndexOf(
+                    "DefaultCardShopModuleItemView",
+                    StringComparison.OrdinalIgnoreCase
+                ) < 0
+            )
+            {
+                continue;
+            }
+
+            var texts = item
+                .GetComponentsInChildren<TMPro.TMP_Text>(true)
+                .Where(
+                    text =>
+                        text != null
+                        && text.gameObject.activeInHierarchy
+                        && text.enabled
+                        && !string.IsNullOrWhiteSpace(text.text)
+                )
+                .Select(text => text.text)
+                .Distinct()
+                .ToList();
+            var buttons = item
+                .GetComponentsInChildren<Button>(true)
+                .Where(
+                    button =>
+                        button != null
+                        && button.gameObject.activeInHierarchy
+                )
+                .Select(
+                    button => new
+                    {
+                        instance_id = button.GetInstanceID(),
+                        path = HierarchyPath(button.transform),
+                        label = ButtonLabel(button),
+                        interactable = button.IsInteractable(),
+                    }
+                )
+                .ToList();
+            var images = new List<object>();
+            var imageComponents = item
+                .GetComponentsInChildren<UnityEngine.UI.Image>(true);
+            for (var imageIndex = 0; imageIndex < imageComponents.Length; imageIndex++)
+            {
+                var image = imageComponents[imageIndex];
+                if (
+                    image == null
+                    || !image.gameObject.activeInHierarchy
+                )
+                {
+                    continue;
+                }
+                images.Add(
+                    new
+                    {
+                        path = HierarchyPath(image.transform),
+                        sprite = image.sprite != null
+                            ? image.sprite.name
+                            : "",
+                        texture = image.material != null
+                            && image.material.mainTexture != null
+                            ? image.material.mainTexture.name
+                            : "",
+                    }
+                );
+            }
+            var renderers = new List<object>();
+            var rendererComponents =
+                item.GetComponentsInChildren<Renderer>(true);
+            for (var rendererIndex = 0; rendererIndex < rendererComponents.Length; rendererIndex++)
+            {
+                var renderer = rendererComponents[rendererIndex];
+                if (
+                    renderer == null
+                    || !renderer.gameObject.activeInHierarchy
+                )
+                {
+                    continue;
+                }
+                var material = renderer.sharedMaterial;
+                renderers.Add(
+                    new
+                    {
+                        path = HierarchyPath(renderer.transform),
+                        material = material != null ? material.name : "",
+                        texture = material != null
+                            && material.mainTexture != null
+                            ? material.mainTexture.name
+                            : "",
+                    }
+                );
+            }
+            var componentTypes = item
+                .GetComponentsInChildren<Component>(true)
+                .Where(component => component != null)
+                .Select(component => component.GetType().Name)
+                .Distinct()
+                .ToList();
+            offers.Add(
+                new
+                {
+                    path,
+                    texts,
+                    buttons,
+                    images,
+                    renderers,
+                    component_types = componentTypes,
+                }
+            );
+        }
+        return "OK " + JsonSerializer.Serialize(offers);
+    }
+
     private static string ListMissionClaims()
     {
         var buttons = Resources.FindObjectsOfTypeAll<Button>();
@@ -1463,6 +1692,11 @@ public sealed class BridgeBehaviour : MonoBehaviour
                     "tile_base",
                     StringComparison.OrdinalIgnoreCase
                 ) >= 0;
+            var isChapterTile =
+                path.IndexOf(
+                    "tile_chapter_base",
+                    StringComparison.OrdinalIgnoreCase
+                ) >= 0;
             var isWeeklyMilestone =
                 path.IndexOf(
                     "ReactiveWeeklyMissionGroupView",
@@ -1472,7 +1706,7 @@ public sealed class BridgeBehaviour : MonoBehaviour
                     "RewardsAnchor",
                     StringComparison.OrdinalIgnoreCase
                 ) >= 0;
-            if (!isMissionTile && !isWeeklyMilestone)
+            if (!isMissionTile && !isWeeklyMilestone && !isChapterTile)
             {
                 continue;
             }

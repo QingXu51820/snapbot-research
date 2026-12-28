@@ -19,6 +19,7 @@ from snapbot.agents import ComboAgent, GreedyAgent
 from snapbot.cards import Registry, default_registry
 from snapbot.engine.env import MatchConfig, SnapEnv, default_deck
 from snapbot.knowledge.strategy_profiles import StrategyProfiles
+from snapbot.ml.action_preview import ACTION_PREVIEW_FEATURES
 from snapbot.ml.actions import (
     RETREAT_INDEX,
     SNAP_INDEX,
@@ -68,9 +69,9 @@ from snapbot.ml.promotion import (
     paired_benchmark_panel,
     promotion_decision,
 )
-from snapbot.ml.strong_guy_diagnostics import (
-    aggregate_strong_guy_diagnostics,
-    strong_guy_diagnostics_for_match,
+from snapbot.ml.policy_diagnostics import (
+    aggregate_policy_diagnostics,
+    policy_diagnostics_for_match,
 )
 from snapbot.ml.tensorizer import CardVocab, encode_observation
 from snapbot.types import ActionType
@@ -96,7 +97,7 @@ class PPOConfig:
     clip: float = 0.2
     target_kl: float = 0.03
     lr: float = 1e-4
-    min_lr: float = 1e-5
+    min_lr: float = 1e-6
     lr_decay: float = 0.7
     reset_learning_rate: bool = False
     entropy_coef: float = 0.01
@@ -110,6 +111,10 @@ class PPOConfig:
     exam_seeds: tuple[int, ...] = ()
     minimum_training_samples: int = 0
     snapshot_every: int = 0
+    screening_every: int = 20
+    screening_matches: int = 200
+    screening_top_k: int = 4
+    screening_final_matches: int = 400
     eval_every: int = 20
     eval_matches: int = 40
     d_model: int = 128
@@ -120,12 +125,12 @@ class PPOConfig:
     trace_matches: bool = False
     min_retreat_turn: int = 0
     min_snap_turn: int = 0
-    allow_end_turn_with_play: bool = False
+    allow_end_turn_with_play: bool = True
     snap_retreat_only: bool = False
     block_snap: bool = False
-    exploration: float = 0.15
-    learner_temperature: float = 0.5
-    learner_mix: float = 0.1
+    exploration: float = 0.0
+    learner_temperature: float = 1.0
+    learner_mix: float = 0.0
     bc_coef: float = 0.0
     bc_batch: int = 128
     bc_steps_per_update: int = 1
@@ -141,6 +146,9 @@ class PPOConfig:
     gate_matches: int = 1000
     gate_min_gain: float = 0.03
     gate_min_champion_rate: float = 0.55
+    gate_objective: str = "cube_ev"
+    evaluation_patience: int = 5
+    evaluation_patience_start_update: int = 0
     production_floor: dict[str, float] | None = None
     profile_evidence_eligible: bool | None = None
     actual_quota_required: bool | None = None
@@ -189,6 +197,7 @@ def training_contract_blockers(
     snap_retreat_only: bool,
     block_snap: bool = False,
     curriculum: CurriculumConfig,
+    exploration: float = 0.0,
 ) -> tuple[str, ...]:
     blockers: list[str] = []
     if (
@@ -224,6 +233,11 @@ def training_contract_blockers(
             blockers.append(
                 "pure no-Snap cube training requires no active power_floor reward"
             )
+    if exploration > 0.0:
+        blockers.append(
+            "external exploration is off-policy for pure-model PPO; "
+            "sample from the learner distribution instead"
+        )
     return tuple(blockers)
 
 
@@ -233,14 +247,22 @@ def pure_action_ownership_audit(
     snap_retreat_only: bool,
     strategy: Any,
 ) -> tuple[dict[str, Any], tuple[str, ...]]:
-    model_only = bool(block_snap and snap_retreat_only and strategy is None)
+    model_only_full_action = bool(
+        not snap_retreat_only and strategy is None
+    )
+    model_only_no_snap = bool(
+        block_snap and snap_retreat_only and strategy is None
+    )
+    model_only = model_only_full_action or model_only_no_snap
     hybrid_no_snap = bool(
         block_snap and not snap_retreat_only and strategy is not None
     )
     audit = {
         "policy_mode": (
-            "model_only_no_snap"
-            if model_only
+            "model_only_full_action"
+            if model_only_full_action
+            else "model_only_no_snap"
+            if model_only_no_snap
             else "hybrid_no_snap"
             if hybrid_no_snap
             else "other"
@@ -255,10 +277,6 @@ def pure_action_ownership_audit(
     if block_snap and snap_retreat_only and strategy is not None:
         blockers.append(
             "pure no-Snap model must not use a deck strategy for learner actions"
-        )
-    if block_snap and not snap_retreat_only and strategy is None:
-        blockers.append(
-            "pure no-Snap model requires --snap-retreat-only model ownership"
         )
     return audit, tuple(blockers)
 
@@ -357,7 +375,31 @@ def atomic_torch_save(payload: Any, path: Path) -> None:
         raise
 
 
-def atomic_write_text(path: Path, text: str) -> None:
+def _replace_with_retry(
+    source: Path,
+    target: Path,
+    *,
+    timeout_seconds: float,
+    retry_delay: float,
+) -> None:
+    deadline = time.monotonic() + max(0.0, timeout_seconds)
+    while True:
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(min(max(0.0, retry_delay), max(0.0, deadline - time.monotonic())))
+
+
+def atomic_write_text(
+    path: Path,
+    text: str,
+    *,
+    replace_timeout_seconds: float = 120.0,
+    replace_retry_delay: float = 0.25,
+) -> None:
     """Replace a text artifact only after a complete, flushed write."""
 
     path = Path(path)
@@ -368,10 +410,172 @@ def atomic_write_text(path: Path, text: str) -> None:
             handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, path)
+        _replace_with_retry(
+            temporary,
+            path,
+            timeout_seconds=replace_timeout_seconds,
+            retry_delay=replace_retry_delay,
+        )
     except BaseException:
         temporary.unlink(missing_ok=True)
         raise
+
+
+_MONITOR_ROW_FIELDS = (
+    "update",
+    "matches",
+    "samples",
+    "policy_loss",
+    "value_loss",
+    "entropy",
+    "gradient_norm",
+    "approx_kl",
+    "clip_frac",
+    "learning_rate",
+    "train_win_rate",
+    "train_cube_ev",
+    "train_snaps",
+    "train_snap_rate",
+    "train_retreats",
+)
+
+
+def _formal_evaluation_snapshot(gate: Mapping[str, Any]) -> dict[str, Any]:
+    summary: dict[str, Any] = {
+        "update": gate.get("update"),
+        "promoted": bool(gate.get("promoted", False)),
+    }
+    for name in ("pure", "package"):
+        payload = gate.get(name)
+        if not isinstance(payload, Mapping):
+            continue
+        report = payload.get("report")
+        decision = payload.get("decision")
+        report = report if isinstance(report, Mapping) else {}
+        decision = decision if isinstance(decision, Mapping) else {}
+        summary[name] = {
+            "accepted": bool(decision.get("accepted", False)),
+            "reason": decision.get("reason"),
+            "matches": report.get("matches"),
+            "candidate_win_rate": report.get("candidate_win_rate"),
+            "candidate_mean_cubes": report.get("candidate_mean_cubes"),
+            "champion_win_rate": report.get("champion_win_rate"),
+            "champion_mean_cubes": report.get("champion_mean_cubes"),
+            "gain": report.get("gain"),
+            "gain_ci95": list(report.get("gain_ci95") or ()),
+            "behavior_blockers": len(
+                decision.get("behavior_blockers") or ()
+            ),
+        }
+        for key in (
+            "candidate_snaps",
+            "champion_snaps",
+            "candidate_snap_rate",
+            "champion_snap_rate",
+        ):
+            if key in report:
+                summary[name][key] = report[key]
+    return summary
+
+
+def build_metrics_monitor_snapshot(
+    history: Sequence[Mapping[str, Any]],
+    *,
+    seconds: float,
+) -> dict[str, Any]:
+    """Build the small, lock-friendly status file used by live monitors."""
+
+    rows = list(history)
+    recent = [
+        {
+            field: item.get(field)
+            for field in _MONITOR_ROW_FIELDS
+            if field in item
+        }
+        for item in rows[-5:]
+    ]
+    evaluation = None
+    for item in reversed(rows):
+        gate = item.get("gate")
+        if isinstance(gate, Mapping):
+            evaluation = _formal_evaluation_snapshot(gate)
+            break
+    return {
+        "updates": len(rows),
+        "matches": sum(int(item.get("matches") or 0) for item in rows),
+        "learner_decisions": sum(
+            int(item.get("samples") or 0) for item in rows
+        ),
+        "seconds": round(float(seconds), 2),
+        "recent": recent,
+        "last_evaluation": evaluation,
+    }
+
+
+def _write_metrics_monitor_snapshot(
+    output_dir: Path,
+    history: Sequence[Mapping[str, Any]],
+    *,
+    seconds: float,
+) -> None:
+    atomic_write_text(
+        output_dir / "metrics-summary.json",
+        json.dumps(
+            build_metrics_monitor_snapshot(history, seconds=seconds),
+            indent=2,
+        ),
+    )
+
+
+def _append_metrics_history(
+    path: Path,
+    metrics: Mapping[str, Any],
+) -> None:
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(metrics, separators=(",", ":")))
+        handle.write("\n")
+
+
+def _restored_best_score(
+    payload: Mapping[str, Any],
+    *,
+    reset_history: bool,
+) -> tuple[float, float, float] | None:
+    if reset_history:
+        return None
+    best_value = payload.get("best_score")
+    best = tuple(best_value) if best_value else None
+    for item in payload.get("history") or ():
+        evaluation = item.get("eval_vs_greedy")
+        if not isinstance(evaluation, Mapping):
+            continue
+        score = (
+            float(evaluation["mean_cubes"]),
+            float(evaluation["win_rate"]),
+            -float(evaluation["retreats"]),
+        )
+        if _is_better_score(score, best):
+            best = score
+    return best
+
+
+def _merge_resume_metadata(
+    current: Mapping[str, Any],
+    previous: Mapping[str, Any] | None,
+) -> dict[str, Any]:
+    """Keep current provenance while retaining older keys the resume still needs."""
+
+    merged = dict(current)
+    for key, value in (previous or {}).items():
+        merged.setdefault(key, value)
+    return merged
+
+
+def _is_better_score(
+    score: tuple[float, float, float],
+    current: tuple[float, float, float] | None,
+) -> bool:
+    return current is None or score > current
 
 
 def apply_terminal_reward(session, *, cube_weight: float) -> None:
@@ -436,6 +640,57 @@ def evaluation_due(
     )
 
 
+def screening_panel_seed(*, validation_seed: int, update: int) -> int:
+    """Use a fresh deterministic panel for each intermediate screening point."""
+
+    return validation_seed * 1_000_003 + int(update) * 97 + 17
+
+
+def _restored_non_promotions(
+    payload: Mapping[str, Any],
+    *,
+    reset_history: bool,
+) -> int:
+    if reset_history:
+        return 0
+    stored = payload.get("consecutive_non_promotions")
+    if isinstance(stored, int) and stored >= 0:
+        return stored
+    count = 0
+    for gate in reversed(payload.get("gates") or ()):
+        if bool(gate.get("promoted", False)):
+            break
+        count += 1
+    return count
+
+
+def _next_non_promotions(current: int, *, promoted: bool) -> int:
+    return 0 if promoted else max(0, int(current)) + 1
+
+
+def _patience_active(*, update: int, start_update: int) -> bool:
+    return start_update <= 0 or int(update) >= int(start_update)
+
+
+def _retain_screening_candidates(
+    existing: Sequence[Mapping[str, Any]],
+    candidate: Mapping[str, Any],
+    *,
+    top_k: int,
+) -> list[dict[str, Any]]:
+    rows = [dict(row) for row in (*existing, candidate)]
+    rows.sort(
+        key=lambda row: (
+            float(row.get("cube_gain", float("-inf"))),
+            float(row.get("candidate_mean_cubes", float("-inf"))),
+            float(row.get("candidate_win_rate", float("-inf"))),
+            int(row.get("update", 0)),
+        ),
+        reverse=True,
+    )
+    return rows[: max(1, int(top_k))]
+
+
 def matching_rollout_sample_counts(
     history: list[dict[str, Any]],
     *,
@@ -493,6 +748,20 @@ def resolve_promotion_seeds(
         validation_seed + offset
     for offset in (1, 2, 3, 4)
     )
+
+
+def gate_panel_seeds(
+    *,
+    validation_seed: int,
+    promotion_seeds: tuple[int, ...],
+    update: int,
+    final_update: int,
+) -> tuple[int, ...]:
+    """Use fresh reproducible seeds for interim gates and held-out seeds at the end."""
+
+    if update >= final_update:
+        return tuple(promotion_seeds)
+    return (validation_seed * 1_000_003 + int(update),)
 
 
 def _evaluation_splits_for_run(
@@ -916,6 +1185,19 @@ def _compact_observation(
             sample["candidate_features"],
             dtype=np.float16,
         ),
+        "preview_features": np.asarray(
+            sample.get(
+                "preview_features",
+                np.zeros(
+                    (
+                        len(sample["candidate_ids"]),
+                        ACTION_PREVIEW_FEATURES,
+                    ),
+                    dtype=np.float16,
+                ),
+            ),
+            dtype=np.float16,
+        ),
         "legal_mask": np.asarray(sample["legal_mask"], dtype=np.bool_),
     }
 
@@ -982,10 +1264,8 @@ def _finalize_match_session(session: _MatchSession) -> dict[str, Any]:
         if state is not None
         else {}
     )
-    diagnostics = strong_guy_diagnostics_for_match(
-        state,
-        events=getattr(state, "log", ()) if state is not None else (),
-        action_metrics={
+    diagnostics = policy_diagnostics_for_match(
+        {
             "end_turn_with_play": session.end_turn_with_play,
             "unspent_energy_with_play": session.unspent_energy_with_play,
             "illegal_actions": 0,
@@ -994,7 +1274,7 @@ def _finalize_match_session(session: _MatchSession) -> dict[str, Any]:
                 for item in session.decision_debug
                 if not item.get("accepted", True)
             ),
-        },
+        }
     )
     terminal = terminal_cube_target(state)
     win = (
@@ -1011,6 +1291,11 @@ def _finalize_match_session(session: _MatchSession) -> dict[str, Any]:
         "cubes": state.cubes if state else 0,
         "finished": session.finished,
         "retreat_player": state.retreat_player if state else None,
+        "snaps": (
+            [int(player.snaps) for player in state.players]
+            if state is not None
+            else [0, 0]
+        ),
         "deck": list(session.opponent_deck),
         "training_deck": list(session.training_deck),
         "opponent_deck": list(session.opponent_deck),
@@ -1034,7 +1319,7 @@ def _finalize_match_session(session: _MatchSession) -> dict[str, Any]:
         "location_triplet": list(session.location_triplet),
         "strategy": strategy,
         "card_uses": card_uses,
-        "strong_guy_diagnostics": diagnostics,
+        "policy_diagnostics": diagnostics,
     }
     finalized = {
         "match": match,
@@ -1279,13 +1564,16 @@ def collect_update(
                     "category",
                     opponent_category(key),
                 )
-                setattr(opponent, "_league_key", key)
-                setattr(opponent, "_league_class", category)
-                setattr(
-                    opponent,
-                    "_league_is_fallback",
-                    bool(getattr(league_opponent, "is_fallback", False)),
-                )
+                try:
+                    setattr(opponent, "_league_key", key)
+                    setattr(opponent, "_league_class", category)
+                    setattr(
+                        opponent,
+                        "_league_is_fallback",
+                        bool(getattr(league_opponent, "is_fallback", False)),
+                    )
+                except (AttributeError, TypeError):
+                    pass
             if hasattr(opponent, "reset"):
                 opponent.reset()
             action_expert = (
@@ -2633,6 +2921,54 @@ def adapt_learning_rate(
     }
 
 
+class _SplitActorOptimizer:
+    """Step the existing actor optimizer and the isolated preview optimizer."""
+
+    def __init__(self, main, preview):
+        self.main = main
+        self.preview = preview
+
+    @property
+    def param_groups(self):
+        return [*self.main.param_groups, *self.preview.param_groups]
+
+    def zero_grad(self, *args, **kwargs):
+        self.main.zero_grad(*args, **kwargs)
+        self.preview.zero_grad(*args, **kwargs)
+
+    def step(self, *args, **kwargs):
+        self.main.step(*args, **kwargs)
+        self.preview.step(*args, **kwargs)
+
+
+def _optimizer_state_compatible(optimizer, payload: Mapping[str, Any]) -> bool:
+    """Check tensor moments against current parameter shapes before loading."""
+
+    if not isinstance(payload, Mapping):
+        return False
+    saved_groups = payload.get("param_groups") or ()
+    current_groups = optimizer.param_groups
+    if len(saved_groups) != len(current_groups):
+        return False
+    state = payload.get("state") or {}
+    for current, saved_group in zip(current_groups, saved_groups):
+        current_ids = list(current.get("params", ()))
+        saved_ids = list(saved_group.get("params", ()))
+        if len(current_ids) != len(saved_ids):
+            return False
+        for current_id, saved_id in zip(current_ids, saved_ids):
+            saved = state.get(saved_id) or state.get(str(saved_id)) or {}
+            parameter = current_id
+            for value in saved.values():
+                if (
+                    hasattr(value, "shape")
+                    and len(value.shape) > 0
+                    and tuple(value.shape) != tuple(parameter.shape)
+                ):
+                    return False
+    return True
+
+
 def train_critic(
     critic,
     optimizer,
@@ -2874,9 +3210,18 @@ def train_ppo(
         snap_retreat_only=config.snap_retreat_only,
         block_snap=config.block_snap,
         curriculum=config.curriculum,
+        exploration=config.exploration,
     )
     if contract_blockers:
         raise ValueError("; ".join(contract_blockers))
+    if config.gate_objective not in {"cube_ev", "win_rate"}:
+        raise ValueError("gate_objective must be cube_ev or win_rate")
+    if config.evaluation_patience < 0:
+        raise ValueError("evaluation_patience cannot be negative")
+    if config.evaluation_patience_start_update < 0:
+        raise ValueError(
+            "evaluation_patience_start_update cannot be negative"
+        )
     ownership_audit, ownership_blockers = pure_action_ownership_audit(
         block_snap=config.block_snap,
         snap_retreat_only=config.snap_retreat_only,
@@ -2926,6 +3271,17 @@ def train_ppo(
         raise ValueError("bc_steps_per_update must be positive")
     if config.snapshot_every < 0:
         raise ValueError("snapshot_every cannot be negative")
+    if config.screening_every < 0:
+        raise ValueError("screening_every cannot be negative")
+    if config.screening_every > 0 and config.screening_matches < 2:
+        raise ValueError("screening_matches must be at least 2")
+    if config.screening_top_k < 1:
+        raise ValueError("screening_top_k must be positive")
+    if (
+        config.screening_every > 0
+        and config.screening_final_matches < 2
+    ):
+        raise ValueError("screening_final_matches must be at least 2")
     registry = registry or default_registry()
     resume_payload = (
         torch.load(
@@ -2982,10 +3338,29 @@ def train_ppo(
             model,
             warm_payload["state_dict"],
         )
-    optimiser = torch.optim.AdamW(
-        model.parameters(),
+    main_parameters = [
+        parameter
+        for name, parameter in model.named_parameters()
+        if not name.startswith("preview_proj.")
+    ]
+    preview_parameters = [
+        parameter
+        for name, parameter in model.named_parameters()
+        if name.startswith("preview_proj.")
+    ]
+    main_optimiser = torch.optim.AdamW(
+        main_parameters,
         lr=config.lr,
         weight_decay=1e-4,
+    )
+    preview_optimiser = torch.optim.AdamW(
+        preview_parameters,
+        lr=config.lr,
+        weight_decay=1e-4,
+    )
+    optimiser = _SplitActorOptimizer(
+        main_optimiser,
+        preview_optimiser,
     )
     config.league.pfsp_floor = config.pfsp_floor
     league = League(
@@ -3079,6 +3454,8 @@ def train_ppo(
     best_score: tuple[float, float, float] | None = None
     run_best_score: tuple[float, float, float] | None = None
     gates: list[dict[str, Any]] = []
+    screening_candidates: list[dict[str, Any]] = []
+    consecutive_non_promotions = 0
     critic_samples_seen = 0
     critic_active = False
     deck_stats: dict[str, dict[str, list[float]]] = {}
@@ -3092,6 +3469,10 @@ def train_ppo(
     ]
     stage_location_counts = {
         def_id: 0 for def_id in sampled_location_ids
+    }
+    stage_location_performance = {
+        def_id: {"matches": 0, "outcome": 0.0, "cubes": 0.0}
+        for def_id in sampled_location_ids
     }
     training_card_ids = sorted(
         {
@@ -3167,18 +3548,75 @@ def train_ppo(
         added_parameters = [
             key for key in model.state_dict() if key not in previous_state
         ]
+        added_main_parameters = [
+            key
+            for key in added_parameters
+            if not key.startswith("preview_proj.")
+        ]
         load_compatible_state_dict(model, previous_state)
-        if payload.get("optimizer") and not added_parameters:
-            optimiser.load_state_dict(payload["optimizer"])
+        preview_shape_changed = any(
+            key.startswith("preview_proj.")
+            and key in previous_state
+            and tuple(previous_state[key].shape)
+            != tuple(model.state_dict()[key].shape)
+            for key in model.state_dict()
+        )
+        main_optimizer_restored = bool(
+            payload.get("optimizer")
+            and not added_main_parameters
+            and _optimizer_state_compatible(
+                main_optimiser,
+                payload["optimizer"],
+            )
+        )
+        if main_optimizer_restored:
+            main_optimiser.load_state_dict(payload["optimizer"])
+        preview_optimizer_restored = False
+        if (
+            payload.get("preview_optimizer")
+            and _optimizer_state_compatible(
+                preview_optimiser,
+                payload["preview_optimizer"],
+            )
+        ):
+            try:
+                preview_optimiser.load_state_dict(
+                    payload["preview_optimizer"]
+                )
+                preview_optimizer_restored = True
+            except ValueError:
+                # Input-width expansion pads old weights with zeros, while
+                # Adam moments depend on the old width. Start only the small
+                # preview optimizer fresh and preserve the main actor state.
+                preview_optimiser = torch.optim.AdamW(
+                    preview_parameters,
+                    lr=config.lr,
+                    weight_decay=1e-4,
+                )
+                optimiser.preview = preview_optimiser
         if config.reset_learning_rate:
             for group in optimiser.param_groups:
                 group["lr"] = config.lr
         elif optimiser.param_groups:
             config.lr = float(optimiser.param_groups[0]["lr"])
+        if (
+            not preview_optimizer_restored
+            and preview_optimiser.param_groups
+        ):
+            preview_optimiser.param_groups[0]["lr"] = config.lr
         training_metadata["resume_added_parameters"] = added_parameters
+        training_metadata[
+            "main_optimizer_restored"
+        ] = main_optimizer_restored
         training_metadata["optimizer_reset_for_new_parameters"] = bool(
-            added_parameters
+            added_main_parameters or not main_optimizer_restored
         )
+        training_metadata[
+            "preview_optimizer_restored"
+        ] = preview_optimizer_restored
+        training_metadata[
+            "preview_input_width_changed"
+        ] = bool(preview_shape_changed)
         if critic is not None and payload.get("critic_state_dict"):
             load_compatible_state_dict(
                 critic,
@@ -3209,9 +3647,25 @@ def train_ppo(
             ),
             default=0,
         )
-        best = payload.get("best_score")
-        best_score = tuple(best) if best else None
+        best_score = _restored_best_score(
+            payload,
+            reset_history=config.reset_history,
+        )
+        run_best_score = best_score
         gates = list(payload.get("gates", ()))
+        screening_candidates = list(
+            payload.get("screening_candidates", ())
+        )
+        consecutive_non_promotions = _restored_non_promotions(
+            payload,
+            reset_history=config.reset_history,
+        )
+        if (
+            config.evaluation_patience_start_update > 0
+            and completed_updates
+            < config.evaluation_patience_start_update
+        ):
+            consecutive_non_promotions = 0
         critic_samples_seen = int(payload.get("critic_samples_seen", 0))
         critic_active = bool(payload.get("critic_active", False))
         deck_stats = {
@@ -3227,7 +3681,22 @@ def train_ppo(
         ).items():
             if str(def_id) in stage_location_counts:
                 stage_location_counts[str(def_id)] = int(count)
-        training_metadata.update(payload.get("metadata") or {})
+        for def_id, stats in (
+            payload.get("stage_location_performance") or {}
+        ).items():
+            if str(def_id) not in stage_location_performance:
+                continue
+            if not isinstance(stats, Mapping):
+                continue
+            stage_location_performance[str(def_id)] = {
+                "matches": int(stats.get("matches", 0) or 0),
+                "outcome": float(stats.get("outcome", 0.0) or 0.0),
+                "cubes": float(stats.get("cubes", 0.0) or 0.0),
+            }
+        training_metadata = _merge_resume_metadata(
+            training_metadata,
+            payload.get("metadata"),
+        )
         if config.reset_history:
             training_metadata["reset_history"] = True
             training_metadata["reset_history_source"] = {
@@ -3240,13 +3709,20 @@ def train_ppo(
             history = []
             completed_updates = 0
             best_score = None
+            run_best_score = None
             gates = []
+            screening_candidates = []
+            consecutive_non_promotions = 0
             critic_samples_seen = 0
             critic_active = False
             deck_stats = {}
             last_stage_gate = None
             stage_location_counts = {
                 def_id: 0 for def_id in sampled_location_ids
+            }
+            stage_location_performance = {
+                def_id: {"matches": 0, "outcome": 0.0, "cubes": 0.0}
+                for def_id in sampled_location_ids
             }
         previous_stage_config = (
             (payload.get("config") or {}).get("curriculum") or {}
@@ -3281,6 +3757,10 @@ def train_ppo(
             stage_location_counts = {
                 def_id: 0 for def_id in sampled_location_ids
             }
+            stage_location_performance = {
+                def_id: {"matches": 0, "outcome": 0.0, "cubes": 0.0}
+                for def_id in sampled_location_ids
+            }
         current_location_pool = (
             None
             if config.training_locations is None
@@ -3300,6 +3780,10 @@ def train_ppo(
         if location_pool_changed and stage_location_counts:
             stage_location_counts = {
                 def_id: 0 for def_id in sampled_location_ids
+            }
+            stage_location_performance = {
+                def_id: {"matches": 0, "outcome": 0.0, "cubes": 0.0}
+                for def_id in sampled_location_ids
             }
             training_metadata["resume_location_pool_changed"] = True
         if payload.get("rng_state") and not config.reset_history:
@@ -3353,7 +3837,8 @@ def train_ppo(
             "model_config": model.config.__dict__,
             "state_dict": model.state_dict(),
             "vocabulary": model.vocabulary_metadata(),
-            "optimizer": optimiser.state_dict(),
+            "optimizer": main_optimiser.state_dict(),
+            "preview_optimizer": preview_optimiser.state_dict(),
             "critic_config": (
                 model.config.__dict__ if critic is not None else None
             ),
@@ -3369,12 +3854,15 @@ def train_ppo(
             "league": league.state_dict(),
             "history": history,
             "gates": gates,
+            "screening_candidates": screening_candidates,
+            "consecutive_non_promotions": consecutive_non_promotions,
             "best_score": best_score,
             "critic_samples_seen": critic_samples_seen,
             "critic_active": critic_active,
             "deck_stats": deck_stats,
             "last_stage_gate": last_stage_gate,
             "stage_location_counts": stage_location_counts,
+            "stage_location_performance": stage_location_performance,
             "metadata": training_metadata,
             "rng_state": rng.getstate(),
             "numpy_rng_state": np.random.get_state(),
@@ -3510,10 +3998,11 @@ def train_ppo(
         last_stage_gate = gate
         return gate
 
-    def candidate_factory(package_strategy=None):
+    def candidate_factory(package_strategy=None, candidate_model=None):
+        candidate_model = candidate_model or model
         if config.snap_retreat_only and package_strategy is None:
             return lambda: SnapRetreatAgent(
-                model,
+                candidate_model,
                 registry=registry,
                 device=config.device,
                 deterministic=True,
@@ -3522,7 +4011,7 @@ def train_ppo(
             )
         if package_strategy is not None:
             return lambda: ConfidenceHybridAgent(
-                model,
+                candidate_model,
                 registry=registry,
                 strategy=package_strategy,
                 device=config.device,
@@ -3531,7 +4020,7 @@ def train_ppo(
                 profiles=profiles,
             )
         return lambda: PolicyAgent(
-            model,
+            candidate_model,
             registry=registry,
             device=config.device,
             deterministic=True,
@@ -3589,6 +4078,113 @@ def train_ppo(
             )
         return result
 
+    def gate_panel_inputs():
+        materialized = (
+            league.materialize_library_split(
+                opponent_library,
+                "validation",
+                registry=registry,
+                device=opponent_agent_device(config),
+                profiles=profiles,
+            )
+            if opponent_library is not None
+            else []
+        )
+        if materialized:
+            return (
+                [
+                    (entry.key, lambda agent=agent: agent)
+                    for entry, agent in materialized
+                ],
+                [entry.deck for entry, _agent in materialized],
+            )
+        return benchmark_factories(), opponent_decks or [deck]
+
+    def record_screening_candidate(
+        update: int,
+        report: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        nonlocal screening_candidates
+        compact_report = {
+            "matches": int(report.get("matches", 0)),
+            "seeds": list(report.get("seeds") or ()),
+            "candidate_win_rate": float(
+                report.get("candidate_win_rate", 0.0)
+            ),
+            "champion_win_rate": float(
+                report.get("champion_win_rate", 0.0)
+            ),
+            "candidate_mean_cubes": float(
+                report.get("candidate_mean_cubes", 0.0)
+            ),
+            "champion_mean_cubes": float(
+                report.get("champion_mean_cubes", 0.0)
+            ),
+            "cube_gain": float(report.get("cube_gain", 0.0)),
+            "cube_gain_ci95": list(
+                report.get("cube_gain_ci95") or (0.0, 0.0)
+            ),
+        }
+        snapshot_path = output_dir / f"screening-{update:06d}.pt"
+        candidate_row = {
+            "update": int(update),
+            "path": str(snapshot_path),
+            **compact_report,
+        }
+        previous_paths = {
+            str(Path(row["path"]).resolve())
+            for row in screening_candidates
+            if row.get("path")
+        }
+        screening_candidates = _retain_screening_candidates(
+            screening_candidates,
+            candidate_row,
+            top_k=config.screening_top_k,
+        )
+        retained_paths = {
+            str(Path(row["path"]).resolve())
+            for row in screening_candidates
+            if row.get("path")
+        }
+        retained = str(snapshot_path.resolve()) in retained_paths
+        if retained:
+            atomic_torch_save(
+                {
+                    "schema_version": 1,
+                    "update": int(update),
+                    "state_dict": model.state_dict(),
+                    "model_config": model.config.__dict__,
+                    "vocabulary": model.vocabulary_metadata(),
+                    "screening": compact_report,
+                },
+                snapshot_path,
+            )
+        for path_text in sorted(previous_paths - retained_paths):
+            Path(path_text).unlink(missing_ok=True)
+        history_row = {
+            "update": int(update),
+            "retained": retained,
+            **compact_report,
+        }
+        _append_metrics_history(
+            output_dir / "screening-history.jsonl",
+            history_row,
+        )
+        atomic_write_text(
+            output_dir / "screening.json",
+            json.dumps(
+                {
+                    "top_k": config.screening_top_k,
+                    "screening_every": config.screening_every,
+                    "screening_matches": config.screening_matches,
+                    "candidates": screening_candidates,
+                    "last": history_row,
+                },
+                indent=2,
+            ),
+        )
+        return history_row
+
     def opponent_deck_weight(candidate: list[str]) -> float:
         key = "|".join(sorted(candidate))
         outcomes = deck_stats.get(key, {}).get("outcomes", ())
@@ -3601,6 +4197,7 @@ def train_ppo(
         return weight
 
     started = time.time()
+    stopped_for_patience = False
     run_sample_counts = matching_rollout_sample_counts(
         history,
         matches_per_update=config.matches_per_update,
@@ -3728,6 +4325,17 @@ def train_ppo(
                 if match["winner"] == 1
                 else 0.0
             )
+            for def_id in match.get("location_triplet", ()):
+                spec = registry.try_location(str(def_id))
+                if (
+                    spec is None
+                    or spec.def_id not in stage_location_performance
+                ):
+                    continue
+                location_stats = stage_location_performance[spec.def_id]
+                location_stats["matches"] += 1
+                location_stats["outcome"] += outcome
+                location_stats["cubes"] += cube
             box["outcomes"] = (box["outcomes"] + [outcome])[-32:]
             box["cubes"] = (box["cubes"] + [cube])[-32:]
 
@@ -3856,6 +4464,14 @@ def train_ppo(
             for m in rollout["matches"]
             if m["winner"] is not None
         )
+        train_snaps = sum(
+            int((m.get("snaps") or (0, 0))[0])
+            for m in rollout["matches"]
+        )
+        opponent_snaps = sum(
+            int((m.get("snaps") or (0, 0))[1])
+            for m in rollout["matches"]
+        )
         rollout_arrays = rollout["arrays"]
         input_tokens_per_sample = int(
             rollout_arrays["token_ids"].shape[1]
@@ -3876,6 +4492,12 @@ def train_ppo(
                 "matches": len(rollout["matches"]),
                 "train_win_rate": wins / max(1, decided),
                 "train_cube_ev": cube_delta / max(1, len(rollout["matches"])),
+                "train_snaps": train_snaps,
+                "train_snap_rate": train_snaps / max(
+                    1,
+                    len(rollout["matches"]),
+                ),
+                "opponent_train_snaps": opponent_snaps,
                 "train_retreats": sum(
                     m["retreat_player"] == 0
                     for m in rollout["matches"]
@@ -3890,7 +4512,7 @@ def train_ppo(
                     for m in rollout["matches"]
                     if m.get("opponent_is_fallback")
                 ),
-                "strong_guy_diagnostics": aggregate_strong_guy_diagnostics(
+                "policy_diagnostics": aggregate_policy_diagnostics(
                     rollout["matches"]
                 ),
                 "strategy_metrics": rollout.get(
@@ -3911,6 +4533,7 @@ def train_ppo(
             }
         )
         best_update_payload: dict[str, Any] | None = None
+        stop_for_patience = False
         if (
             not value_only
             and evaluation_due(
@@ -3989,7 +4612,7 @@ def train_ppo(
                 float(evaluation["win_rate"]),
                 -float(evaluation["retreats"]),
             )
-            if run_best_score is None or score > run_best_score:
+            if _is_better_score(score, run_best_score):
                 run_best_score = score
                 best_score = score
                 best_update_payload = {
@@ -4002,40 +4625,20 @@ def train_ppo(
                     "eval_vs_greedy": evaluation,
                 }
             if config.gate_matches >= 2:
-                gate_library_materialized = (
-                    league.materialize_library_split(
-                        opponent_library,
-                        "validation",
-                        registry=registry,
-                        device=opponent_agent_device(config),
-                        profiles=profiles,
-                    )
-                    if opponent_library is not None
-                    else []
+                benchmarks, gate_decks = gate_panel_inputs()
+                panel_seeds = gate_panel_seeds(
+                    validation_seed=validation_seed,
+                    promotion_seeds=promotion_seeds,
+                    update=update,
+                    final_update=completed_updates + config.updates,
                 )
-                if gate_library_materialized:
-                    benchmarks = [
-                        (entry.key, lambda agent=agent: agent)
-                        for entry, agent in gate_library_materialized
-                    ]
-                    gate_decks = [
-                        entry.deck
-                        for entry, _agent in gate_library_materialized
-                    ]
-                else:
-                    benchmarks = benchmark_factories()
-                    gate_decks = opponent_decks or [deck]
                 pure_report = paired_benchmark_panel(
                     candidate_factory=candidate_factory(),
                     champion_factory=champion_factory(),
                     benchmarks=benchmarks,
                     matches=config.gate_matches,
-                    seed=validation_seed,
-                    additional_seeds=(
-                        promotion_seeds
-                        if step == config.updates
-                        else ()
-                    ),
+                    seed=panel_seeds[0],
+                    additional_seeds=panel_seeds[1:],
                     deck=deck,
                     opponent_decks=gate_decks,
                     candidate_decks=evaluation_decks or [deck],
@@ -4051,6 +4654,7 @@ def train_ppo(
                     min_champion_rate=config.gate_min_champion_rate,
                     pure_no_snap=config.block_snap,
                     production_floor=config.production_floor,
+                    objective=config.gate_objective,
                 )
                 package_report = pure_report
                 package_decision = pure_decision
@@ -4060,12 +4664,8 @@ def train_ppo(
                         champion_factory=champion_factory(strategy),
                         benchmarks=benchmarks,
                         matches=config.gate_matches,
-                        seed=validation_seed,
-                        additional_seeds=(
-                            promotion_seeds
-                            if step == config.updates
-                            else ()
-                        ),
+                        seed=panel_seeds[0],
+                        additional_seeds=panel_seeds[1:],
                         deck=deck,
                         opponent_decks=gate_decks,
                         candidate_decks=evaluation_decks or [deck],
@@ -4082,6 +4682,7 @@ def train_ppo(
                         min_gain=config.gate_min_gain,
                         min_champion_rate=config.gate_min_champion_rate,
                         production_floor=config.production_floor,
+                        objective=config.gate_objective,
                     )
                 gate = {
                     "update": update,
@@ -4098,6 +4699,37 @@ def train_ppo(
                         and package_decision["accepted"]
                     ),
                 }
+                patience_active = _patience_active(
+                    update=update,
+                    start_update=(
+                        config.evaluation_patience_start_update
+                    ),
+                )
+                if patience_active:
+                    consecutive_non_promotions = _next_non_promotions(
+                        consecutive_non_promotions,
+                        promoted=gate["promoted"],
+                    )
+                else:
+                    consecutive_non_promotions = 0
+                patience_exhausted = bool(
+                    config.evaluation_patience > 0
+                    and patience_active
+                    and consecutive_non_promotions
+                    >= config.evaluation_patience
+                )
+                metrics["evaluation_patience"] = {
+                    "limit": config.evaluation_patience,
+                    "start_update": (
+                        config.evaluation_patience_start_update
+                    ),
+                    "active": patience_active,
+                    "consecutive_non_promotions": (
+                        consecutive_non_promotions
+                    ),
+                    "exhausted": patience_exhausted,
+                }
+                stop_for_patience = patience_exhausted
                 if gate["promoted"]:
                     champion.load_state_dict(model.state_dict())
                     champion.eval()
@@ -4110,6 +4742,60 @@ def train_ppo(
                     json.dumps(compact_gate, indent=2),
                     encoding="utf-8",
                 )
+        screening_due = bool(
+            not value_only
+            and config.screening_every > 0
+            and config.screening_matches >= 2
+            and update % config.screening_every == 0
+            and not evaluation_due(
+                update=update,
+                final_update=completed_updates + config.updates,
+                eval_every=config.eval_every,
+            )
+        )
+        if (
+            config.phase_log
+            and config.screening_every > 0
+            and update % config.screening_every == 0
+        ):
+            print(
+                f"update {update}: screening due={screening_due} "
+                f"value_only={value_only} "
+                f"evaluation_due={evaluation_due(update=update, final_update=completed_updates + config.updates, eval_every=config.eval_every)}",
+                flush=True,
+            )
+        if screening_due:
+            if config.phase_log:
+                print(f"update {update}: screening start", flush=True)
+            screening_benchmarks, screening_decks = gate_panel_inputs()
+            screening_report = paired_benchmark_panel(
+                candidate_factory=candidate_factory(),
+                champion_factory=champion_factory(),
+                benchmarks=screening_benchmarks,
+                matches=config.screening_matches,
+                seed=screening_panel_seed(
+                    validation_seed=validation_seed,
+                    update=update,
+                ),
+                deck=deck,
+                opponent_decks=screening_decks,
+                candidate_decks=evaluation_decks or [deck],
+                registry=registry,
+                location_pool=config.training_locations,
+                min_retreat_turn=config.min_retreat_turn,
+                min_snap_turn=config.min_snap_turn,
+                allow_end_turn_with_play=config.allow_end_turn_with_play,
+            )
+            metrics["screening"] = record_screening_candidate(
+                update,
+                screening_report,
+            )
+            if config.phase_log:
+                print(
+                    f"update {update}: screening done "
+                    f"gain={metrics['screening'].get('cube_gain', 0.0):.3f}",
+                    flush=True,
+                )
         history.append(metrics)
         stage_gate = write_stage_artifacts()
         metrics["stage_gate"] = {
@@ -4117,6 +4803,34 @@ def train_ppo(
             "advance": stage_gate["advance"],
             "blockers": stage_gate["blockers"],
         }
+        location_performance = {}
+        for def_id, location_stats in sorted(
+            stage_location_performance.items()
+        ):
+            location_matches = int(location_stats["matches"])
+            location_performance[def_id] = {
+                "matches": location_matches,
+                "win_rate": (
+                    float(location_stats["outcome"]) / location_matches
+                    if location_matches
+                    else None
+                ),
+                "mean_cubes": (
+                    float(location_stats["cubes"]) / location_matches
+                    if location_matches
+                    else None
+                ),
+            }
+        atomic_write_text(
+            output_dir / "location-performance.json",
+            json.dumps(
+                {
+                    "update": update,
+                    "locations": location_performance,
+                },
+                indent=2,
+            ),
+        )
         if best_update_payload is not None:
             save_checkpoint(output_dir / "best.pt")
             (output_dir / "best.json").write_text(
@@ -4130,19 +4844,16 @@ def train_ppo(
             f"lr={optimiser.param_groups[0]['lr']:.2g} "
             f"win={metrics['train_win_rate']:.3f} "
             f"cube={metrics['train_cube_ev']:.3f} "
+            f"snaps={metrics['train_snaps']} "
             f"retreats={metrics['train_retreats']}",
             flush=True,
         )
-        atomic_write_text(
-            output_dir / "metrics.json",
-            json.dumps(
-                {
-                    "updates": len(history),
-                    "history": history,
-                    "seconds": round(time.time() - started, 2),
-                },
-                indent=2,
-            ),
+        elapsed = round(time.time() - started, 2)
+        _append_metrics_history(output_dir / "metrics-history.jsonl", metrics)
+        _write_metrics_monitor_snapshot(
+            output_dir,
+            history,
+            seconds=elapsed,
         )
         (output_dir / "deck_stats.json").write_text(
             json.dumps(
@@ -4194,8 +4905,22 @@ def train_ppo(
             save_checkpoint(
                 output_dir / f"checkpoint-{update:06d}.pt"
             )
+            atomic_write_text(
+                output_dir / "metrics.json",
+                json.dumps(
+                    {
+                        "updates": len(history),
+                        "history": history,
+                        "seconds": elapsed,
+                    },
+                    indent=2,
+                ),
+            )
         save_checkpoint(output_dir / "latest.pt")
         write_gpu_memory_profile(output_dir, device=config.device)
+        if stop_for_patience:
+            stopped_for_patience = True
+            break
     save_checkpoint(output_dir / "latest.pt")
     final_stage_gate = write_stage_artifacts()
     save_checkpoint(
@@ -4203,6 +4928,141 @@ def train_ppo(
         / f"stage-{config.curriculum.stage.value}.pt"
     )
     write_gpu_memory_profile(output_dir, device=config.device)
+    screening_audit: dict[str, Any] | None = None
+    if (
+        config.screening_every > 0
+        and config.screening_final_matches >= 2
+        and screening_candidates
+    ):
+        audit_benchmarks, audit_decks = gate_panel_inputs()
+        audit_seed = screening_panel_seed(
+            validation_seed=validation_seed,
+            update=completed_updates + config.updates + 10_000,
+        )
+        audit_model = SnapPolicy(model.config).to(config.device)
+        audit_model.bind_vocabulary(vocab)
+        audit_rows: list[dict[str, Any]] = []
+
+        def audit_candidate(
+            *,
+            update: int,
+            source: str,
+            candidate_model,
+        ) -> dict[str, Any]:
+            report = paired_benchmark_panel(
+                candidate_factory=candidate_factory(
+                    candidate_model=candidate_model
+                ),
+                champion_factory=champion_factory(),
+                benchmarks=audit_benchmarks,
+                matches=config.screening_final_matches,
+                seed=audit_seed,
+                deck=deck,
+                opponent_decks=audit_decks,
+                candidate_decks=evaluation_decks or [deck],
+                registry=registry,
+                location_pool=config.training_locations,
+                min_retreat_turn=config.min_retreat_turn,
+                min_snap_turn=config.min_snap_turn,
+                allow_end_turn_with_play=(
+                    config.allow_end_turn_with_play
+                ),
+            )
+            return {
+                "update": int(update),
+                "source": source,
+                "matches": int(report.get("matches", 0)),
+                "seed": audit_seed,
+                "candidate_win_rate": float(
+                    report.get("candidate_win_rate", 0.0)
+                ),
+                "champion_win_rate": float(
+                    report.get("champion_win_rate", 0.0)
+                ),
+                "candidate_mean_cubes": float(
+                    report.get("candidate_mean_cubes", 0.0)
+                ),
+                "champion_mean_cubes": float(
+                    report.get("champion_mean_cubes", 0.0)
+                ),
+                "cube_gain": float(report.get("cube_gain", 0.0)),
+                "cube_gain_ci95": list(
+                    report.get("cube_gain_ci95") or (0.0, 0.0)
+                ),
+            }
+
+        current_update = completed_updates + config.updates
+        audit_rows.append(
+            audit_candidate(
+                update=current_update,
+                source="current",
+                candidate_model=model,
+            )
+        )
+        snapshot_rows: list[dict[str, Any]] = []
+        for candidate_row in screening_candidates:
+            snapshot_path = Path(str(candidate_row["path"]))
+            if not snapshot_path.is_file():
+                continue
+            payload = torch.load(
+                snapshot_path,
+                map_location=config.device,
+                weights_only=False,
+            )
+            load_compatible_state_dict(
+                audit_model,
+                payload["state_dict"],
+            )
+            audit_model.eval()
+            row = audit_candidate(
+                update=int(candidate_row["update"]),
+                source="screening",
+                candidate_model=audit_model,
+            )
+            row["path"] = str(snapshot_path)
+            snapshot_rows.append(row)
+        audit_rows.extend(snapshot_rows)
+        selected = max(
+            audit_rows,
+            key=lambda row: (
+                row["cube_gain"],
+                row["candidate_mean_cubes"],
+                row["candidate_win_rate"],
+                row["update"],
+            ),
+        )
+        if selected["source"] == "current":
+            selected_state = model.state_dict()
+        else:
+            selected_payload = torch.load(
+                Path(selected["path"]),
+                map_location=config.device,
+                weights_only=False,
+            )
+            selected_state = selected_payload["state_dict"]
+        audited_best_path = output_dir / "audited-best.pt"
+        atomic_torch_save(
+            {
+                "schema_version": 1,
+                "update": selected["update"],
+                "state_dict": selected_state,
+                "model_config": model.config.__dict__,
+                "vocabulary": model.vocabulary_metadata(),
+                "audit": selected,
+            },
+            audited_best_path,
+        )
+        screening_audit = {
+            "matches_per_candidate": config.screening_final_matches,
+            "seed": audit_seed,
+            "candidates": audit_rows,
+            "selected": selected,
+            "artifact": str(audited_best_path),
+        }
+        atomic_write_text(
+            output_dir / "screening-audit.json",
+            json.dumps(screening_audit, indent=2),
+        )
     learner_decisions = sum(
         int(item.get("samples", 0))
         for item in history
@@ -4227,11 +5087,23 @@ def train_ppo(
         evidence_eligible,
         profile_evidence_eligible=config.profile_evidence_eligible,
     )
+    elapsed = round(time.time() - started, 2)
     result = {
+        "output_dir": str(output_dir),
         "updates": len(history),
         "history": history,
-        "seconds": round(time.time() - started, 2),
+        "seconds": elapsed,
         "stage_gate": final_stage_gate,
+        "screening_audit": screening_audit,
+        "early_stopped": stopped_for_patience,
+        "early_stop_reason": (
+            "evaluation_patience" if stopped_for_patience else None
+        ),
+        "consecutive_non_promotions": consecutive_non_promotions,
+        "evaluation_patience": config.evaluation_patience,
+        "evaluation_patience_start_update": (
+            config.evaluation_patience_start_update
+        ),
         "experiment": {
             "learner_decisions": learner_decisions,
             "minimum_training_samples": (
@@ -4251,5 +5123,10 @@ def train_ppo(
     atomic_write_text(
         output_dir / "metrics.json",
         json.dumps(result, indent=2),
+    )
+    _write_metrics_monitor_snapshot(
+        output_dir,
+        history,
+        seconds=elapsed,
     )
     return result

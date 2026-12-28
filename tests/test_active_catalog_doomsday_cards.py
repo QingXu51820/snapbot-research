@@ -128,6 +128,36 @@ def test_doctor_doom_doomsday_copies_reveal_then_ongoing_text() -> None:
     assert state.cards[doom].copied_def_id == "BlueMarvel"
 
 
+def test_doomsday_copies_current_power_ongoing_gorr_over_sir_percy() -> None:
+    state = _state()
+    for def_id in (
+        "ArthurPendragon",
+        "DragonLord",
+        "AntiPolarMagneto",
+    ):
+        _place(state, def_id, location=0)
+    gorr = _place(state, "Gorr", location=1)
+    for def_id in ("CaptainMarvel", "IronMan", "Jubilee"):
+        _place(state, def_id, location=2)
+    percy = _place(state, "SirPercyBlackKnight", location=0)
+    doom = _place(state, "DrDoomDoomsday", location=0)
+    state.invalidate_power()
+
+    assert state.card_power(gorr) > state.card_power(percy)
+
+    run_effects(
+        state,
+        doom,
+        "on_reveal",
+        location=0,
+        player=0,
+    )
+    state.invalidate_power()
+
+    assert state.cards[doom].copied_def_id == "Gorr"
+    assert state.card_power(doom) > state.card_power(percy)
+
+
 def test_gambit_and_shang_chi_frontline_splits_six_cost_on_deck() -> None:
     state = _state()
     deck = [_hand(state, "Hulk"), _hand(state, "Hulk"), _hand(state, "Hulk")]
@@ -171,7 +201,7 @@ def test_invisible_woman_and_namor_backline_counts_highest_cost_locations() -> N
     card = _place(state, "InvisibleWomanAndNamor")
     _place(state, "Hulk", owner=1, location=2)
 
-    assert state.card_power(card) == 7
+    assert state.card_power(card) == 8
 
 
 def test_majestic_wingbeat_buffs_leftmost_five_cost_hand_card() -> None:

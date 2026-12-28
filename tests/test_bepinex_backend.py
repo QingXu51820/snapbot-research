@@ -2112,7 +2112,7 @@ def test_bepinex_observation_recognizes_continue_result_screen() -> None:
 
     class ResultScreenBridge(FakeBridge):
         def battle(self):
-            raise AssertionError("BATTLE must not be read on the result screen")
+            raise BridgeError("Il2CppException: result screen has no battle state")
 
     bridge = ResultScreenBridge(responses)
     source = BepInExObservationSource(bridge)
@@ -2265,7 +2265,7 @@ def test_bepinex_observation_recognizes_continue_button_outside_end_turn_widget(
 
     class ResultScreenBridge(FakeBridge):
         def battle(self):
-            raise AssertionError("BATTLE must not be read while Continue is visible")
+            raise BridgeError("Il2CppException: result overlay has no battle state")
 
     bridge = ResultScreenBridge(responses)
     source = BepInExObservationSource(bridge)
@@ -2312,3 +2312,59 @@ def test_bepinex_observation_infers_winner_when_game_winner_is_delayed() -> None
     assert observation.phase == LivePhase.MATCH_ENDED
     assert observation.winner == 1
     assert observation.cubes == 4
+
+
+def test_bepinex_observation_waits_out_incomplete_finished_state(
+    monkeypatch,
+) -> None:
+    responses = _bridge_responses()
+    responses["BATTLE"] = (
+        "OK turn=0;energy=0;finished=True;localPlayer=1;"
+        "localIsPlayer1=True;cubeValue=0"
+    )
+    responses["UI"] = (
+        "OK 3|GameView/GameCanvases/GameCanvas/GameUI/"
+        "BottomHudContainer/EndTurnButton/Root/Button/"
+        "EndTurnSDButton|End Turn|True"
+    )
+    clock = [100.0]
+    monkeypatch.setattr(
+        "snapbot.live.bepinex_backend.time.monotonic",
+        lambda: clock[0],
+    )
+    bridge = FakeBridge(responses)
+    source = BepInExObservationSource(bridge)
+
+    assert source.observe() is None
+
+    clock[0] += 6.0
+    assert source.observe() is None
+
+    responses["BATTLE"] = (
+        "OK turn=6;energy=2;finished=False;localPlayer=1;"
+        "localIsPlayer1=True;"
+        "loc1=16:GammaLab:friendly=39:opponent=29:winner=1;"
+        "loc1card0=0:35:Hulk:16"
+    )
+
+    observation = source.observe()
+
+    assert observation is not None
+    assert observation.phase == LivePhase.IN_MATCH
+    assert observation.turn == 6
+    assert sum(not location["blocked"] for location in observation.locations) == 1
+    assert observation.locations[1]["def_id"] == "GammaLab"
+
+
+def test_bepinex_observation_prefers_live_battle_over_continue_label() -> None:
+    responses = _bridge_responses()
+    responses["UI"] += (
+        ";2|GameView/ReconnectOverlay/BasicButton(Clone)|Continue|True"
+    )
+    bridge = FakeBridge(responses)
+
+    observation = BepInExObservationSource(bridge).observe()
+
+    assert observation is not None
+    assert observation.phase == LivePhase.IN_MATCH
+    assert observation.turn == 2

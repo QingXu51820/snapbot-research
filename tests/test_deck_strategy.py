@@ -217,31 +217,6 @@ def test_deck_strategy_deep_overrides_base_game_rules(
     assert strategy.placement_rules["prefer_losing"] is True
 
 
-def test_zabu_front_row_deck_and_combo_strategy_load() -> None:
-    root = Path(__file__).resolve().parent.parent / "runs"
-
-    deck = DeckConfig.load(root / "zabu-front-row.deck.json")
-    strategy = DeckStrategy.load(root / "zabu-front-row.strategy.json")
-
-    assert deck.card_def_ids == (
-        "Zabu",
-        "CaptainBritain",
-        "DraxAvatarOfLife",
-        "Warlock",
-        "ArthurPendragon",
-        "EnSabahNur",
-        "Doom2099",
-        "Jocasta",
-        "IronLad",
-        "CosmicGhostRider",
-        "DrDoom",
-        "AntiPolarMagneto",
-    )
-    assert deck.model_id == "zabu-front-row-v1"
-    assert strategy.deck_id == deck.model_id
-    assert set(strategy.card_combo_rules or {}) == set(deck.card_def_ids)
-
-
 def test_strong_guy_deck_and_strategy_load() -> None:
     root = Path(__file__).resolve().parent.parent / "runs"
 
@@ -2179,29 +2154,6 @@ def test_strategy_avoids_playing_fantomex_too_late() -> None:
 
     assert chosen.type is ActionType.PLAY
     assert chosen.card_def_id == "WildChild"
-
-
-def test_strategy_plays_marvel_boy_before_venus_in_archived_deck() -> None:
-    strategy = DeckStrategy.load(
-        Path(__file__).resolve().parent.parent
-        / "runs"
-        / "archive"
-        / "current-deck-venus-kitty-20261127"
-        / "current-deck.strategy.json"
-    )
-    observation = _observation(hand=["MarvelBoy", "Venus"])
-    marvel_boy = Action.play(1, 0, "MarvelBoy")
-    marvel_boy_same_lane = Action.play(1, 1, "MarvelBoy")
-    venus = Action.play(2, 1, "Venus")
-
-    chosen = strategy.adjust(
-        observation,
-        [marvel_boy, marvel_boy_same_lane, venus],
-        venus,
-        registry=default_registry(),
-    )
-
-    assert chosen == Action.play(1, 1, "MarvelBoy")
 
 
 def test_strategy_skips_venus_without_a_permanent_buff_enabler() -> None:

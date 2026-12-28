@@ -13,10 +13,11 @@ import numpy as np
 
 from snapbot.cards import Registry, default_registry
 from snapbot.ml.evaluate import play_match
-from snapbot.ml.strong_guy_diagnostics import (
-    aggregate_strong_guy_diagnostics,
-    behavior_regression_blockers,
+from snapbot.ml.policy_diagnostics import (
+    aggregate_policy_diagnostics,
+    policy_regression_blockers,
 )
+from snapbot.ml.strong_guy_diagnostics import behavior_regression_blockers
 
 
 AgentFactory = Callable[[], Any]
@@ -118,6 +119,13 @@ def _agent_cubes(result: dict[str, Any], seat: int) -> float:
     return float(result["cubes"] if winner == seat else -result["cubes"])
 
 
+def _agent_snaps(result: Mapping[str, Any], seat: int) -> int:
+    snaps = result.get("snaps")
+    if not isinstance(snaps, (list, tuple)) or len(snaps) < 2:
+        return 0
+    return int(snaps[seat])
+
+
 def paired_benchmark_panel(
     *,
     candidate_factory: AgentFactory,
@@ -151,6 +159,29 @@ def paired_benchmark_panel(
     rows: list[dict[str, Any]] = []
     candidate_diagnostic_rows: list[dict[str, Any]] = []
     champion_diagnostic_rows: list[dict[str, Any]] = []
+    candidate_location_results: dict[str, dict[str, float]] = defaultdict(
+        lambda: {"matches": 0.0, "outcome": 0.0, "cubes": 0.0}
+    )
+    champion_location_results: dict[str, dict[str, float]] = defaultdict(
+        lambda: {"matches": 0.0, "outcome": 0.0, "cubes": 0.0}
+    )
+
+    def record_location_results(
+        store: dict[str, dict[str, float]],
+        result: Mapping[str, Any],
+        seat: int,
+    ) -> None:
+        locations = result.get("location_triplet")
+        if not isinstance(locations, (list, tuple)):
+            return
+        outcome = _agent_outcome(result, seat)
+        cubes = _agent_cubes(result, seat)
+        for def_id in dict.fromkeys(str(item) for item in locations):
+            bucket = store[def_id]
+            bucket["matches"] += 1.0
+            bucket["outcome"] += outcome
+            bucket["cubes"] += cubes
+
     panel_seeds = list(dict.fromkeys((seed, *additional_seeds)))
     for panel_seed in panel_seeds:
         for index in range(matches):
@@ -196,13 +227,29 @@ def paired_benchmark_panel(
 
             candidate = run(candidate_factory)
             champion = run(champion_factory)
+
+            def policy_diagnostics_for_seat(
+                result: Mapping[str, Any],
+                agent_seat: int,
+            ) -> Mapping[str, Any]:
+                by_player = result.get("policy_diagnostics_by_player")
+                if (
+                    isinstance(by_player, (list, tuple))
+                    and len(by_player) > agent_seat
+                ):
+                    item = by_player[agent_seat]
+                    if isinstance(item, Mapping):
+                        return item
+                item = result.get("policy_diagnostics")
+                return item if isinstance(item, Mapping) else {}
+
             candidate_diagnostic_rows.append(
                 {
                     "opponent_class": benchmark_name,
                     "location_triplet": candidate.get("location_triplet", ()),
-                    "strong_guy_diagnostics": candidate.get(
-                        "strong_guy_diagnostics",
-                        {},
+                    "policy_diagnostics": policy_diagnostics_for_seat(
+                        candidate,
+                        seat,
                     ),
                 }
             )
@@ -210,14 +257,24 @@ def paired_benchmark_panel(
                 {
                     "opponent_class": benchmark_name,
                     "location_triplet": champion.get("location_triplet", ()),
-                    "strong_guy_diagnostics": champion.get(
-                        "strong_guy_diagnostics",
-                        {},
+                    "policy_diagnostics": policy_diagnostics_for_seat(
+                        champion,
+                        seat,
                     ),
                 }
             )
             candidate_outcome = _agent_outcome(candidate, seat)
             champion_outcome = _agent_outcome(champion, seat)
+            record_location_results(
+                candidate_location_results,
+                candidate,
+                seat,
+            )
+            record_location_results(
+                champion_location_results,
+                champion,
+                seat,
+            )
             rows.append(
                 {
                     "match": index,
@@ -225,11 +282,16 @@ def paired_benchmark_panel(
                     "benchmark": benchmark_name,
                     "seat": seat,
                     "seed": match_seed,
+                    "location_triplet": list(
+                        candidate.get("location_triplet") or ()
+                    ),
                     "candidate_deck": candidate_deck,
                     "candidate": candidate_outcome,
                     "champion": champion_outcome,
                     "candidate_cubes": _agent_cubes(candidate, seat),
                     "champion_cubes": _agent_cubes(champion, seat),
+                    "candidate_snaps": _agent_snaps(candidate, seat),
+                    "champion_snaps": _agent_snaps(champion, seat),
                 }
             )
 
@@ -242,6 +304,12 @@ def paired_benchmark_panel(
     gains = int((deltas > 0).sum())
     losses = int((deltas < 0).sum())
     non_tied = gains + losses
+    cube_deltas = np.asarray(
+        [row["candidate_cubes"] - row["champion_cubes"] for row in rows],
+        dtype=np.float64,
+    )
+    cube_gain = float(cube_deltas.mean())
+    cube_ci_low, cube_ci_high = bootstrap_mean_ci(cube_deltas, seed=seed)
     groups: dict[str, Any] = {}
     by_benchmark: dict[str, list[dict[str, Any]]] = defaultdict(list)
     by_deck: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -260,6 +328,14 @@ def paired_benchmark_panel(
             "candidate_win_rate": candidate_rate,
             "champion_win_rate": champion_rate,
             "gain": candidate_rate - champion_rate,
+            "cube_gain": float(
+                np.mean(
+                    [
+                        row["candidate_cubes"] - row["champion_cubes"]
+                        for row in group_rows
+                    ]
+                )
+            ),
         }
     deck_groups: dict[str, Any] = {}
     for key, group_rows in sorted(by_deck.items()):
@@ -274,10 +350,43 @@ def paired_benchmark_panel(
         }
     candidate_rate = float(np.mean([row["candidate"] for row in rows]))
     champion_rate = float(np.mean([row["champion"] for row in rows]))
-    candidate_diagnostics = aggregate_strong_guy_diagnostics(
+    location_results = {}
+    for def_id in sorted(
+        set(candidate_location_results) | set(champion_location_results)
+    ):
+        candidate_bucket = candidate_location_results[def_id]
+        champion_bucket = champion_location_results[def_id]
+        candidate_matches = max(1.0, candidate_bucket["matches"])
+        champion_matches = max(1.0, champion_bucket["matches"])
+        candidate_mean_cubes = (
+            candidate_bucket["cubes"] / candidate_matches
+        )
+        champion_mean_cubes = (
+            champion_bucket["cubes"] / champion_matches
+        )
+        location_results[def_id] = {
+            "candidate_matches": int(candidate_bucket["matches"]),
+            "candidate_win_rate": (
+                candidate_bucket["outcome"] / candidate_matches
+            ),
+            "candidate_mean_cubes": candidate_mean_cubes,
+            "champion_matches": int(champion_bucket["matches"]),
+            "champion_win_rate": (
+                champion_bucket["outcome"] / champion_matches
+            ),
+            "champion_mean_cubes": champion_mean_cubes,
+            "cube_gain": candidate_mean_cubes - champion_mean_cubes,
+        }
+    candidate_snaps = int(
+        sum(int(row["candidate_snaps"]) for row in rows)
+    )
+    champion_snaps = int(
+        sum(int(row["champion_snaps"]) for row in rows)
+    )
+    candidate_diagnostics = aggregate_policy_diagnostics(
         candidate_diagnostic_rows
     )
-    champion_diagnostics = aggregate_strong_guy_diagnostics(
+    champion_diagnostics = aggregate_policy_diagnostics(
         champion_diagnostic_rows
     )
     return {
@@ -292,13 +401,22 @@ def paired_benchmark_panel(
         "champion_mean_cubes": float(
             np.mean([row["champion_cubes"] for row in rows])
         ),
-        "candidate_strong_guy_diagnostics": candidate_diagnostics,
-        "champion_strong_guy_diagnostics": champion_diagnostics,
+        "candidate_snaps": candidate_snaps,
+        "champion_snaps": champion_snaps,
+        "candidate_snap_rate": candidate_snaps / max(1, len(rows)),
+        "champion_snap_rate": champion_snaps / max(1, len(rows)),
+        "location_results": location_results,
+        "candidate_policy_diagnostics": candidate_diagnostics,
+        "champion_policy_diagnostics": champion_diagnostics,
         "gain": gain,
         "gain_ci95": [ci_low, ci_high],
         "gains": gains,
         "losses": losses,
         "mcnemar_p": exact_binomial_tail(gains, non_tied),
+        "cube_gain": cube_gain,
+        "cube_gain_ci95": [cube_ci_low, cube_ci_high],
+        "cube_gains": int((cube_deltas > 0).sum()),
+        "cube_losses": int((cube_deltas < 0).sum()),
         "groups": groups,
         "deck_groups": deck_groups,
         "rows": rows,
@@ -313,22 +431,53 @@ def promotion_decision(
     max_benchmark_drop: float = 0.03,
     pure_no_snap: bool = False,
     production_floor: Mapping[str, float] | None = None,
+    objective: str = "win_rate",
 ) -> dict[str, Any]:
+    if objective not in {"win_rate", "cube_ev"}:
+        raise ValueError("promotion objective must be win_rate or cube_ev")
     floor: dict[str, float] | None = None
     if production_floor is not None:
         floor = _validate_production_floor(production_floor)
 
+    gain_key = "cube_gain" if objective == "cube_ev" else "gain"
+    ci_key = "cube_gain_ci95" if objective == "cube_ev" else "gain_ci95"
+    if gain_key not in report:
+        raise ValueError(f"promotion report is missing {gain_key}")
+    primary_gain = _finite_float(report.get(gain_key), label=f"report {gain_key}")
+    primary_ci = report.get(ci_key)
+    if not isinstance(primary_ci, Sequence) or len(primary_ci) != 2:
+        raise ValueError(f"promotion report is missing {ci_key}")
+    ci_low = _finite_float(primary_ci[0], label=f"report {ci_key}[0]")
+
+    def group_gain(values: Mapping[str, Any]) -> float:
+        value = values.get(gain_key)
+        if value is None:
+            raise ValueError(f"benchmark group is missing {gain_key}")
+        return float(value)
+
     regressions = {
-        name: values["gain"]
+        name: group_gain(values)
         for name, values in (report.get("groups") or {}).items()
-        if values["gain"] < -max_benchmark_drop
+        if group_gain(values) < -max_benchmark_drop
     }
     production_blocked = False
     production_failures: list[str] = []
     behavior_blockers: list[str] = []
+    candidate_policy = report.get("candidate_policy_diagnostics") or {}
+    champion_policy = report.get("champion_policy_diagnostics") or {}
+    if candidate_policy.get("overall") and champion_policy.get("overall"):
+        behavior_blockers = policy_regression_blockers(
+            champion_policy["overall"],
+            candidate_policy["overall"],
+        )
     candidate_diagnostics = report.get("candidate_strong_guy_diagnostics") or {}
     champion_diagnostics = report.get("champion_strong_guy_diagnostics") or {}
-    if candidate_diagnostics.get("overall") and champion_diagnostics.get("overall"):
+    if (
+        not behavior_blockers
+        and not candidate_policy.get("overall")
+        and candidate_diagnostics.get("overall")
+        and champion_diagnostics.get("overall")
+    ):
         behavior_blockers = behavior_regression_blockers(
             champion_diagnostics["overall"],
             candidate_diagnostics["overall"],
@@ -352,15 +501,24 @@ def promotion_decision(
             production_failures.append("candidate_mean_cubes")
         group_min_gain = floor["group_min_gain"]
         for name, values in (report.get("groups") or {}).items():
-            if values["gain"] < group_min_gain:
+            if group_gain(values) < group_min_gain:
                 production_blocked = True
                 production_failures.append(name)
-    if pure_no_snap:
+    if objective == "cube_ev":
         accepted = bool(
             not production_blocked
             and not behavior_blockers
-            and report["gain"] >= min_gain
-            and report["gain_ci95"][0] > 0.0
+            and primary_gain >= min_gain
+            and ci_low > 0.0
+            and report["candidate_mean_cubes"] > 0.0
+            and not regressions
+        )
+    elif pure_no_snap:
+        accepted = bool(
+            not production_blocked
+            and not behavior_blockers
+            and primary_gain >= min_gain
+            and ci_low > 0.0
             and report["candidate_win_rate"]
             >= report["champion_win_rate"] + min_gain
             and report["candidate_mean_cubes"]
@@ -371,15 +529,17 @@ def promotion_decision(
         accepted = bool(
             not production_blocked
             and not behavior_blockers
-            and report["gain"] >= min_gain
-            and report["gain_ci95"][0] > 0.0
+            and primary_gain >= min_gain
+            and ci_low > 0.0
             and report["candidate_win_rate"] >= min_champion_rate
             and report["candidate_mean_cubes"] > 0.0
             and not regressions
         )
     if accepted:
         reason = (
-            "pure_no_snap_improvement"
+            "cube_ev_improvement"
+            if objective == "cube_ev"
+            else "pure_no_snap_improvement"
             if pure_no_snap
             else "paired_improvement"
         )
@@ -389,9 +549,9 @@ def promotion_decision(
         reason = "behavior_regression"
     elif regressions:
         reason = "benchmark_regression"
-    elif report["gain_ci95"][0] <= 0.0:
+    elif ci_low <= 0.0:
         reason = "inconclusive_paired_interval"
-    elif report["gain"] < min_gain:
+    elif primary_gain < min_gain:
         reason = "insufficient_gain"
     elif report["candidate_mean_cubes"] <= 0.0:
         reason = "non_positive_cube_ev"
@@ -400,6 +560,7 @@ def promotion_decision(
     return {
         "accepted": accepted,
         "reason": reason,
+        "objective": objective,
         "minimum_gain": min_gain,
         "minimum_candidate_win_rate": min_champion_rate,
         "maximum_benchmark_drop": max_benchmark_drop,

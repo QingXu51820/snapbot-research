@@ -68,7 +68,7 @@ def test_active_location_snapshot_uses_lifecycle_and_executable_ids() -> None:
     registry, profiles = _registry()
     ids = active_location_ids(registry)
 
-    assert len(ids) == 188
+    assert len(ids) == 190
     assert "YashidaBase" not in ids
     assert "RevealOn1" not in ids
     assert "Vormir" in ids
@@ -93,7 +93,11 @@ def test_snapcomplete_client_handles_fallback_and_synthetic_records() -> None:
             "YashidaBase": {"status": "inactive", "category": "Removed"},
         }
 
-    registry, _ = _registry()
+    full_snapshot = CatalogStore(
+        ROOT / "data" / "catalog"
+    ).load_version("26f7c21cf40a283f")
+    assert full_snapshot is not None
+    registry = Registry.from_snapshot(full_snapshot)
     snapshot = SnapCompleteLocationClient(post).fetch_executable(registry)
 
     assert calls == [
@@ -292,3 +296,33 @@ def test_location_token_contains_semantic_and_adjacent_context() -> None:
     assert context[7] < 0.0  # Brooklyn turn-window penalty
     assert context[9] == 1.0  # adjacent K'un-Lun movement reward
     assert context[10] == 1.0  # adjacent Fisk Tower movement penalty
+
+
+def test_compiled_location_rules_reach_pure_model_features() -> None:
+    registry, profiles = _registry()
+
+    bar = profiles.location_features("BarWithNoName")
+    cancun = profiles.location_features("Cancun")
+    flooded = profiles.location_features("Flooded")
+
+    assert bar[8] == 1.0  # least Power wins
+    assert bar[9] == 0.0
+    assert cancun[8] == 0.0
+    assert cancun[9] == 1.0  # Power does not count here
+    assert flooded[10] == 1.0  # restricted play rule
+    assert np.any(bar)
+    assert np.any(cancun)
+
+
+def test_every_active_location_effect_has_model_visible_features() -> None:
+    registry, profiles = _registry()
+
+    missing = []
+    for key, location in registry.locations.items():
+        if not getattr(location, "effects", None):
+            continue
+        profile = profiles.locations.get(key)
+        if profile is None or not any(profile.features):
+            missing.append(location.def_id)
+
+    assert missing == []

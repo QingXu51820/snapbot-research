@@ -2,9 +2,11 @@ from pathlib import Path
 
 import pytest
 
+from snapbot.catalog import CatalogStore
 from snapbot.cards import default_registry
+from snapbot.cards.registry import Registry
 from snapbot.live.deck_strategy import BASE_GAME_STRATEGY_PATH, DeckStrategy
-from snapbot.live.location_strategy import build_location_plans
+from snapbot.live.location_strategy import LocationStrategy, build_location_plans
 from snapbot.types import Action
 
 
@@ -12,7 +14,7 @@ def _strategy() -> DeckStrategy:
     path = (
         Path(__file__).resolve().parent.parent
         / "runs"
-        / "spectrum-zoo.strategy.json"
+        / "strong-guy.strategy.json"
     )
     return DeckStrategy.load(path)
 
@@ -76,6 +78,43 @@ def test_base_strategy_builds_a_plan_for_every_catalog_location() -> None:
     assert "positive_end_turn" in plans["MuirIsland"].tags
     assert "more_cards_wins" in plans["Mojoworld"].tags
     assert "least_power_wins" in plans["BarWithNoName"].tags
+
+
+def test_location_strategy_uses_declared_card_keywords() -> None:
+    snapshot = CatalogStore(
+        Path(__file__).resolve().parent.parent / "data" / "catalog"
+    ).load_current()
+    assert snapshot is not None
+    registry = Registry.from_snapshot(snapshot)
+    board = [[[], [], []], [[], [], []]]
+
+    red_observation = _observation(
+        locations=["Ruins", "Ruins", "Ruins"], board=board
+    )
+    red_observation["hand"] = [
+        {"eid": 1, "def_id": "RedOnslaught", "cost": 6, "power": 9}
+    ]
+    red = LocationStrategy._card_state(
+        red_observation,
+        Action.play(1, 0, "RedOnslaught"),
+        registry,
+    )
+    assert red["ongoing"]
+    assert not red["on_reveal"]
+
+    nova_observation = _observation(
+        locations=["Ruins", "Ruins", "Ruins"], board=board
+    )
+    nova_observation["hand"] = [
+        {"eid": 1, "def_id": "ZombieNova", "cost": 2, "power": 0}
+    ]
+    nova = LocationStrategy._card_state(
+        nova_observation,
+        Action.play(1, 0, "ZombieNova"),
+        registry,
+    )
+    assert nova["on_reveal"]
+    assert not nova["ongoing"]
 
 
 def test_rickety_bridge_waits_until_the_final_turn() -> None:

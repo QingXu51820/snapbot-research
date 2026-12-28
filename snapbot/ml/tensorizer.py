@@ -20,6 +20,7 @@ from snapbot.knowledge.strategy_profiles import (
     StrategyProfiles,
     default_profiles,
 )
+from snapbot.ml.action_preview import encode_action_previews
 from snapbot.ml.actions import CANDIDATE_COUNT, HAND_SLOTS, LOCATIONS, legal_mask
 
 LOCATION_CONTEXT_FEATURES = 16
@@ -855,10 +856,9 @@ def encode_observation(
                 1.0
                 if spec is not None and "ongoing" in spec.keywords
                 else 0.0,
-                1.0 if any(
-                    trigger.get("event") == "on_reveal"
-                    for trigger in (spec.triggers if spec else ())
-                ) else 0.0,
+                1.0
+                if spec is not None and "on_reveal" in spec.keywords
+                else 0.0,
                 *([0.0] * PLAY_CONTEXT_FEATURES),
                 initial_cost,
                 cost_delta,
@@ -872,6 +872,10 @@ def encode_observation(
             "candidate_ids": candidate_ids,
             "candidate_features": candidate_rows,
             "legal_mask": legal,
+            "preview_features": encode_action_previews(
+                observation,
+                registry=registry,
+            ),
         }
 
     move_actions = list(observation.get("available_moves", ()))
@@ -1031,6 +1035,10 @@ def encode_observation(
         "candidate_ids": candidate_ids,
         "candidate_features": candidate_rows,
         "legal_mask": legal,
+        "preview_features": encode_action_previews(
+            observation,
+            registry=registry,
+        ),
     }
 
 

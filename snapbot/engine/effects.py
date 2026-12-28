@@ -41,6 +41,11 @@ def _owner(state: MatchState, ctx: EffectContext) -> int:
     return state.cards[ctx.source_eid].owner
 
 
+def _effective_def_id(state: MatchState, eid: int) -> str:
+    card = state.cards[eid]
+    return card.copied_def_id or card.def_id
+
+
 def _mark_stolen_power(state: MatchState, eid: int, amount: int) -> None:
     if amount <= 0:
         return
@@ -63,6 +68,21 @@ def triggered_sources(
     moved: int | None = None,
 ) -> list[int]:
     sources: list[int] = []
+
+    def end_of_turn_zone_allowed(eid: int) -> bool:
+        spec = state._spec_of(eid)
+        text = spec.text.casefold()
+        hand_only = (
+            "discard this from your hand" in text
+            or "runs from your hand" in text
+        )
+        hand_or_play = "(if in hand or in play)" in text
+        zone = state.cards[eid].zone
+        if hand_only:
+            return zone == "hand"
+        if hand_or_play:
+            return zone in {"board", "hand"}
+        return zone == "board"
 
     def has_trigger(eid: int) -> Mapping[str, Any] | None:
         spec = state._spec_of(eid)
@@ -114,12 +134,10 @@ def triggered_sources(
                     continue
                 if params.get("requires_ongoing") and card is not None:
                     card_spec = state._spec_of(card)
-                    if not (
-                        "ongoing" in card_spec.keywords or card_spec.statics
-                    ):
+                    if "ongoing" not in card_spec.keywords:
                         continue
                 if params.get("requires_character") and card is not None:
-                    if state._spec_of(card).kind == "skill":
+                    if state._spec_of(card).is_skill:
                         continue
                 if params.get("once_per_game") and state.cards[eid].flags.get(
                     "used_once_per_game"
@@ -202,6 +220,8 @@ def triggered_sources(
         card_state = state.cards[eid]
         if card_state.zone not in ("board", "destroyed", "discard", "hand", "deck"):
             continue
+        if event == "end_of_turn" and not end_of_turn_zone_allowed(eid):
+            continue
         trigger = has_trigger(eid)
         if trigger is None:
             continue
@@ -210,7 +230,10 @@ def triggered_sources(
                 continue
             # Cosmo blocks On Reveal abilities at his location.
             if any(
-                any(st.get("op") == "block_on_reveal_here" for st in state.registry.card(state.cards[o].def_id).statics)
+                any(
+                    st.get("op") == "block_on_reveal_here"
+                    for st in state._spec_of(o).statics
+                )
                 and state.is_ability_active(o)
                 for o in state.all_board_cards()
                 if state.cards[o].location == card_state.location
@@ -227,7 +250,7 @@ def triggered_sources(
             "objective",
             "permanent_power_increased",
             "game_end",
-        } and not state.is_ability_active(eid):
+        } and not state.is_card_text_active(eid):
             # game_start triggers happen before cards are on the board
             if event != "game_start" and not (
                 event in ("end_of_turn", "pre_card_resolved")
@@ -518,10 +541,7 @@ def _check_condition(state: MatchState, ctx: EffectContext, condition: Mapping[s
         return total >= int(condition.get("n", 1))
     if op == "played_on_reveal_count_at_least":
         count = sum(
-            any(
-                trigger.get("event") == "on_reveal"
-                for trigger in state._spec_of(eid).triggers
-            )
+            state._spec_of(eid).has_keyword("on_reveal")
             for eid in player.plays_in_order
         )
         return count >= int(condition.get("n", 1))
@@ -546,11 +566,13 @@ def _check_condition(state: MatchState, ctx: EffectContext, condition: Mapping[s
         if event_card.owner != card.owner:
             return False
         event_spec = state._spec_of(event_eid)
-        if "kind" in condition and event_spec.kind != condition["kind"]:
+        if (
+            "kind" in condition
+            and event_spec.card_class != condition["kind"]
+        ):
             return False
-        if condition.get("on_reveal") and not any(
-            trigger.get("event") == "on_reveal"
-            for trigger in event_spec.triggers
+        if condition.get("on_reveal") and not event_spec.has_keyword(
+            "on_reveal"
         ):
             return False
         if "cost" in condition and event_spec.cost != int(condition["cost"]):
@@ -683,10 +705,7 @@ def _check_condition(state: MatchState, ctx: EffectContext, condition: Mapping[s
         return any(
             state.cards[eid].owner == card.owner
             and state.cards[eid].revealed
-            and any(
-                trigger.get("event") == "on_reveal"
-                for trigger in state._spec_of(eid).triggers
-            )
+            and state._spec_of(eid).has_keyword("on_reveal")
             for eid in state.players[card.owner].lanes[location]
         )
     if op == "owner_has_unspent_energy":
@@ -711,10 +730,7 @@ def _check_condition(state: MatchState, ctx: EffectContext, condition: Mapping[s
         if destroyed.owner != card.owner:
             return False
         if condition.get("on_reveal"):
-            return any(
-                trigger.get("event") == "on_reveal"
-                for trigger in state._spec_of(destroyed_eid).triggers
-            )
+            return state._spec_of(destroyed_eid).has_keyword("on_reveal")
         return True
     raise KeyError(f"unknown condition op: {op}")
 
@@ -722,6 +738,12 @@ def _check_condition(state: MatchState, ctx: EffectContext, condition: Mapping[s
 # ---------------------------------------------------------------------------
 # Target selectors
 # ---------------------------------------------------------------------------
+def _hand_card_power(state: MatchState, eid: int) -> int:
+    spec = state._spec_of(eid)
+    base = state.cards[eid].flags.get("base_power_override")
+    return (int(base) if base is not None else spec.power) + state.cards[eid].power_delta
+
+
 def _select(state: MatchState, ctx: EffectContext, target: str, params: Mapping[str, Any]) -> list[int]:
     source = state.cards[ctx.source_eid]
     owner = source.owner
@@ -808,10 +830,7 @@ def _select(state: MatchState, ctx: EffectContext, target: str, params: Mapping[
             eid
             for eid in state.players[0].lanes[location]
             + state.players[1].lanes[location]
-            if any(
-                trigger.get("event") == "end_of_turn"
-                for trigger in state._spec_of(eid).triggers
-            )
+            if state._spec_of(eid).has_keyword("end_of_turn")
         ]
     if target == "opponent_hand_cost_ge":
         minimum = int(params.get("cost", 0))
@@ -825,7 +844,6 @@ def _select(state: MatchState, ctx: EffectContext, target: str, params: Mapping[
             eid
             for eid in state.players[owner].deck
             if "ongoing" in state._spec_of(eid).keywords
-            or state._spec_of(eid).statics
         ]
     if target == "your_deck":
         return list(state.players[owner].deck)
@@ -973,7 +991,7 @@ def _select(state: MatchState, ctx: EffectContext, target: str, params: Mapping[
         return [
             eid
             for eid in list(state.players[0].lanes[location]) + list(state.players[1].lanes[location])
-            if "ongoing" in state.registry.card(state.cards[eid].def_id).keywords
+            if "ongoing" in state._spec_of(eid).keywords
         ]
     if target == "deck_top":
         deck = state.players[owner].deck
@@ -990,6 +1008,21 @@ def _select(state: MatchState, ctx: EffectContext, target: str, params: Mapping[
             return []
         best = max(state.cost_of(eid) for eid in hand)
         return [eid for eid in hand if state.cost_of(eid) == best]
+    if target == "hand_highest_power_character":
+        candidates = [
+            eid
+            for eid in state.players[owner].hand
+            if state._spec_of(eid).is_character
+        ]
+        if not candidates:
+            return []
+        best = max(_hand_card_power(state, eid) for eid in candidates)
+        tied = [
+            eid
+            for eid in candidates
+            if _hand_card_power(state, eid) == best
+        ]
+        return [state.rng.choice(tied)]
     if target == "hand_lowest_cost":
         hand = state.players[owner].hand
         if not hand:
@@ -1104,7 +1137,7 @@ def _op_buff_own_ongoing_cards(
         if (
             state.cards[eid].owner == owner
             and eid != ctx.source_eid
-            and ("ongoing" in spec.keywords or spec.statics)
+            and "ongoing" in spec.keywords
         ):
             state.cards[eid].power_delta += amount
     state.invalidate_power()
@@ -1158,7 +1191,7 @@ def _op_jane_foster_judge(
             eid
             for eid in state.all_board_cards()
             if eid != ctx.source_eid
-            and state._spec_of(eid).kind == "character"
+            and state._spec_of(eid).is_character
         ]
         for eid in state.rng.sample(candidates, min(count, len(candidates))):
             signed = amount if state.cards[eid].owner == owner else -amount
@@ -1427,7 +1460,7 @@ def _op_buff_last_character_per_two_card_turn(
             for eid in reversed(state.players[source.owner].plays_in_order)
             if eid != ctx.source_eid
             and state.cards[eid].zone == "board"
-            and state._spec_of(eid).kind == "character"
+            and state._spec_of(eid).is_character
         ),
         None,
     )
@@ -1478,7 +1511,7 @@ def _op_vampire_killmonger_steals_opponent_hand_power(
     hand = [
         eid
         for eid in state.players[1 - owner].hand
-        if state._spec_of(eid).kind == "character"
+        if state._spec_of(eid).is_character
     ]
     if killmonger is None or not hand:
         return
@@ -1586,7 +1619,7 @@ def _op_discard_lowest_character_and_reduce_self(
     candidates = [
         eid
         for eid in state.players[owner].hand
-        if state._spec_of(eid).kind == "character"
+        if state._spec_of(eid).is_character
     ]
     if not candidates:
         return
@@ -1764,7 +1797,7 @@ def _op_silence_random_enemy_character_here(
         eid
         for eid in state.players[1 - source.owner].lanes[location]
         if state.cards[eid].revealed
-        and state._spec_of(eid).kind == "character"
+        and state._spec_of(eid).is_character
         and state.declared_cost(eid) <= max_cost
     ]
     if candidates:
@@ -1857,7 +1890,7 @@ def _op_silence_random_character_in_opponent_hand(
     candidates = [
         eid
         for eid in state.players[1 - owner].hand
-        if state._spec_of(eid).kind == "character"
+        if state._spec_of(eid).is_character
     ]
     if candidates:
         state.cards[state.rng.choice(candidates)].no_ability = True
@@ -1924,12 +1957,14 @@ def _op_move(state: MatchState, ctx: EffectContext, params: Mapping[str, Any]) -
 def _op_add_to_hand(state: MatchState, ctx: EffectContext, params: Mapping[str, Any]) -> None:
     owner = _owner(state, ctx)
     count = int(params.get("count", 1))
+    power_delta = int(params.get("power_delta", 0))
     source = str(params.get("source", "card_def"))
     opponent = 1 - owner
     for _ in range(count):
         if source == "card_def":
             new_eid = state.new_card(str(params["card_def_id"]), owner, "hand", created=True)
             state.players[owner].hand.append(new_eid)
+            state.cards[new_eid].power_delta += power_delta
         elif source == "deck_top":
             state.draw(owner, 1)
         elif source == "opponent_play_here":
@@ -2052,10 +2087,7 @@ def _op_copy_highest_cost_on_reveal_and_ongoing(
     on_reveal = [
         eid
         for eid in candidates
-        if any(
-            trigger.get("event") == "on_reveal"
-            for trigger in state._spec_of(eid).triggers
-        )
+        if state._spec_of(eid).has_keyword("on_reveal")
     ]
     if on_reveal:
         highest = max(state.declared_cost(eid) for eid in on_reveal)
@@ -2064,7 +2096,7 @@ def _op_copy_highest_cost_on_reveal_and_ongoing(
         )
         chain = state.flags.setdefault("_copy_doomsday_chain", set())
         if ctx.source_eid not in chain:
-            source.copied_def_id = state.cards[target].def_id
+            source.copied_def_id = _effective_def_id(state, target)
             try:
                 chain.add(ctx.source_eid)
                 run_effects(
@@ -2083,14 +2115,17 @@ def _op_copy_highest_cost_on_reveal_and_ongoing(
         eid
         for eid in candidates
         if "ongoing" in state._spec_of(eid).keywords
-        or bool(state._spec_of(eid).statics)
     ]
     if ongoing:
-        highest = max(state._spec_of(eid).power for eid in ongoing)
+        highest = max(state.declared_cost(eid) for eid in ongoing)
         target = state.rng.choice(
-            [eid for eid in ongoing if state._spec_of(eid).power == highest]
+            [
+                eid
+                for eid in ongoing
+                if state.declared_cost(eid) == highest
+            ]
         )
-        source.copied_def_id = state.cards[target].def_id
+        source.copied_def_id = _effective_def_id(state, target)
     state.invalidate_power()
 
 
@@ -2201,6 +2236,29 @@ def _op_add_random_main_card_to_hand_adjusted(
     card = state.cards[eid]
     card.cost_delta += int(params.get("cost_delta", 0))
     card.power_delta += int(params.get("power_delta", 0))
+    state.players[owner].hand.append(eid)
+    state.invalidate_power()
+
+
+def _op_add_random_character_to_hand(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    owner = _owner(state, ctx)
+    if len(state.players[owner].hand) >= HAND_LIMIT:
+        return
+    candidates = [
+        spec
+        for spec in state.registry.cards.values()
+        if spec.released
+        and spec.ranked_legal
+        and not spec.token
+        and spec.kind == "character"
+    ]
+    if not candidates:
+        return
+    spec = state.rng.choice(candidates)
+    eid = state.new_card(spec.card_def_id, owner, "hand", created=True)
+    state.cards[eid].power_delta += int(params.get("power_delta", 0))
     state.players[owner].hand.append(eid)
     state.invalidate_power()
 
@@ -2357,6 +2415,7 @@ def _op_add_random_main_card_from_deck_here_hidden(
     card.flags["reveal_at_game_end"] = True
     state.flags.setdefault("game_end_reveal_queue", []).append(eid)
     state.players[source.owner].lanes[location].append(eid)
+    state.assign_reveal_order(eid)
     state.invalidate_power()
 
 
@@ -2558,7 +2617,7 @@ def _op_zombie_horde_steals_random_power_from_opponent_hand(
     hand = [
         eid
         for eid in state.players[1 - owner].hand
-        if state._spec_of(eid).kind == "character"
+        if state._spec_of(eid).is_character
     ]
     if not hordes or not hand:
         return
@@ -2644,6 +2703,7 @@ def _op_blink_swap_last_played_with_deck_cost_at_least(
     replacement.revealed = True
     replacement.turn_resolved = state.turn
     state.players[source.owner].lanes[location].append(replacement_eid)
+    state.assign_reveal_order(replacement_eid)
     state.rng.shuffle(deck)
     state.invalidate_power()
 
@@ -2655,7 +2715,7 @@ def _op_steal_random_power_from_opponent_hand(
     hand = [
         eid
         for eid in state.players[1 - source.owner].hand
-        if state._spec_of(eid).kind == "character"
+        if state._spec_of(eid).is_character
     ]
     if not hand:
         return
@@ -2906,6 +2966,8 @@ def _op_draw_card_min_power(
 ) -> None:
     owner = _owner(state, ctx)
     deck = state.players[owner].deck
+    if len(state.players[owner].hand) >= HAND_LIMIT:
+        return
     minimum = int(params.get("min_power", 10))
     target = next(
         (
@@ -2948,10 +3010,7 @@ def _op_location_draw_on_reveal_each(
         _draw_matching_card(
             state,
             owner,
-            lambda eid: any(
-                trigger.get("event") == "on_reveal"
-                for trigger in state._spec_of(eid).triggers
-            ),
+            lambda eid: state._spec_of(eid).has_keyword("on_reveal"),
         )
 
 
@@ -2962,7 +3021,7 @@ def _op_knights_vow_hand_adjust(
     hand = [
         eid
         for eid in state.players[owner].hand
-        if state._spec_of(eid).kind == "character"
+        if state._spec_of(eid).is_character
     ]
     high = max(
         (eid for eid in hand if state.declared_cost(eid) >= 4),
@@ -3287,6 +3346,21 @@ def _op_grant_moveable(
         )
 
 
+def _op_grant_moveable_here_next_turn(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    location = (
+        ctx.location
+        if ctx.location is not None
+        else state.cards[ctx.source_eid].location
+    )
+    if location is None:
+        return
+    for owner in (0, 1):
+        for eid in state.players[owner].lanes[location]:
+            state.cards[eid].flags["moveable_turn"] = state.turn + 1
+
+
 def _op_add_to_another_location(
     state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
 ) -> None:
@@ -3552,6 +3626,7 @@ def _op_put_random_hand_card_into_old_location(
     card.revealed = False
     card.turn_resolved = None
     state.players[source.owner].lanes[old_location].append(eid)
+    state.assign_reveal_order(eid)
     state.invalidate_power()
 
 
@@ -3781,7 +3856,7 @@ def _op_invert_lowest_power_here(
         for eid in state.players[0].lanes[location]
         + state.players[1].lanes[location]
         if state.cards[eid].revealed
-        and state._spec_of(eid).kind == "character"
+        and state._spec_of(eid).is_character
     ]
     if not candidates:
         return
@@ -3913,10 +3988,7 @@ def _op_buff_end_of_turn_cards(state: MatchState, ctx: EffectContext, params: Ma
         if (
             state.cards[eid].owner == owner
             and state.cards[eid].revealed
-            and any(
-                trigger.get("event") == "end_of_turn"
-                for trigger in state._spec_of(eid).triggers
-            )
+            and state._spec_of(eid).has_keyword("end_of_turn")
         ):
             state.cards[eid].power_delta += amount
     state.invalidate_power()
@@ -4082,11 +4154,26 @@ def _op_buff_self_and_two_hand_if_highest_power(
     candidates = [
         eid
         for eid in state.players[owner].hand
-        if state._spec_of(eid).kind == "character"
+        if state._spec_of(eid).is_character
     ]
     state.rng.shuffle(candidates)
     for eid in candidates[: int(params.get("count", 2))]:
         state.cards[eid].power_delta += amount
+    state.invalidate_power()
+
+
+def _op_buff_weaker_characters_in_hand(
+    state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
+) -> None:
+    owner = _owner(state, ctx)
+    threshold = state.card_power(ctx.source_eid)
+    amount = int(params.get("amount", 1))
+    for eid in state.players[owner].hand:
+        if (
+            state._spec_of(eid).is_character
+            and _hand_card_power(state, eid) < threshold
+        ):
+            state.cards[eid].power_delta += amount
     state.invalidate_power()
 
 
@@ -4166,7 +4253,7 @@ def _op_steal_from_first_deck_character_per_winning_location(
         (
             eid
             for eid in opponent_deck
-            if state._spec_of(eid).kind == "character"
+            if state._spec_of(eid).is_character
         ),
         None,
     )
@@ -4317,7 +4404,9 @@ def _op_copy_deck_top_text(
     deck = state.players[owner].deck
     if not deck:
         return
-    state.cards[ctx.source_eid].copied_def_id = state.cards[deck[0]].def_id
+    state.cards[ctx.source_eid].copied_def_id = _effective_def_id(
+        state, deck[0]
+    )
 
 
 def _op_copy_bottom_enemy_deck_text(
@@ -4329,7 +4418,7 @@ def _op_copy_bottom_enemy_deck_text(
         return
     target = state.cards[deck[-1]]
     target.revealed = True
-    source.copied_def_id = target.def_id
+    source.copied_def_id = _effective_def_id(state, deck[-1])
 
 
 def _op_steal_text_random_enemy_activate_here(
@@ -4351,7 +4440,7 @@ def _op_steal_text_random_enemy_activate_here(
     if not candidates:
         return
     target = state.rng.choice(candidates)
-    source.copied_def_id = state.cards[target].def_id
+    source.copied_def_id = _effective_def_id(state, target)
     state.cards[target].no_ability = True
     state.invalidate_power()
 
@@ -4368,13 +4457,12 @@ def _op_copy_random_on_reveal_here_text(
         for eid in state.players[source.owner].lanes[location]
         if eid != ctx.source_eid
         and state.cards[eid].revealed
-        and any(
-            trigger.get("event") == "on_reveal"
-            for trigger in state._spec_of(eid).triggers
-        )
+        and state._spec_of(eid).has_keyword("on_reveal")
     ]
     if candidates:
-        source.copied_def_id = state.cards[state.rng.choice(candidates)].def_id
+        source.copied_def_id = _effective_def_id(
+            state, state.rng.choice(candidates)
+        )
 
 
 def _op_copy_text_same_location_revealed_this_turn(
@@ -4392,7 +4480,9 @@ def _op_copy_text_same_location_revealed_this_turn(
         and state.cards[eid].turn_resolved == state.turn
     ]
     if candidates:
-        source.copied_def_id = state.cards[state.rng.choice(candidates)].def_id
+        source.copied_def_id = _effective_def_id(
+            state, state.rng.choice(candidates)
+        )
 
 
 def _op_copy_text_last_played_on_reveal(
@@ -4402,8 +4492,10 @@ def _op_copy_text_last_played_on_reveal(
     if target is None:
         return
     spec = state._spec_of(target)
-    if any(trigger.get("event") == "on_reveal" for trigger in spec.triggers):
-        state.cards[ctx.source_eid].copied_def_id = state.cards[target].def_id
+    if spec.has_keyword("on_reveal"):
+        state.cards[ctx.source_eid].copied_def_id = _effective_def_id(
+            state, target
+        )
 
 
 def _op_copy_text_random_on_reveal_hand(
@@ -4413,15 +4505,12 @@ def _op_copy_text_random_on_reveal_hand(
     candidates = [
         eid
         for eid in state.players[owner].hand
-        if any(
-            trigger.get("event") == "on_reveal"
-            for trigger in state._spec_of(eid).triggers
-        )
+        if state._spec_of(eid).has_keyword("on_reveal")
     ]
     if candidates:
-        state.cards[ctx.source_eid].copied_def_id = state.cards[
-            state.rng.choice(candidates)
-        ].def_id
+        state.cards[ctx.source_eid].copied_def_id = _effective_def_id(
+            state, state.rng.choice(candidates)
+        )
 
 
 def _op_copy_text_from_deck_by_unspent_energy(
@@ -4433,13 +4522,15 @@ def _op_copy_text_from_deck_by_unspent_energy(
         (
             eid
             for eid in state.players[owner].deck
-            if state._spec_of(eid).kind == "character"
+            if state._spec_of(eid).is_character
             and state.declared_cost(eid) == required_cost
         ),
         None,
     )
     if target is not None:
-        state.cards[ctx.source_eid].copied_def_id = state.cards[target].def_id
+        state.cards[ctx.source_eid].copied_def_id = _effective_def_id(
+            state, target
+        )
         state.invalidate_power()
 
 
@@ -4450,10 +4541,7 @@ def _op_use_highest_cost_on_reveal_in_hand(
     candidates = [
         eid
         for eid in state.players[owner].hand
-        if any(
-            trigger.get("event") == "on_reveal"
-            for trigger in state._spec_of(eid).triggers
-        )
+        if state._spec_of(eid).has_keyword("on_reveal")
     ]
     if not candidates:
         return
@@ -4462,7 +4550,7 @@ def _op_use_highest_cost_on_reveal_in_hand(
         [eid for eid in candidates if state.declared_cost(eid) == highest]
     )
     source = state.cards[ctx.source_eid]
-    source.copied_def_id = state.cards[target].def_id
+    source.copied_def_id = _effective_def_id(state, target)
     try:
         run_effects(
             state,
@@ -4483,8 +4571,10 @@ def _op_copy_text_last_played_ongoing(
     if target is None:
         return
     spec = state._spec_of(target)
-    if "ongoing" in spec.keywords or spec.statics:
-        state.cards[ctx.source_eid].copied_def_id = state.cards[target].def_id
+    if "ongoing" in spec.keywords:
+        state.cards[ctx.source_eid].copied_def_id = _effective_def_id(
+            state, target
+        )
 
 
 def _op_add_to_opponent_hand(
@@ -4615,6 +4705,7 @@ def _op_play_deck_top_here(
     card.revealed = True
     card.turn_resolved = state.turn
     state.players[owner].lanes[location].append(eid)
+    state.assign_reveal_order(eid)
     state.invalidate_power()
 
 
@@ -4635,6 +4726,8 @@ def _put_hand_card_on_board(
     card.revealed = revealed
     card.turn_resolved = state.turn if revealed else None
     state.players[owner].lanes[location].append(eid)
+    if revealed:
+        state.assign_reveal_order(eid)
     return True
 
 
@@ -4758,6 +4851,7 @@ def _op_pull_lowest_power_opponent_hand_here(
     card.location = location
     card.revealed = False
     state.players[opponent].lanes[location].append(eid)
+    state.assign_reveal_order(eid)
     state.invalidate_power()
 
 
@@ -5266,6 +5360,7 @@ def _op_replace_self_with_hand_or_deck(
     replacement_card.turn_resolved = state.turn
     replacement_card.power_delta += int(params.get("power", 0))
     state.players[owner].lanes[location].append(replacement)
+    state.assign_reveal_order(replacement)
     state.invalidate_power()
 
 
@@ -5413,7 +5508,7 @@ def _op_buff_random_characters_in_hand_and_lock(
     candidates = [
         eid
         for eid in state.players[owner].hand
-        if state._spec_of(eid).kind == "character"
+        if state._spec_of(eid).is_character
     ]
     state.rng.shuffle(candidates)
     amount = int(params.get("amount", 1))
@@ -5474,7 +5569,7 @@ def _op_buff_random_character_per_cost(
             for eid in state.all_board_cards()
             if state.cards[eid].owner == owner
             and state.cards[eid].revealed
-            and state._spec_of(eid).kind == "character"
+            and state._spec_of(eid).is_character
             and state.declared_cost(eid) == cost
         ]
         if candidates:
@@ -5576,6 +5671,7 @@ def _op_put_created_card_from_hand_here(
     card.revealed = True
     card.turn_resolved = state.turn
     state.players[source.owner].lanes[location].append(eid)
+    state.assign_reveal_order(eid)
     state.invalidate_power()
 
 
@@ -5597,6 +5693,7 @@ def _op_put_random_hand_card_here(
     card.revealed = True
     card.turn_resolved = state.turn
     state.players[source.owner].lanes[location].append(eid)
+    state.assign_reveal_order(eid)
     state.invalidate_power()
 
 
@@ -5636,7 +5733,7 @@ def _op_copy_and_activate_card_in_front(
     )
     if ctx.source_eid in chain:
         return
-    source.copied_def_id = state.cards[front].def_id
+    source.copied_def_id = _effective_def_id(state, front)
     try:
         chain.add(ctx.source_eid)
         run_effects(
@@ -5664,7 +5761,7 @@ def _op_add_rocks_buffed_per_front_characters(
         for eid in state.all_board_cards()
         if state.cards[eid].owner == owner
         and state.row_of_card(eid) == "front"
-        and state._spec_of(eid).kind == "character"
+        and state._spec_of(eid).is_character
     )
     for _ in range(int(params.get("count", 2))):
         if len(state.players[owner].hand) >= 7:
@@ -5694,7 +5791,7 @@ def _op_swap_lowest_front_row_card_with_deck(
         for eid in state.all_board_cards()
         if state.cards[eid].owner == source.owner
         and state.row_of_card(eid) == "front"
-        and state._spec_of(eid).kind == "character"
+        and state._spec_of(eid).is_character
     ]
     if not front_cards:
         return
@@ -5726,6 +5823,7 @@ def _op_swap_lowest_front_row_card_with_deck(
     replacement_card.revealed = True
     replacement_card.turn_resolved = state.turn
     state.players[source.owner].lanes[location].append(replacement)
+    state.assign_reveal_order(replacement)
     state.rng.shuffle(deck)
     state.invalidate_power()
 
@@ -5749,6 +5847,7 @@ def _op_recruit_lowest_cost_opponent_deck_here(
     card.revealed = True
     card.turn_resolved = state.turn
     state.players[source.owner].lanes[location].append(eid)
+    state.assign_reveal_order(eid)
     state.invalidate_power()
 
 
@@ -5932,6 +6031,7 @@ def _op_run_from_hand_to_random_location(
     source.revealed = True
     source.turn_resolved = state.turn
     state.players[owner].lanes[location].append(ctx.source_eid)
+    state.assign_reveal_order(ctx.source_eid)
     state.invalidate_power()
 
 
@@ -6011,10 +6111,7 @@ def _op_repeat_other_on_reveal_here(
         for eid in list(state.players[source.owner].lanes[location])
         if eid != ctx.source_eid
         and state.cards[eid].revealed
-        and any(
-            trigger.get("event") == "on_reveal"
-            for trigger in state._spec_of(eid).triggers
-        )
+        and state._spec_of(eid).has_keyword("on_reveal")
     ]
     try:
         chain.add(ctx.source_eid)
@@ -6054,10 +6151,7 @@ def _op_repeat_other_on_reveal_here_and_destroy(
         for eid in list(state.players[source.owner].lanes[location])
         if eid != ctx.source_eid
         and state.cards[eid].revealed
-        and any(
-            trigger.get("event") == "on_reveal"
-            for trigger in state._spec_of(eid).triggers
-        )
+        and state._spec_of(eid).has_keyword("on_reveal")
     ]
     try:
         chain.add(ctx.source_eid)
@@ -6195,7 +6289,7 @@ def _op_transform_trigger_card_to_random_same_cost_character(
 ) -> None:
     trigger_eid = ctx.trigger_card or ctx.source_eid
     card = state.cards[trigger_eid]
-    if state._spec_of(trigger_eid).kind != "character":
+    if not state._spec_of(trigger_eid).is_character:
         return
     _morph_trigger_card_to_random_card(
         state,
@@ -6292,7 +6386,7 @@ def _op_transform_lowest_power_here_cost_plus_one(
         eid
         for eid in state.players[0].lanes[location]
         + state.players[1].lanes[location]
-        if state.cards[eid].revealed and state._spec_of(eid).kind == "character"
+        if state.cards[eid].revealed and state._spec_of(eid).is_character
     ]
     if not candidates:
         return
@@ -6316,7 +6410,7 @@ def _op_transform_other_characters_here_cost_plus_one(
     for eid in list(state.players[source.owner].lanes[location]):
         if eid == ctx.source_eid or not state.cards[eid].revealed:
             continue
-        if state._spec_of(eid).kind != "character":
+        if not state._spec_of(eid).is_character:
             continue
         _transform_to_random_character_cost(
             state, eid, state.declared_cost(eid) + 1
@@ -6334,7 +6428,7 @@ def _op_replace_hand_text_same_cost(
             spec
             for spec in state.registry.cards.values()
             if spec.cost == cost
-            and spec.kind == state._spec_of(eid).kind
+            and spec.card_class == state._spec_of(eid).card_class
             and spec.card_def_id != state.cards[eid].def_id
         ]
         if candidates:
@@ -6355,15 +6449,12 @@ def _op_steal_text_random_enemy_ongoing_here(
         eid
         for eid in state.players[1 - source.owner].lanes[location]
         if state.cards[eid].revealed
-        and (
-            "ongoing" in state._spec_of(eid).keywords
-            or state._spec_of(eid).statics
-        )
+        and "ongoing" in state._spec_of(eid).keywords
     ]
     if not candidates:
         return
     target = state.rng.choice(candidates)
-    source.copied_def_id = state.cards[target].def_id
+    source.copied_def_id = _effective_def_id(state, target)
     state.cards[target].no_ability = True
     state.invalidate_power()
 
@@ -6379,7 +6470,9 @@ def _op_steal_text_highest_cost_opponent_hand(
     target = state.rng.choice(
         [eid for eid in hand if state.declared_cost(eid) == highest]
     )
-    state.cards[ctx.source_eid].copied_def_id = state.cards[target].def_id
+    state.cards[ctx.source_eid].copied_def_id = _effective_def_id(
+        state, target
+    )
     state.cards[target].no_ability = True
     state.invalidate_power()
 
@@ -6396,18 +6489,15 @@ def _op_copy_random_ongoing_text_to_other_characters_here(
         for eid in state.players[source.owner].lanes[location]
         if eid != ctx.source_eid
         and state.cards[eid].revealed
-        and (
-            "ongoing" in state._spec_of(eid).keywords
-            or state._spec_of(eid).statics
-        )
+        and "ongoing" in state._spec_of(eid).keywords
     ]
     if not ongoing:
         return
-    copied_def_id = state.cards[state.rng.choice(ongoing)].def_id
+    copied_def_id = _effective_def_id(state, state.rng.choice(ongoing))
     for eid in state.players[source.owner].lanes[location]:
         if eid == ctx.source_eid or not state.cards[eid].revealed:
             continue
-        if state._spec_of(eid).kind == "character":
+        if state._spec_of(eid).is_character:
             state.cards[eid].copied_def_id = copied_def_id
     state.invalidate_power()
 
@@ -6479,6 +6569,7 @@ def _op_gladiator_add_random_enemy_deck_card(
     card.revealed = True
     card.turn_resolved = state.turn
     state.players[opponent].lanes[location].append(eid)
+    state.assign_reveal_order(eid)
     run_effects(state, eid, "on_reveal", location=location, player=opponent)
     if state.card_power(eid) < state.card_power(ctx.source_eid):
         state.destroy(eid, cause="gladiator")
@@ -6497,10 +6588,7 @@ def _op_grandmaster_move_and_repeat_here(
         for eid in state.players[source.owner].lanes[location]
         if eid != ctx.source_eid
         and state.cards[eid].revealed
-        and any(
-            trigger.get("event") == "on_reveal"
-            for trigger in state._spec_of(eid).triggers
-        )
+        and state._spec_of(eid).has_keyword("on_reveal")
         and not state.lane_capacity_reached(source.owner, 1)
     ]
     if not candidates:
@@ -6586,7 +6674,7 @@ def _op_buff_characters_here(state: MatchState, ctx: EffectContext, params: Mapp
         return
     amount = int(params.get("amount", 1))
     for eid in state.players[source.owner].lanes[location]:
-        if state._spec_of(eid).kind == "character":
+        if state._spec_of(eid).is_character:
             state.cards[eid].power_delta += amount
     state.invalidate_power()
 
@@ -6672,6 +6760,7 @@ def _op_copy_random_ongoing_abilities(
         if spec.released
         and spec.ranked_legal
         and spec.card_def_id != state.cards[ctx.source_eid].def_id
+        and "ongoing" in spec.keywords
         and any(
             static.get("op")
             not in {
@@ -6740,7 +6829,7 @@ def _op_add_extremely_random_skill(
         for spec in state.registry.cards.values()
         if spec.released
         and spec.ranked_legal
-        and spec.kind == "skill"
+        and spec.is_skill
     )
     if not candidates:
         return
@@ -6816,7 +6905,7 @@ def _op_dormammu_ritual(
             eid
             for eid in state.players[owner].lanes[location]
             if eid != ctx.source_eid
-            and state._spec_of(eid).kind == "character"
+            and state._spec_of(eid).is_character
         ]
         if len(candidates) < 2:
             return
@@ -6933,7 +7022,7 @@ def _op_zombie_choose_characters(
         eid
         for eid in state.players[owner].deck
         if eid != ctx.source_eid
-        and state._spec_of(eid).kind == "character"
+        and state._spec_of(eid).is_character
     ]
     count = min(len(candidates), int(params.get("count", 6)))
     state.cards[ctx.source_eid].flags[
@@ -6981,10 +7070,7 @@ def _op_rama_tut_use_past_on_reveals(
         and spec.card_def_id != "RamaTut"
         and spec.release_timestamps
         and min(spec.release_timestamps) <= cutoff
-        and any(
-            trigger.get("event") == "on_reveal"
-            for trigger in spec.triggers
-        )
+        and spec.has_keyword("on_reveal")
     ]
     count = min(len(candidates), int(params.get("count", 3)))
     if not count:
@@ -7101,7 +7187,7 @@ def _op_spiderman_noir_top_character(
         (
             eid
             for eid in deck
-            if state._spec_of(eid).kind == "character"
+            if state._spec_of(eid).is_character
         ),
         None,
     )
@@ -7395,7 +7481,7 @@ def _op_drax_buff_and_move_to_greater_power(
         if state.cards[eid].owner != source.owner
         and state.cards[eid].revealed
         and state.cards[eid].played_turn == state.turn
-        and state._spec_of(eid).kind == "character"
+        and state._spec_of(eid).is_character
         and state.card_power(eid) > state.card_power(source.eid)
     ]
     if not opponent_cards:
@@ -7455,7 +7541,11 @@ def _op_aurora_buff_each_ability_type_here(
     def matches(eid: int, ability_type: str) -> bool:
         spec = state._spec_of(eid)
         if ability_type == "ongoing":
-            return bool(spec.statics) or "ongoing" in spec.keywords
+            return "ongoing" in spec.keywords
+        if ability_type == "on_reveal":
+            return spec.has_keyword("on_reveal")
+        if ability_type == "end_of_turn":
+            return spec.has_keyword("end_of_turn")
         return any(
             trigger.get("event") == ability_type
             for trigger in spec.triggers
@@ -7492,7 +7582,7 @@ def _op_galactus_choose_herald(
         source.zone not in ("hand", "board")
         or source.flags.get("herald_eid") is not None
         or target.owner != source.owner
-        or state._spec_of(ctx.trigger_card).kind != "character"
+        or not state._spec_of(ctx.trigger_card).is_character
     ):
         return
     if source.zone == "board":
@@ -7698,7 +7788,7 @@ def _op_resurrect_discarded_character_other_location_set_base_power(
     characters = [
         eid
         for eid in state.players[source.owner].discard
-        if eid != ctx.source_eid and state._spec_of(eid).kind == "character"
+        if eid != ctx.source_eid and state._spec_of(eid).is_character
     ]
     destinations = [
         location
@@ -7794,7 +7884,7 @@ def _op_merge_lowest_cost_other_into_self_and_copy(
     target = state.rng.choice(
         [eid for eid in candidates if state.cost_of(eid) == lowest]
     )
-    copied_def_id = state.cards[target].def_id
+    copied_def_id = _effective_def_id(state, target)
     _merge_into(state, target, ctx.source_eid)
     source.copied_def_id = copied_def_id
     run_effects(
@@ -8022,7 +8112,7 @@ def _op_resurrect_all_destroyed_random_locations(
         eid
         for eid in list(state.players[owner].destroyed)
         if state.cards[eid].zone == "destroyed"
-        and state._spec_of(eid).kind != "skill"
+        and not state._spec_of(eid).is_skill
     ]
     for eid in candidates:
         destinations = [
@@ -8183,6 +8273,7 @@ def _op_fill_hand_random(
     state: MatchState, ctx: EffectContext, params: Mapping[str, Any]
 ) -> None:
     owner = _owner(state, ctx)
+    cost_delta = int(params.get("cost_delta", 0))
     candidates = [
         spec
         for spec in state.registry.cards.values()
@@ -8192,6 +8283,7 @@ def _op_fill_hand_random(
         spec = state.rng.choice(candidates)
         eid = state.new_card(spec.card_def_id, owner, "hand", created=True)
         state.players[owner].hand.append(eid)
+        state.cards[eid].cost_delta += cost_delta
 
 
 def _op_jump_to_lowest_power_location(
@@ -8219,6 +8311,7 @@ def _op_jump_to_lowest_power_location(
     card.revealed = True
     card.turn_resolved = state.turn
     state.players[owner].lanes[location].append(ctx.source_eid)
+    state.assign_reveal_order(ctx.source_eid)
     state.invalidate_power()
 
 
@@ -8248,6 +8341,7 @@ def _op_angel_replace_destroyed_card(
     source.turn_resolved = None
     source.flags["angel_used"] = True
     player.lanes[location].append(ctx.source_eid)
+    state.assign_reveal_order(ctx.source_eid)
     state.invalidate_power()
 
 
@@ -8264,7 +8358,7 @@ def _op_use_destroyed_card_on_reveal(
     ):
         return
     previous = source.copied_def_id
-    source.copied_def_id = state.cards[destroyed_eid].def_id
+    source.copied_def_id = _effective_def_id(state, destroyed_eid)
     try:
         run_effects(
             state,
@@ -8433,6 +8527,7 @@ def _op_jump_from_deck_to_lowest_power_location(
     source.revealed = True
     source.turn_resolved = state.turn
     state.players[source.owner].lanes[location].append(ctx.source_eid)
+    state.assign_reveal_order(ctx.source_eid)
     state.invalidate_power()
 
 
@@ -8521,6 +8616,7 @@ EFFECTS: dict[str, Callable[[MatchState, EffectContext, Mapping[str, Any]], None
     "add_random_main_card_to_hand_adjusted": (
         _op_add_random_main_card_to_hand_adjusted
     ),
+    "add_random_character_to_hand": _op_add_random_character_to_hand,
     "add_random_min_cost_with_delayed_discount": (
         _op_add_random_min_cost_with_delayed_discount
     ),
@@ -8622,6 +8718,7 @@ EFFECTS: dict[str, Callable[[MatchState, EffectContext, Mapping[str, Any]], None
     "buff_random_characters_in_hand_and_lock": _op_buff_random_characters_in_hand_and_lock,
     "buff_random_one_cost_cards": _op_buff_random_one_cost_cards,
     "buff_random_other_per_hand_card": _op_buff_random_other_per_hand_card,
+    "buff_weaker_characters_in_hand": _op_buff_weaker_characters_in_hand,
     "buff_random_character_per_cost": _op_buff_random_character_per_cost,
     "reduce_random_hand_costs_by_play_cost_variety": _op_reduce_random_hand_costs_by_play_cost_variety,
     "afflict_random_enemies_per_unspent_energy": _op_afflict_random_enemies_per_unspent_energy,
@@ -8810,6 +8907,7 @@ EFFECTS: dict[str, Callable[[MatchState, EffectContext, Mapping[str, Any]], None
     "move_with_random_enemy": _op_move_with_random_enemy,
     "move_last_opponent_played_here": _op_move_last_opponent_played_here,
     "grant_moveable": _op_grant_moveable,
+    "grant_moveable_here_next_turn": _op_grant_moveable_here_next_turn,
     "add_to_another_location": _op_add_to_another_location,
     "add_random_character_to_each_location": _op_add_random_character_to_each_location,
     "askanison_spawn_one_cost_card_at_another_location": _op_askanison_spawn_one_cost_card_at_another_location,

@@ -641,10 +641,26 @@ def _take_generic_then_misc(
     return (generic + misc)[: max(0, count)]
 
 
+def bounty_type_allowed(
+    bounty: ClanBounty,
+    *,
+    allow_skill_tasks: bool = False,
+    allow_activate_tasks: bool = False,
+) -> bool:
+    family = bounty.classification.family
+    if family == "play_trait":
+        return allow_skill_tasks
+    if family == "mechanic_activate":
+        return allow_activate_tasks
+    return True
+
+
 def select_initial_bounties(
     offers: list[ClanBounty],
     *,
     limit: int = 3,
+    allow_skill_tasks: bool = False,
+    allow_activate_tasks: bool = False,
 ) -> list[ClanBounty]:
     """Select the first task batch using category, points and fallbacks."""
 
@@ -658,6 +674,11 @@ def select_initial_bounties(
             and not bounty.can_claim
             and bounty.selection_category
             not in {"excluded", "unknown"}
+            and bounty_type_allowed(
+                bounty,
+                allow_skill_tasks=allow_skill_tasks,
+                allow_activate_tasks=allow_activate_tasks,
+            )
         )
     ]
     triple = _best_group(candidates, 3, 3)
@@ -685,6 +706,8 @@ def select_refill_bounty(
     offers: list[ClanBounty],
     *,
     limit: int = 3,
+    allow_skill_tasks: bool = False,
+    allow_activate_tasks: bool = False,
 ) -> ClanBounty | None:
     """Choose one replacement while preserving an existing task group."""
 
@@ -703,6 +726,11 @@ def select_refill_bounty(
             and not bounty.can_claim
             and bounty.selection_category
             not in {"excluded", "unknown"}
+            and bounty_type_allowed(
+                bounty,
+                allow_skill_tasks=allow_skill_tasks,
+                allow_activate_tasks=allow_activate_tasks,
+            )
         )
     ]
     if not candidates:
@@ -737,7 +765,12 @@ def select_refill_bounty(
             return same_category[0]
 
     if not active:
-        initial = select_initial_bounties(offers, limit=1)
+        initial = select_initial_bounties(
+            offers,
+            limit=1,
+            allow_skill_tasks=allow_skill_tasks,
+            allow_activate_tasks=allow_activate_tasks,
+        )
         return initial[0] if initial else None
     if any(
         bounty.selection_category in {"generic", "misc"}

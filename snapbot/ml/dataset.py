@@ -21,6 +21,7 @@ from snapbot.ml.actions import (
     legal_mask,
 )
 from snapbot.ml.tensorizer import CardVocab, encode_observation
+from snapbot.ml.action_preview import ACTION_PREVIEW_FEATURES
 from snapbot.types import Action, ActionType, Episode, MatchState
 
 KEYS = (
@@ -30,6 +31,7 @@ KEYS = (
     "global_features",
     "candidate_ids",
     "candidate_features",
+    "preview_features",
     "legal_mask",
 )
 
@@ -42,20 +44,45 @@ def stack_sample_arrays(samples: Sequence[Mapping[str, Any]]) -> dict[str, np.nd
     max_candidates = max(len(sample["candidate_ids"]) for sample in samples)
     output: dict[str, np.ndarray] = {}
     for key in KEYS:
-        first = np.asarray(samples[0][key])
+        first = (
+            np.zeros(
+                (len(samples[0]["candidate_ids"]), ACTION_PREVIEW_FEATURES),
+                dtype=np.float16,
+            )
+            if key == "preview_features"
+            else np.asarray(samples[0][key])
+        )
         if key == "candidate_ids":
             values = np.zeros((len(samples), max_candidates), dtype=np.int32)
         elif key == "candidate_features":
             values = np.zeros(
                 (len(samples), max_candidates, first.shape[-1]), dtype=np.float16
             )
+        elif key == "preview_features":
+            values = np.zeros(
+                (len(samples), max_candidates, ACTION_PREVIEW_FEATURES),
+                dtype=np.float16,
+            )
         elif key == "legal_mask":
             values = np.zeros((len(samples), max_candidates), dtype=np.bool_)
         else:
             values = np.zeros((len(samples), *first.shape), dtype=first.dtype)
         for index, sample in enumerate(samples):
-            source = np.asarray(sample[key])
-            if key in ("candidate_ids", "candidate_features", "legal_mask"):
+            if key in sample:
+                source = np.asarray(sample[key])
+            elif key == "preview_features":
+                source = np.zeros(
+                    (len(sample["candidate_ids"]), ACTION_PREVIEW_FEATURES),
+                    dtype=np.float16,
+                )
+            else:
+                raise KeyError(key)
+            if key in (
+                "candidate_ids",
+                "candidate_features",
+                "preview_features",
+                "legal_mask",
+            ):
                 values[index, : len(source)] = source
             else:
                 values[index] = source
@@ -95,6 +122,15 @@ class SampleSet:
     def load(path: Path) -> "SampleSet":
         data = np.load(Path(path))
         arrays = {key: data[key] for key in KEYS if key in data}
+        if "preview_features" not in arrays and "candidate_ids" in arrays:
+            arrays["preview_features"] = np.zeros(
+                (
+                    len(arrays["candidate_ids"]),
+                    int(arrays["candidate_ids"].shape[1]),
+                    ACTION_PREVIEW_FEATURES,
+                ),
+                dtype=np.float16,
+            )
         return SampleSet(
             arrays=arrays,
             actions=data["actions"],

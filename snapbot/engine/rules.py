@@ -33,6 +33,80 @@ class RuleSpec:
     one_snap_per_player: bool = True
 
 
+# These sets are the executable coverage contract for timing-sensitive
+# location rules. If an OTA adds a location operation in one of these phases,
+# the active-catalogue coverage test fails until the resolver handles it.
+LOCATION_END_TURN_OPS = frozenset(
+    {
+        "location_end_turn_add_if_none_in_hand",
+        "location_end_turn_buff_each_hand",
+        "location_end_turn_buff_exactly_two_played",
+        "location_end_turn_buff_front_row",
+        "location_end_turn_copy_opponent_deck_top_per_snapper",
+        "location_end_turn_destroy_all_if_multiple",
+        "location_end_turn_destroy_lowest_and_replace_per_snapper",
+        "location_end_turn_fight",
+        "location_end_turn_grow_horde",
+        "location_end_turn_highest_cost_power",
+        "location_end_turn_lowest_power",
+        "location_end_turn_move_highest_per_snapper",
+        "location_end_turn_move_per_snapper",
+        "location_end_turn_move_random_movable_card_here",
+        "location_end_turn_other_location_power",
+        "location_end_turn_power",
+        "location_end_turn_reduce_each_hand_cost",
+        "location_skip_destroy_cards_here",
+    }
+)
+
+SCHEDULED_LOCATION_OPS = frozenset(
+    {
+        "add_card_from_each_hand",
+        "add_named_to_losing_side",
+        "add_named_to_winning_side",
+        "add_random_card_each_side_here",
+        "add_random_min_cost_each_side",
+        "buff_winning_side_here",
+        "destroy_all_but_highest_cost_here",
+        "destroy_all_here",
+        "destroy_losing_side",
+        "destroy_random_revealed_here_distribute_power_same_side",
+        "destroy_random_revealed_here_replace_higher_cost",
+        "draw_if_winning_else_grow_horde",
+        "draw_winning_here",
+        "end_game",
+        "flood_other_locations",
+        "gain_energy_each",
+        "grant_max_energy_winner",
+        "merge_all_here_into_symbiote",
+        "modify_power_here",
+        "move_all_here_random_other",
+        "move_all_right",
+        "reduce_hand_cost_if_power_here",
+        "repeat_on_reveal_all_revealed_here",
+        "replace_other_location_named",
+        "resurrect_owner_destroyed_cards_from_location_or_deck_here",
+        "return_all_here_double_power",
+        "ruin_random_location",
+        "set_power_here",
+        "shuffle_hand_draw",
+        "shuffle_location_positions",
+        "split_power_among_all_here",
+        "switch_all_cards_here",
+        "transform_all_here",
+        "transform_all_revealed_here_random",
+        "transform_into_other_location",
+    }
+)
+
+RELATIVE_LOCATION_OPS = frozenset(
+    {
+        "add_card_from_each_hand",
+        "add_zero_power_copy_from_each_hand",
+    }
+)
+
+
 def build_locations(
     registry: Registry,
     rng,
@@ -725,6 +799,7 @@ def apply_location_reveal(state: MatchState, location: int) -> None:
                 card.revealed = True
                 card.turn_resolved = state.turn
                 state.players[owner].lanes[location].append(eid)
+                state.assign_reveal_order(eid)
         elif op == "location_add_lowest_cost_from_each_deck":
             for owner in range(2):
                 if state.lane_capacity_reached(owner, location):
@@ -746,6 +821,7 @@ def apply_location_reveal(state: MatchState, location: int) -> None:
                 card.revealed = True
                 card.turn_resolved = state.turn
                 state.players[owner].lanes[location].append(eid)
+                state.assign_reveal_order(eid)
         elif op == "location_discard_each":
             for index in range(2):
                 hand = state.players[index].hand
@@ -915,6 +991,21 @@ def resolve_turn(state: MatchState, rules: RuleSpec | None = None) -> None:
     rules = rules or RuleSpec()
     from snapbot.engine.effects import run_effects, triggered_sources
 
+    # Cards put onto the board already revealed do not run On Reveal, but they
+    # still need a stable place in the game-wide reveal history for ordering
+    # persistent triggers such as End of Turn. Creation eid preserves their
+    # relative insertion order.
+    for eid in sorted(
+        (
+            eid
+            for eid, card in state.cards.items()
+            if card.zone == "board"
+            and card.revealed
+            and not card.latest_resolution_order
+        )
+    ):
+        state.assign_reveal_order(eid)
+
     for eid in reveal_order(state):
         card = state.cards[eid]
         if card.zone != "board":
@@ -1002,7 +1093,7 @@ def resolve_turn(state: MatchState, rules: RuleSpec | None = None) -> None:
             candidates = [
                 candidate
                 for candidate in deck
-                if state._spec_of(candidate).kind == "character"
+                if state._spec_of(candidate).is_character
             ]
             if candidates:
                 incoming = state.rng.choice(candidates)
@@ -1041,21 +1132,18 @@ def resolve_turn(state: MatchState, rules: RuleSpec | None = None) -> None:
 
     state.invalidate_power()
 
-    _resolve_relative_location_effects(state)
-    _resolve_scheduled_location_effects(state)
-    for eid in list(triggered_sources(state, "end_of_turn")):
-        repeats = 1 + int(
-            state.players[state.cards[eid].owner].flags.get(
-                "end_of_turn_repeats", 0
-            )
+    # Scheduled and relative location effects at the same timing point share
+    # one left-to-right resolution pass. A result produced by the left
+    # location is visible to the middle, then to the right.
+    for location in range(BOARD_LOCATIONS):
+        _resolve_scheduled_location_effects(
+            state,
+            locations=(location,),
         )
-        for _ in range(repeats):
-            run_effects(
-                state, eid, "end_of_turn", location=state.cards[eid].location
-            )
-    for player in state.players:
-        player.flags.pop("end_of_turn_repeats", None)
-
+        _resolve_relative_location_effects(
+            state,
+            locations=(location,),
+        )
     for location in range(BOARD_LOCATIONS):
         if not state.locations[location].revealed:
             continue
@@ -1250,7 +1338,8 @@ def resolve_turn(state: MatchState, rules: RuleSpec | None = None) -> None:
                 opponent_deck = state.players[1 - owner].deck
                 if not opponent_deck:
                     continue
-                copied_def_id = state.cards[opponent_deck[0]].def_id
+                top_card = state.cards[opponent_deck[0]]
+                copied_def_id = top_card.copied_def_id or top_card.def_id
                 eid = state.new_card(
                     copied_def_id, owner, "hand", created=True
                 )
@@ -1347,6 +1436,46 @@ def resolve_turn(state: MatchState, rules: RuleSpec | None = None) -> None:
                 state.cards[eid].power_delta += amount
     state.invalidate_power()
 
+    # Location end-of-turn effects resolve left to right before card
+    # End of Turn abilities. A card destroyed or moved by a location therefore
+    # does not fire its card trigger from the old zone/location, while a card
+    # buffed by a location observes that buff immediately.
+    end_sources = list(triggered_sources(state, "end_of_turn"))
+    source_index = {
+        eid: index for index, eid in enumerate(end_sources)
+    }
+    # Board End of Turn triggers follow this turn's reveal order. Persistent
+    # cards retain their original reveal timestamp, while newly played cards
+    # receive increasing timestamps in reveal_order() during this turn.
+    # Hand-only triggers are not revealed, so they follow in hand order.
+    end_sources.sort(
+        key=lambda eid: (
+            0 if state.cards[eid].zone == "board" else 1,
+            int(state.cards[eid].latest_resolution_order or 0),
+            source_index[eid],
+        )
+    )
+    for eid in end_sources:
+        repeats = 1 + int(
+            state.players[state.cards[eid].owner].flags.get(
+                "end_of_turn_repeats", 0
+            )
+        )
+        for _ in range(repeats):
+            run_effects(
+                state,
+                eid,
+                "end_of_turn",
+                location=state.cards[eid].location,
+            )
+    for player in state.players:
+        player.flags.pop("end_of_turn_repeats", None)
+    state.invalidate_power()
+
+    if state.flags.pop("end_game_after_current_resolution", False):
+        state.finish()
+        return
+
     _assign_next_priority(state)
 
     _resolve_delayed_card_discounts(state)
@@ -1410,10 +1539,19 @@ def _resolve_delayed_card_discounts(state: MatchState) -> None:
     state.flags["delayed_card_discounts"] = remaining
 
 
-def _resolve_scheduled_location_effects(state: MatchState) -> None:
+def _resolve_scheduled_location_effects(
+    state: MatchState,
+    *,
+    locations: Sequence[int] | None = None,
+) -> None:
     from snapbot.engine.effects import grow_zombie_horde
 
-    for location in range(BOARD_LOCATIONS):
+    selected_locations = (
+        tuple(range(BOARD_LOCATIONS))
+        if locations is None
+        else tuple(locations)
+    )
+    for location in selected_locations:
         effect = state.location_effect(location, "location_scheduled_effect")
         if not effect or int(effect.get("turn", -1)) != state.turn:
             continue
@@ -1549,8 +1687,10 @@ def _resolve_scheduled_location_effects(state: MatchState) -> None:
                 for owner in range(2):
                     state.players[owner].energy += int(amount)
             elif op == "end_game":
-                state.finish()
-                return
+                # "At the end of turn N, end the game" still completes this
+                # turn's remaining End of Turn effects before the result is
+                # frozen.
+                state.flags["end_game_after_current_resolution"] = True
             elif op == "add_random_card_each_side_here":
                 candidates = [
                     spec
@@ -1619,6 +1759,7 @@ def _resolve_scheduled_location_effects(state: MatchState) -> None:
                     card.location = location
                     card.revealed = False
                     state.players[owner].lanes[location].append(eid)
+                    state.assign_reveal_order(eid)
             elif op == "return_all_here_double_power":
                 for owner in range(2):
                     for eid in list(state.players[owner].lanes[location]):
@@ -1925,11 +2066,30 @@ def _resolve_grapple_watch(state: MatchState, card_eid: int) -> None:
     state.flags["grapple_watches"] = remaining
 
 
-def _resolve_relative_location_effects(state: MatchState) -> None:
+def _resolve_relative_location_effects(
+    state: MatchState,
+    *,
+    locations: Sequence[int] | None = None,
+) -> None:
     entries = state.flags.get("scheduled_location_effects", [])
-    due = [entry for entry in entries if int(entry.get("turn", -1)) == state.turn]
+    selected_locations = set(
+        range(BOARD_LOCATIONS)
+        if locations is None
+        else locations
+    )
+    due = [
+        entry
+        for entry in entries
+        if int(entry.get("turn", -1)) == state.turn
+        and int(entry.get("location", -1)) in selected_locations
+    ]
     state.flags["scheduled_location_effects"] = [
-        entry for entry in entries if int(entry.get("turn", -1)) != state.turn
+        entry
+        for entry in entries
+        if not (
+            int(entry.get("turn", -1)) == state.turn
+            and int(entry.get("location", -1)) in selected_locations
+        )
     ]
     for entry in due:
         location = int(entry["location"])
@@ -1946,6 +2106,7 @@ def _resolve_relative_location_effects(state: MatchState) -> None:
                     card.location = location
                     card.revealed = False
                     state.players[owner].lanes[location].append(eid)
+                    state.assign_reveal_order(eid)
             elif operation.get("op") == "add_zero_power_copy_from_each_hand":
                 for owner in range(2):
                     hand = state.players[owner].hand
@@ -1968,7 +2129,7 @@ def _resolve_relative_location_effects(state: MatchState) -> None:
 
 
 def reveal_order(state: MatchState) -> list[int]:
-    """Priority player's first card, then the opponent's, alternating."""
+    """Reveal all priority-player plays, then all opponent plays in play order."""
 
     if state.players[0].priority and not state.players[1].priority:
         first = 0
@@ -1980,9 +2141,4 @@ def reveal_order(state: MatchState) -> list[int]:
         [eid for eid in state.players[owner].plays_in_order if state.cards[eid].zone == "board"]
         for owner in range(2)
     ]
-    order: list[int] = []
-    for index in range(max((len(plays[0]), len(plays[1])))):
-        for owner in (first, 1 - first):
-            if index < len(plays[owner]):
-                order.append(plays[owner][index])
-    return order
+    return [*plays[first], *plays[1 - first]]

@@ -84,8 +84,8 @@ def _set_behavior_log_probs(
         log_probs, _entropy, _values = model.evaluate_actions(
             batch,
             actions,
-            temperature=0.5,
-            mix=0.1,
+            temperature=1.0,
+            mix=0.0,
         )
     arrays["log_probs"] = (
         log_probs.detach().cpu().numpy().astype(np.float32)
@@ -490,6 +490,7 @@ def test_complete_checkpoint_resumes_optimizer_and_history(
     assert loaded.config.d_model == 16
     assert loaded.vocabulary_metadata() == CardVocab(registry).to_metadata()
     assert payload["optimizer"]
+    assert payload["preview_optimizer"]
     assert payload["league"]
     resumed = train_ppo(
         config=config,
@@ -502,6 +503,13 @@ def test_complete_checkpoint_resumes_optimizer_and_history(
 
     assert first["updates"] == 1
     assert resumed["updates"] == 2
+    resumed_payload = torch.load(
+        tmp_path / "latest.pt",
+        map_location="cpu",
+        weights_only=False,
+    )
+    assert resumed_payload["metadata"]["preview_optimizer_restored"] is True
+    assert resumed_payload["metadata"]["optimizer_reset_for_new_parameters"] is False
 
     reset = train_ppo(
         config=replace(config, reset_history=True),
@@ -518,6 +526,70 @@ def test_complete_checkpoint_resumes_optimizer_and_history(
     )
     assert reset["updates"] == 1
     assert reset_payload["metadata"]["reset_history"] is True
+
+
+def test_legacy_checkpoint_adds_preview_optimizer_without_resetting_main(
+    tmp_path: Path,
+) -> None:
+    registry = default_registry()
+    deck = list(default_deck(registry))
+    config = PPOConfig(
+        updates=1,
+        matches_per_update=1,
+        parallel_envs=1,
+        epochs=1,
+        minibatch=8,
+        eval_every=1,
+        eval_matches=2,
+        d_model=16,
+        layers=1,
+        heads=2,
+        separate_critic=False,
+        gate_matches=0,
+    )
+    train_ppo(
+        config=config,
+        output_dir=tmp_path,
+        registry=registry,
+        deck=deck,
+        opponent_decks=[deck],
+    )
+    payload = torch.load(
+        tmp_path / "latest.pt",
+        map_location="cpu",
+        weights_only=False,
+    )
+    payload["state_dict"] = {
+        key: value
+        for key, value in payload["state_dict"].items()
+        if not key.startswith("preview_proj.")
+    }
+    payload.pop("preview_optimizer", None)
+    legacy = tmp_path / "legacy.pt"
+    torch.save(payload, legacy)
+
+    resumed = train_ppo(
+        config=config,
+        output_dir=tmp_path,
+        resume=legacy,
+        registry=registry,
+        deck=deck,
+        opponent_decks=[deck],
+    )
+
+    assert resumed["updates"] == 2
+    migrated = torch.load(
+        tmp_path / "latest.pt",
+        map_location="cpu",
+        weights_only=False,
+    )
+    assert migrated["metadata"]["optimizer_reset_for_new_parameters"] is False
+    assert migrated["metadata"]["preview_optimizer_restored"] is False
+    assert all(
+        key.startswith("preview_proj.")
+        for key in migrated["metadata"]["resume_added_parameters"]
+    )
+    assert migrated["preview_optimizer"]["state"]
 
 
 def test_train_ppo_stage_evaluation_uses_curriculum_actions(
@@ -776,6 +848,7 @@ def test_paired_panel_promotes_consistent_improvement(monkeypatch) -> None:
             "retreat_player": None,
             "turns": 6,
             "steps": 10,
+            "location_triplet": ["BarWithNoName", "Ruins", "Wakanda"],
         }
 
     monkeypatch.setattr("snapbot.ml.promotion.play_match", fake_play_match)
@@ -794,6 +867,15 @@ def test_paired_panel_promotes_consistent_improvement(monkeypatch) -> None:
     decision = promotion_decision(report)
 
     assert report["gain"] == 1.0
+    assert report["location_results"]["BarWithNoName"][
+        "candidate_matches"
+    ] == 20
+    assert report["location_results"]["BarWithNoName"][
+        "candidate_win_rate"
+    ] == 1.0
+    assert report["location_results"]["BarWithNoName"][
+        "cube_gain"
+    ] == 4.0
     assert decision["accepted"] is True
     assert exact_binomial_tail(20, 20) == 1 / 2**20
 

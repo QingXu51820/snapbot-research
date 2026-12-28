@@ -30,6 +30,15 @@ def _state() -> MatchState:
     return state
 
 
+def test_registry_infers_keywords_when_legacy_data_omits_them() -> None:
+    registry = Registry.load()
+
+    assert registry.card("Gorr").has_keyword("ongoing")
+    assert not registry.card("Gorr").has_keyword("on_reveal")
+    assert registry.card("Mystique").has_keyword("on_reveal")
+    assert not registry.card("SirPercyBlackKnight").has_keyword("ongoing")
+
+
 def _place(
     state: MatchState,
     def_id: str,
@@ -86,7 +95,7 @@ def test_doomsday_uses_declared_cost_for_copy_targets() -> None:
     assert state.cards[doom].copied_def_id == "DragonLord"
 
 
-def test_doomsday_copies_highest_initial_power_ongoing_card() -> None:
+def test_doomsday_copies_highest_cost_ongoing_card() -> None:
     state = _state()
     _place(state, "BlueMarvel", location=1)
     _place(state, "Gorr", location=2)
@@ -95,7 +104,7 @@ def test_doomsday_copies_highest_initial_power_ongoing_card() -> None:
     run_effects(state, doom, "on_reveal", location=0, player=0)
 
     assert state._spec_of(state.players[0].lanes[2][0]).power == 1
-    assert state.cards[doom].copied_def_id == "BlueMarvel"
+    assert state.cards[doom].copied_def_id == "Gorr"
 
 
 def test_sir_percy_counts_discounted_hand_card_by_declared_cost() -> None:

@@ -199,6 +199,42 @@ def test_ranked_catalog_excludes_unreleased_and_event_only_objects():
     )
 
 
+def test_ranked_catalog_keeps_only_active_location_lifecycle() -> None:
+    catalog = build_ranked_catalog(
+        [],
+        [],
+        [
+            {
+                "defId": "TheNexus",
+                "name": "The Nexus",
+                "description": "Your Power here is granted to other locations as well.",
+                "released": True,
+                "ranked_legal": True,
+            },
+            {
+                "defId": "AlkaliLake",
+                "name": "Alkali Lake",
+                "description": "It costs 1 more to play a card here.",
+                "released": True,
+                "ranked_legal": True,
+            },
+        ],
+        now=2_000_000_000.0,
+        location_lifecycle={
+            "TheNexus": {
+                "category": "Released",
+                "status": "active",
+            },
+            "AlkaliLake": {
+                "category": "Unreleased",
+                "status": "inactive",
+            },
+        },
+    )
+
+    assert [entity.def_id for entity in catalog.entities] == ["TheNexus"]
+
+
 def test_ranked_catalog_uses_english_description_only():
     catalog = build_ranked_catalog(
         [
@@ -220,6 +256,41 @@ def test_ranked_catalog_uses_english_description_only():
 
     assert catalog.entities[0].text == "English rules text."
     assert catalog.entities[0].description_language == "en"
+
+
+def test_generated_cards_preserve_character_and_skill_types() -> None:
+    catalog = build_ranked_catalog(
+        [],
+        [
+            {
+                "defId": "Squirrel",
+                "name": "Squirrel",
+                "cost": 1,
+                "power": 1,
+                "description": "",
+                "kind": "card_token",
+                "type": 0,
+            },
+            {
+                "defId": "Spell01Agamotto",
+                "name": "Winds of Watoomb",
+                "cost": 2,
+                "power": 0,
+                "description": "On Reveal: Afflict an enemy here.",
+                "kind": "card_token",
+                "type": 1,
+            },
+        ],
+        [],
+        now=2_000_000_000.0,
+    )
+
+    by_id = {entity.def_id: entity for entity in catalog.entities}
+    assert by_id["Squirrel"].kind == "card_token"
+    assert by_id["Squirrel"].card_type == "character"
+    assert by_id["Squirrel"].as_record()["card_type"] == "character"
+    assert by_id["Spell01Agamotto"].card_type == "skill"
+    assert by_id["Spell01Agamotto"].as_record()["card_type"] == "skill"
 
 
 def test_location_parser_excludes_unrevealed_indicators() -> None:

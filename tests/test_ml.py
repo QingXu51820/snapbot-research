@@ -91,6 +91,53 @@ def test_play_match_action_trace_records_non_play_actions():
 
     assert result["action_trace"][0]["player"] == 0
     assert result["action_trace"][0]["type"] == "snap"
+    assert result["snaps"] == [1, 0]
+
+
+def test_evaluation_reports_candidate_snap_counts():
+    class SnapOnceAgent:
+        def __init__(self):
+            self.used = False
+
+        def reset(self):
+            self.used = False
+
+        def act(self, _observation, legal):
+            snap = next(
+                (
+                    action
+                    for action in legal
+                    if action.type is ActionType.SNAP
+                ),
+                None,
+            )
+            if not self.used and snap is not None:
+                self.used = True
+                return snap
+            return next(
+                action
+                for action in legal
+                if action.type is ActionType.END_TURN
+            )
+
+    class PassiveAgent:
+        def act(self, _observation, legal):
+            return next(
+                action
+                for action in legal
+                if action.type is ActionType.END_TURN
+            )
+
+    result = evaluate(
+        SnapOnceAgent(),
+        PassiveAgent(),
+        matches=2,
+        seed=7,
+    )
+
+    assert result["snaps"] == 2
+    assert result["snap_rate"] == 1.0
+    assert result["opponent_snaps"] == 0
 
 
 def test_play_match_uses_fixed_location_triplet():

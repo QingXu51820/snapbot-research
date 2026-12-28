@@ -54,6 +54,10 @@
       <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\App.Game.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="App.Shop">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\App.Shop.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="App.GameMode">
       <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\App.GameMode.dll</HintPath>
       <Private>false</Private>
@@ -100,6 +104,10 @@
     </Reference>
     <Reference Include="SecondDinner.Cube">
       <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\SecondDinner.Cube.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="SecondDinner.CubeShop">
+      <HintPath>D:\steam\steamapps\common\MARVEL SNAP\BepInEx\interop\SecondDinner.CubeShop.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="SecondDinner.Cube.Reward">
