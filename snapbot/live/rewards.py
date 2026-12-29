@@ -26,6 +26,7 @@ CREDITS_REFRESH_GRACE = timedelta(minutes=1)
 TOKEN_REFRESH_GRACE = timedelta(minutes=5)
 GOLD_REFRESH_GRACE = timedelta(minutes=5)
 BATTLEPASS_SETTLEMENT_TIMEOUT = 30.0
+REWARD_STATE_VERSION = 2
 SHOP_REFRESH_HOURS = (3, 11, 19)
 TOKEN_REFRESH_HOURS = (3,)
 GOLD_REFRESH_HOURS = (3,)
@@ -199,12 +200,19 @@ class RewardCollector:
             )
         except (OSError, json.JSONDecodeError):
             return
-        if isinstance(payload.get("shop_slot"), str):
-            self._handled_shop_slot = payload["shop_slot"]
-        if isinstance(payload.get("token_slot"), str):
-            self._handled_token_slot = payload["token_slot"]
-        if isinstance(payload.get("gold_slot"), str):
-            self._handled_gold_slot = payload["gold_slot"]
+        # Version 1 reserved refresh slots before attempting the claim and
+        # kept them marked even when navigation failed. Rechecking those old
+        # slots is safe: collectors only accept still-actionable rewards.
+        if (
+            isinstance(payload.get("version"), int)
+            and payload["version"] >= REWARD_STATE_VERSION
+        ):
+            if isinstance(payload.get("shop_slot"), str):
+                self._handled_shop_slot = payload["shop_slot"]
+            if isinstance(payload.get("token_slot"), str):
+                self._handled_token_slot = payload["token_slot"]
+            if isinstance(payload.get("gold_slot"), str):
+                self._handled_gold_slot = payload["gold_slot"]
         if isinstance(payload.get("login_bonus_date"), str):
             self._handled_login_bonus_date = payload[
                 "login_bonus_date"
@@ -225,6 +233,7 @@ class RewardCollector:
             temporary.write_text(
                 json.dumps(
                     {
+                        "version": REWARD_STATE_VERSION,
                         "shop_slot": self._handled_shop_slot,
                         "token_slot": self._handled_token_slot,
                         "gold_slot": self._handled_gold_slot,
@@ -1134,6 +1143,12 @@ class RewardCollector:
                 slot=slot,
             )
         except (BridgeError, TimeoutError, OSError) as exc:
+            # The slot was reserved before navigation so parallel workers do
+            # not double-claim. A failed attempt did not claim it, so release
+            # it for the next startup/post-match check.
+            if self._handled_shop_slot == slot:
+                self._handled_shop_slot = None
+                self._save_refresh_state()
             self._event(
                 report,
                 "shop",
@@ -1185,6 +1200,9 @@ class RewardCollector:
                 slot=slot,
             )
         except (BridgeError, TimeoutError, OSError) as exc:
+            if self._handled_token_slot == slot:
+                self._handled_token_slot = None
+                self._save_refresh_state()
             self._event(
                 report,
                 "token",
@@ -1248,6 +1266,9 @@ class RewardCollector:
                 slot=slot,
             )
         except (BridgeError, TimeoutError, OSError) as exc:
+            if self._handled_gold_slot == slot:
+                self._handled_gold_slot = None
+                self._save_refresh_state()
             self._event(
                 report,
                 "gold",

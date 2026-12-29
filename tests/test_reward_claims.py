@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import json
 
 from snapbot.live.bepinex_backend import BridgeError
 from snapbot.live.rewards import (
@@ -773,6 +774,53 @@ def test_shop_collector_does_not_retry_an_unconfirmed_slot() -> None:
     assert attempts == [
         datetime(2026, 11, 23, 11, 0, tzinfo=SHANGHAI)
     ]
+
+
+def test_failed_reward_slot_is_released_for_the_next_check(
+    tmp_path,
+) -> None:
+    class Bridge:
+        def __init__(self) -> None:
+            self.ui_calls = 0
+
+        def battle(self):
+            raise BridgeError("no battle")
+
+        def ui(self):
+            self.ui_calls += 1
+            return []
+
+    state_file = tmp_path / "reward-state.json"
+    state_file.write_text(
+        json.dumps(
+            {
+                "shop_slot": "2026-12-29T03:00:00+08:00",
+                "token_slot": "2026-12-29T03:00:00+08:00",
+                "gold_slot": "2026-12-29T03:00:00+08:00",
+            }
+        ),
+        encoding="utf-8",
+    )
+    bridge = Bridge()
+    collector = RewardCollector(
+        bridge,
+        RewardClaimOptions(shop=True),
+        now=lambda: datetime(2026, 12, 29, 3, 10, tzinfo=SHANGHAI),
+        state_file=state_file,
+        sleep=lambda _seconds: None,
+    )
+
+    first = collector.collect()
+    second = collector.collect()
+
+    assert first.events[-1]["kind"] == "shop"
+    assert first.events[-1]["status"] == "failed"
+    assert second.events[-1]["kind"] == "shop"
+    assert second.events[-1]["status"] == "failed"
+    assert bridge.ui_calls >= 4
+    saved = json.loads(state_file.read_text(encoding="utf-8"))
+    assert saved["version"] == 2
+    assert saved["shop_slot"] is None
 
 
 def test_shop_collector_does_not_claim_paid_credits() -> None:
