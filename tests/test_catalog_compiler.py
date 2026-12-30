@@ -57,6 +57,56 @@ def test_compiles_yelena_belova_exactly_two_played_cards_buff() -> None:
     assert manifest["unresolved"] == []
 
 
+def test_compiles_cyclops_doomsday_and_optic_blast_after_ota() -> None:
+    manifest = _manifest(
+        _entity(
+            "CyclopsDoomsday",
+            "Start of Turn: If you have 6 or more Energy, "
+            "add an Optic Blast to hand.",
+        ),
+        _entity(
+            "OpticBlast",
+            "On Reveal: Afflict an enemy here with -7 Power.",
+        ),
+    )
+    by_id = {entity["def_id"]: entity for entity in manifest["entities"]}
+
+    assert by_id["CyclopsDoomsday"]["effects"] == [
+        {
+            "triggers": [
+                {
+                    "event": "start_of_turn",
+                    "condition": {"op": "energy_at_least", "n": 6},
+                    "effects": [
+                        {
+                            "op": "add_to_hand",
+                            "source": "card_def",
+                            "card_def_id": "OpticBlast",
+                            "count": 1,
+                        }
+                    ],
+                }
+            ]
+        }
+    ]
+    assert by_id["OpticBlast"]["effects"] == [
+        {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {
+                            "op": "afflict_random_enemy_here",
+                            "amount": -7,
+                        }
+                    ],
+                }
+            ]
+        }
+    ]
+    assert manifest["unresolved"] == []
+
+
 def test_compiles_mr_fantastic_and_beast_frontline_backline() -> None:
     manifest = _manifest(
         _entity(
@@ -4306,11 +4356,18 @@ def test_compiles_version_58_15_arthur_family_templates():
         }
     ]
     assert by_id["CaptainBritain"]["effects"][0]["triggers"][0] == {
-        "event": "after_you_play",
-        "params": {"min_cost": 4},
+        "event": "after_card_resolved",
+        "condition": {
+            "op": "event_card_owner_matches",
+            "min_cost": 4,
+        },
         "effects": [
             {"op": "modify_power", "target": "trigger_card", "amount": 1},
-            {"op": "modify_cost", "target": "hand_random", "amount": -1},
+            {
+                "op": "modify_cost",
+                "target": "hand_random_positive_then_zero",
+                "amount": -1,
+            },
         ],
     }
     assert by_id["TheGrandDesign"]["effects"][0] == {

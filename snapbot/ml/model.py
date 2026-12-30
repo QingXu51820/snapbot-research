@@ -28,6 +28,9 @@ except Exception:  # pragma: no cover
 
 from snapbot.ml.actions import CANDIDATE_COUNT
 from snapbot.ml.action_preview import ACTION_PREVIEW_FEATURES
+from snapbot.ml.full_simulation_preview import (
+    FULL_SIMULATION_PREVIEW_FEATURES,
+)
 from snapbot.ml.tensorizer import (
     CANDIDATE_FEATURES,
     CardVocab,
@@ -50,6 +53,22 @@ class ModelConfig:
     layers: int = 4
     heads: int = 4
     dropout: float = 0.0
+    preview_mode: str = "legacy"
+    simulation_scenarios: int = 1
+    simulation_seed: int = 0
+    feature_mode: str = "auto"
+
+    def preview_feature_count(self) -> int:
+        if self.preview_mode == "full_simulation":
+            return FULL_SIMULATION_PREVIEW_FEATURES
+        if self.preview_mode == "legacy":
+            return ACTION_PREVIEW_FEATURES
+        raise ValueError(f"unknown preview mode: {self.preview_mode!r}")
+
+    def resolved_feature_mode(self) -> str:
+        if self.feature_mode != "auto":
+            return self.feature_mode
+        return "pure" if self.preview_mode == "full_simulation" else "legacy"
 
 
 def masked_log_softmax(logits, legal_mask):
@@ -132,7 +151,8 @@ if TORCH_AVAILABLE:  # pragma: no branch
             self.norm = nn.LayerNorm(d)
             self.candidate_card = nn.Embedding(config.vocab_size, d, padding_idx=0)
             self.candidate_proj = nn.Linear(CANDIDATE_FEATURES, d)
-            self.preview_proj = nn.Linear(ACTION_PREVIEW_FEATURES, d)
+            self.preview_dim = config.preview_feature_count()
+            self.preview_proj = nn.Linear(self.preview_dim, d)
             nn.init.zeros_(self.preview_proj.weight)
             nn.init.zeros_(self.preview_proj.bias)
             self.candidate_attention = nn.MultiheadAttention(
@@ -559,6 +579,14 @@ def batch_from_samples(samples: list[dict[str, np.ndarray]], device: str = "cpu"
         "legal_mask",
     ]
     max_candidates = max(len(sample["candidate_ids"]) for sample in samples)
+    preview_width = max(
+        (
+            int(np.asarray(sample["preview_features"]).shape[-1])
+            for sample in samples
+            if "preview_features" in sample
+        ),
+        default=ACTION_PREVIEW_FEATURES,
+    )
     output: dict[str, Any] = {}
     for key in keys:
         if key == "candidate_ids":
@@ -569,7 +597,7 @@ def batch_from_samples(samples: list[dict[str, np.ndarray]], device: str = "cpu"
             )
         elif key == "preview_features":
             values = np.zeros(
-                (len(samples), max_candidates, ACTION_PREVIEW_FEATURES),
+                (len(samples), max_candidates, preview_width),
                 dtype=np.float32,
             )
         elif key == "legal_mask":

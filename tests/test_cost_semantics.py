@@ -330,6 +330,7 @@ def test_captain_britain_triggers_for_discounted_four_cost_card() -> None:
     state.rng.choice = lambda values: values[0]
 
     assert state.play_card(0, four_cost, 0)
+    resolve_turn(state)
 
     assert state.cards[four_cost].power_delta == 1
 

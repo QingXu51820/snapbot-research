@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
-from snapbot.cards import Registry, default_registry
+from snapbot.cards import Registry, default_registry, location_lane_capacity
 from snapbot.engine.state import BOARD_LOCATIONS, LANE_CAPACITY
 from snapbot.types import Action, ActionType
 
@@ -148,11 +148,26 @@ def legal_mask(
     board = observation.get("board") or [[], []]
     our_lanes = board[0] if len(board) > 0 else []
     locations = observation.get("locations") or []
+    lane_capacities = [
+        (
+            location_lane_capacity(
+                registry,
+                str(locations[index].get("def_id", "")),
+                default=LANE_CAPACITY,
+            )
+            if index < len(locations)
+            else LANE_CAPACITY
+        )
+        for index in range(LOCATIONS)
+    ]
     for slot, card in enumerate(hand[:HAND_SLOTS]):
         for location in range(LOCATIONS):
             if int(card.get("cost", 99)) > energy:
                 continue
-            if location < len(our_lanes) and len(our_lanes[location]) >= LANE_CAPACITY:
+            if (
+                location < len(our_lanes)
+                and len(our_lanes[location]) >= lane_capacities[location]
+            ):
                 continue
             if location < len(locations) and locations[location].get("blocked"):
                 continue
@@ -173,7 +188,7 @@ def legal_mask(
                 int(card.get("cost", 99)) <= energy
                 and (
                     location >= len(our_lanes)
-                    or len(our_lanes[location]) < LANE_CAPACITY
+                    or len(our_lanes[location]) < lane_capacities[location]
                 )
                 and not (
                     location < len(locations)

@@ -528,6 +528,75 @@ def test_complete_checkpoint_resumes_optimizer_and_history(
     assert reset_payload["metadata"]["reset_history"] is True
 
 
+def test_reset_best_score_rebases_only_best_tracking_lineage(
+    tmp_path: Path,
+) -> None:
+    registry = default_registry()
+    deck = list(default_deck(registry))
+    config = PPOConfig(
+        updates=1,
+        matches_per_update=1,
+        parallel_envs=1,
+        epochs=1,
+        minibatch=8,
+        eval_every=1,
+        eval_matches=2,
+        d_model=16,
+        layers=1,
+        heads=2,
+        separate_critic=False,
+        gate_matches=0,
+    )
+    train_ppo(
+        config=config,
+        output_dir=tmp_path,
+        registry=registry,
+        deck=deck,
+        opponent_decks=[deck],
+    )
+
+    rebased = train_ppo(
+        config=replace(config, reset_best_score=True),
+        output_dir=tmp_path,
+        resume=tmp_path / "latest.pt",
+        registry=registry,
+        deck=deck,
+        opponent_decks=[deck],
+    )
+    payload = torch.load(
+        tmp_path / "latest.pt",
+        map_location="cpu",
+        weights_only=False,
+    )
+
+    assert rebased["updates"] == 2
+    assert len(payload["history"]) == 2
+    assert payload["best_score_history_start_update"] == 2
+    assert payload["metadata"]["best_score_reset"]["source_update"] == 1
+    assert payload["metadata"]["best_score_reset"]["history_start_update"] == 2
+    assert payload["config"]["reset_best_score"] is False
+    assert (tmp_path / "best.pt").is_file()
+    assert (tmp_path / "best.json").is_file()
+
+    train_ppo(
+        config=config,
+        output_dir=tmp_path,
+        resume=tmp_path / "latest.pt",
+        registry=registry,
+        deck=deck,
+        opponent_decks=[deck],
+    )
+    continued = torch.load(
+        tmp_path / "latest.pt",
+        map_location="cpu",
+        weights_only=False,
+    )
+
+    assert len(continued["history"]) == 3
+    assert continued["best_score_history_start_update"] == 2
+    assert continued["config"]["reset_best_score"] is False
+
+
 def test_legacy_checkpoint_adds_preview_optimizer_without_resetting_main(
     tmp_path: Path,
 ) -> None:
@@ -589,6 +658,70 @@ def test_legacy_checkpoint_adds_preview_optimizer_without_resetting_main(
         key.startswith("preview_proj.")
         for key in migrated["metadata"]["resume_added_parameters"]
     )
+    assert migrated["preview_optimizer"]["state"]
+
+
+def test_resume_expands_preview_width_without_resetting_main_optimizer(
+    tmp_path: Path,
+) -> None:
+    registry = default_registry()
+    deck = list(default_deck(registry))
+    config = PPOConfig(
+        updates=1,
+        matches_per_update=1,
+        parallel_envs=1,
+        epochs=1,
+        minibatch=8,
+        eval_every=1,
+        eval_matches=2,
+        d_model=16,
+        layers=1,
+        heads=2,
+        separate_critic=False,
+        gate_matches=0,
+    )
+    train_ppo(
+        config=config,
+        output_dir=tmp_path,
+        registry=registry,
+        deck=deck,
+        opponent_decks=[deck],
+    )
+    payload = torch.load(
+        tmp_path / "latest.pt",
+        map_location="cpu",
+        weights_only=False,
+    )
+    preview_shape = tuple(payload["state_dict"]["preview_proj.weight"].shape)
+    for state in payload["preview_optimizer"]["state"].values():
+        for key, value in list(state.items()):
+            if torch.is_tensor(value) and tuple(value.shape) == preview_shape:
+                state[key] = value[:, :-4]
+    payload["state_dict"]["preview_proj.weight"] = payload[
+        "state_dict"
+    ]["preview_proj.weight"][:, :-4]
+    legacy = tmp_path / "narrow-preview.pt"
+    torch.save(payload, legacy)
+
+    resumed = train_ppo(
+        config=config,
+        output_dir=tmp_path,
+        resume=legacy,
+        registry=registry,
+        deck=deck,
+        opponent_decks=[deck],
+    )
+
+    assert resumed["updates"] == 2
+    migrated = torch.load(
+        tmp_path / "latest.pt",
+        map_location="cpu",
+        weights_only=False,
+    )
+    assert migrated["metadata"]["preview_input_width_changed"] is True
+    assert migrated["metadata"]["main_optimizer_restored"] is True
+    assert migrated["metadata"]["preview_optimizer_restored"] is False
+    assert migrated["metadata"]["optimizer_reset_for_new_parameters"] is False
     assert migrated["preview_optimizer"]["state"]
 
 

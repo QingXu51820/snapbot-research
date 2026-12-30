@@ -704,6 +704,8 @@ class MatchState:
             return location is not None and self.lane_winner(location) == 1 - card.owner
         if op == "opponent_unspent_energy":
             return self.players[1 - card.owner].energy > 0
+        if op == "energy_at_least":
+            return player.energy >= int(condition.get("n", 0))
         if op == "played_one_cost_this_turn":
             return any(
                 self.declared_cost(eid) == int(condition.get("cost", 1))
@@ -1672,6 +1674,8 @@ class MatchState:
 
     def is_quickdraw_active(self, eid: int) -> bool:
         card = self.cards[eid]
+        if "quickdraw_observed" in card.flags:
+            return bool(card.flags["quickdraw_observed"])
         if card.drawn_turn is None or card.drawn_turn <= 0:
             return False
         return card.drawn_turn == self.turn or (
@@ -2415,8 +2419,8 @@ class MatchState:
                     cost = min(cost, amount)
             elif op == "cost_reduction_by_own_deck_top":
                 deck = self.players[card.owner].deck
-                if deck:
-                    cost -= self._spec_of(deck[0]).cost
+                if deck and deck[0] != eid:
+                    cost -= self.cost_of(deck[0])
             elif op == "cost_reduction_per_moveable_played":
                 played_moveable = sum(
                     1

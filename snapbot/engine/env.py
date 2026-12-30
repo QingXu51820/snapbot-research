@@ -440,7 +440,22 @@ class SnapEnv:
                     "def_id": state.cards[eid].def_id,
                     "cost": state.cost_of(eid),
                     "initial_cost": state.declared_cost(eid),
-                    "power": state._raw_spec_of(eid).power,
+                    "power": (
+                        state.card_power(eid)
+                        if state.cards[eid].zone == "board"
+                        else state._spec_of(eid).power
+                        + state.cards[eid].power_delta
+                    ),
+                    "copied_def_id": state.cards[eid].copied_def_id,
+                    "quickdraw": state.is_quickdraw_active(eid),
+                    "herald_eid": state.cards[eid].flags.get("herald_eid"),
+                    "galactus_bonus_power": int(
+                        state.cards[eid].flags.get(
+                            "galactus_bonus_power",
+                            0,
+                        )
+                        or 0
+                    ),
                 }
                 for eid in state.players[player].hand
             ],
@@ -461,9 +476,22 @@ class SnapEnv:
                         {
                             "eid": eid,
                             "def_id": state.cards[eid].def_id,
+                            "cost": state.cost_of(eid),
                             "initial_cost": state.declared_cost(eid),
                             "power": state.card_power(eid),
                             "revealed": state.cards[eid].revealed,
+                            "ability_removed": state.cards[eid].no_ability,
+                            "copied_def_id": state.cards[eid].copied_def_id,
+                            "herald_eid": state.cards[eid].flags.get(
+                                "herald_eid"
+                            ),
+                            "galactus_bonus_power": int(
+                                state.cards[eid].flags.get(
+                                    "galactus_bonus_power",
+                                    0,
+                                )
+                                or 0
+                            ),
                             "turn_resolved": state.cards[eid].turn_resolved,
                             "slot_index": state.cards[eid].slot_index,
                             "resolution_order": state.cards[
@@ -552,6 +580,8 @@ class SnapEnv:
                 "op": choice.op,
                 "candidates": list(choice.candidates),
                 "allow_skip": choice.allow_skip,
+                "location": choice.location,
+                "params": dict(choice.params),
             }
         return observation
 

@@ -41,6 +41,9 @@ class GameObservation:
     max_energy: int = 0
     stake: int = 1
     hand: list[dict[str, Any]] = field(default_factory=list)
+    deck: list[str] = field(default_factory=list)
+    discard: list[str] = field(default_factory=list)
+    own_deck_top: str | None = None
     board: list[list[list[dict[str, Any]]]] = field(default_factory=list)
     locations: list[dict[str, Any]] = field(default_factory=list)
     legal_actions: list[ActionRef] = field(default_factory=list)
@@ -50,6 +53,8 @@ class GameObservation:
     retreat_available: bool = False
     winner: int | None = None
     cubes: int = 0
+    opponent_hand_count: int = 0
+    opponent_deck_count: int = 0
 
 
 def _get(data: Any, *keys: str | int, default: Any = None) -> Any:

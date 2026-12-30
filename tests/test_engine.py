@@ -3,7 +3,9 @@ import random
 import pytest
 
 from snapbot.cards import default_registry
+from snapbot.cards.registry import Registry
 from snapbot.engine.env import MatchConfig, SnapEnv, default_deck
+from snapbot.engine.effects import run_effects
 from snapbot.engine.rules import (
     RuleSpec,
     _assign_next_priority,
@@ -64,6 +66,91 @@ def test_lane_capacity_is_enforced():
     state.players[0].hand.append(extra)
     assert not state.can_play(0, extra, 0)
     assert state.can_play(0, extra, 1)
+
+
+def test_cyclops_doomsday_energy_gate_and_optic_blast_affliction() -> None:
+    registry = Registry.from_json(
+        [
+            {
+                "card_def_id": "CyclopsDoomsday",
+                "name": "Cyclops Doomsday",
+                "cost": 3,
+                "power": 5,
+                "triggers": [
+                    {
+                        "event": "start_of_turn",
+                        "condition": {"op": "energy_at_least", "n": 6},
+                        "effects": [
+                            {
+                                "op": "add_to_hand",
+                                "source": "card_def",
+                                "card_def_id": "OpticBlast",
+                                "count": 1,
+                            }
+                        ],
+                    }
+                ],
+            },
+            {
+                "card_def_id": "OpticBlast",
+                "name": "Optic Blast",
+                "cost": 2,
+                "power": 0,
+                "triggers": [
+                    {
+                        "event": "on_reveal",
+                        "effects": [
+                            {
+                                "op": "afflict_random_enemy_here",
+                                "amount": -7,
+                            }
+                        ],
+                    }
+                ],
+            },
+            {
+                "card_def_id": "Hulk",
+                "name": "Hulk",
+                "cost": 6,
+                "power": 12,
+            },
+        ],
+        [{"def_id": "Ruins", "name": "Ruins"}],
+    )
+    state = MatchState(seed=1, registry=registry)
+    state.locations = [LocationInPlay("Ruins", revealed=True) for _ in range(3)]
+    state.turn = 1
+    player = state.players[0]
+    cyclops = state.new_card("CyclopsDoomsday", 0, "board", location=0)
+    state.cards[cyclops].revealed = True
+    player.lanes[0].append(cyclops)
+
+    player.energy = 5
+    run_effects(state, cyclops, "start_of_turn", location=0, player=0)
+    assert not any(
+        state.cards[eid].def_id == "OpticBlast" for eid in player.hand
+    )
+
+    player.energy = 6
+    run_effects(state, cyclops, "start_of_turn", location=0, player=0)
+    assert any(
+        state.cards[eid].def_id == "OpticBlast" for eid in player.hand
+    )
+
+    enemy = state.new_card("Hulk", 1, "board", location=0)
+    state.cards[enemy].revealed = True
+    state.players[1].lanes[0].append(enemy)
+    blast = next(
+        eid for eid in player.hand if state.cards[eid].def_id == "OpticBlast"
+    )
+    player.hand.remove(blast)
+    state.cards[blast].zone = "board"
+    state.cards[blast].location = 0
+    state.cards[blast].revealed = True
+    player.lanes[0].append(blast)
+    run_effects(state, blast, "on_reveal", location=0, player=0)
+
+    assert state.card_power(enemy) == 5
 
 
 def test_retreat_cube_math():

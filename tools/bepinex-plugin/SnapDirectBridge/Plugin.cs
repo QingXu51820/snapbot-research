@@ -434,6 +434,83 @@ public sealed class BridgeBehaviour : MonoBehaviour
             $"stakesEnd={game.StakesMultiplierEndOfGame}",
             $"winnerEntityId={winnerEntityId}",
         };
+        try
+        {
+            var deckCards = localPlayer.Deck.Cards;
+            var deckIds = new List<string>();
+            var deckEntities = new List<int>();
+            for (var index = 0; index < 20; index++)
+            {
+                CubeGame.Card deckCard;
+                try
+                {
+                    deckCard = deckCards[index];
+                }
+                catch
+                {
+                    break;
+                }
+                if (deckCard != null)
+                {
+                    deckIds.Add(deckCard.CardDefId.Key);
+                    deckEntities.Add(deckCard.EntityId);
+                }
+            }
+            deckIds.Sort(StringComparer.Ordinal);
+            entries.Add($"deckCount={deckIds.Count}");
+            entries.Add($"deck={string.Join(",", deckIds)}");
+            entries.Add($"deckEntities={string.Join(",", deckEntities)}");
+        }
+        catch
+        {
+            entries.Add("deckCount=0");
+            entries.Add("deck=");
+            entries.Add("deckEntities=");
+        }
+        try
+        {
+            var players = game.Players;
+            var opponent = players[0].EntityId == localPlayer.EntityId
+                ? players[1]
+                : players[0];
+            var opponentHandCount = 0;
+            for (var index = 0; index < 20; index++)
+            {
+                try
+                {
+                    if (opponent.Hand.Cards[index] != null)
+                    {
+                        opponentHandCount++;
+                    }
+                }
+                catch
+                {
+                    break;
+                }
+            }
+            var opponentDeckCount = 0;
+            for (var index = 0; index < 20; index++)
+            {
+                try
+                {
+                    if (opponent.Deck.Cards[index] != null)
+                    {
+                        opponentDeckCount++;
+                    }
+                }
+                catch
+                {
+                    break;
+                }
+            }
+            entries.Add($"opponentHandCount={opponentHandCount}");
+            entries.Add($"opponentDeckCount={opponentDeckCount}");
+        }
+        catch
+        {
+            entries.Add("opponentHandCount=0");
+            entries.Add("opponentDeckCount=0");
+        }
 
         var cards = localPlayer.Hand.Cards;
         for (var index = 0; index < 7; index++)
@@ -453,12 +530,17 @@ public sealed class BridgeBehaviour : MonoBehaviour
             }
 
             var draggable = false;
+            var displayedCost = CurrentCost(card);
             try
             {
                 var cardView = controller.GetCardView(card.EntityId);
                 draggable = cardView != null
                     && inputManager != null
                     && inputManager.CanDragCard(cardView);
+                if (cardView != null)
+                {
+                    displayedCost = cardView.CurrentCost;
+                }
             }
             catch
             {
@@ -466,8 +548,10 @@ public sealed class BridgeBehaviour : MonoBehaviour
             }
             entries.Add(
                 $"hand{index}={card.EntityId}:{card.CardDefId.Key}:"
-                    + $"cost{CurrentCost(card)}:defcost{card.DefCost}:"
+                        + $"cost{displayedCost}:defcost{card.DefCost}:"
                     + $"power{CurrentPower(card)}:defpower{card.DefPower}:"
+                    + $"quickdraw{CardQuickdraw(card)}:"
+                    + $"abilitytext{CardAbilityTextDefId(card)}:"
                     + $"draggable{draggable}"
             );
         }
@@ -554,7 +638,13 @@ public sealed class BridgeBehaviour : MonoBehaviour
                 entries.Add(
                     $"loc{slot}card{cardIndex}={owner}:{locationCard.EntityId}:"
                         + $"{locationCard.CardDefId.Key}:{CurrentPower(locationCard)}:"
-                        + $"draggable{draggable}:activatable{activatable}"
+                        + $"draggable{draggable}:activatable{activatable}:"
+                        + $"revealed{locationCard.Revealed}:"
+                        + $"textremoved{locationCard.TextRemoved}:"
+                        + $"cost{DisplayedCost(locationCard, controller)}:"
+                        + $"defcost{locationCard.DefCost}:"
+                        + $"abilitytext{CardAbilityTextDefId(locationCard)}:"
+                        + $"resolution{locationCard.LatestResolutionOrder}"
                 );
             }
         }
@@ -694,9 +784,57 @@ public sealed class BridgeBehaviour : MonoBehaviour
         return card.Cost == null ? card.DefCost : card.Cost.Value;
     }
 
+    private static int DisplayedCost(
+        CubeGame.Card card,
+        GameViewController controller
+    )
+    {
+        try
+        {
+            var cardView = controller.GetCardView(card.EntityId);
+            if (cardView != null)
+            {
+                return cardView.CurrentCost;
+            }
+        }
+        catch
+        {
+            // Fall back to the card model cost when no view is mounted.
+        }
+        return CurrentCost(card);
+    }
+
     private static int CurrentPower(CubeGame.Card card)
     {
         return card.Power == null ? card.DefPower : card.Power.Value;
+    }
+
+    private static bool CardQuickdraw(CubeGame.Card card)
+    {
+        try
+        {
+            return card.IsQuickdrawActive();
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string CardAbilityTextDefId(CubeGame.Card card)
+    {
+        try
+        {
+            var abilityText = card.GetAbilityTextCardDefId();
+            var key = abilityText?.Key;
+            return string.IsNullOrEmpty(key)
+                ? card.CardDefId.Key
+                : key;
+        }
+        catch
+        {
+            return card.CardDefId.Key;
+        }
     }
 
     private static string EndTurn()

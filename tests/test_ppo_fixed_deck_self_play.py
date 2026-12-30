@@ -13,7 +13,7 @@ from snapbot.live.deck_strategy import DeckStrategy
 from snapbot.ml import league as league_module
 from snapbot.ml.hybrid import ConfidenceHybridAgent
 from snapbot.ml.opponent_library import OpponentLibrary
-from snapbot.ml.policy_agent import SnapRetreatAgent
+from snapbot.ml.policy_agent import PolicyAgent, SnapRetreatAgent
 from snapbot.ml.ppo import (
     PPOConfig,
     collect_update,
@@ -588,7 +588,7 @@ def test_register_library_materializes_policy_aware_agents() -> None:
         Path(__file__).resolve().parents[1]
         / "configs"
         / "opponent-libraries"
-        / "strong-guy-v1.json"
+        / "active-models-v1.json"
     )
     league = league_module.League(
         model=object(),
@@ -609,9 +609,52 @@ def test_register_library_materializes_policy_aware_agents() -> None:
         selection = league.sample_opponent(rng, category="calibrated")
         seen[selection.key] = selection.agent
 
-    assert isinstance(seen["train-greedy-spectrum"], GreedyAgent)
-    assert isinstance(seen["train-random-zabu"], RandomAgent)
-    assert isinstance(seen["train-combo-strong-guy"], ComboAgent)
-    assert isinstance(seen["train-frozen-hybrid"], ConfidenceHybridAgent)
-    assert isinstance(seen["train-modelonly-best"], SnapRetreatAgent)
-    assert isinstance(seen["train-modelonly-stage-cube"], SnapRetreatAgent)
+    assert isinstance(
+        seen["train-model-new-sabah-dump"],
+        ConfidenceHybridAgent,
+    )
+    assert isinstance(
+        seen["train-model-generalist-v2-newsabah"],
+        PolicyAgent,
+    )
+    assert isinstance(
+        seen["train-model-strong-guy"],
+        ConfidenceHybridAgent,
+    )
+
+
+def test_league_resume_drops_calibrated_results_removed_from_library() -> None:
+    league = league_module.League(
+        model=object(),
+        registry=default_registry(),
+        config=league_module.LeagueConfig(
+            latest_weight=0.3,
+            history_weight=0.3,
+            calibrated_weight=0.4,
+        ),
+    )
+    league.register_calibrated(
+        key="train-model-active",
+        agent=object(),
+        deck=tuple(default_deck(default_registry())),
+    )
+
+    league.load_state_dict(
+        {
+            "snapshots": [],
+            "results": {
+                "train-model-active": [1.0],
+                "train-combo-removed": [0.0],
+                "latest": [1.0],
+                "snapshot-0": [0.0],
+                "fixed-baseline": [1.0],
+            },
+        }
+    )
+
+    assert set(league.results) == {
+        "train-model-active",
+        "latest",
+        "snapshot-0",
+        "fixed-baseline",
+    }

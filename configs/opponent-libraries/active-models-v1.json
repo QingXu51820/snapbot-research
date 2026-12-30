@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "key": "train-model-new-sabah-dump",
+      "kind": "model",
+      "split": "train",
+      "deck": "../../runs/new-sabah-dump.deck.json",
+      "strategy": "../../runs/new-sabah-dump.strategy.json",
+      "checkpoint": "../../runs/models/new-sabah-dump/best.pt",
+      "weight": 0.34
+    },
+    {
+      "key": "train-model-generalist-v2-newsabah",
+      "kind": "model",
+      "split": "train",
+      "deck": "../../runs/new-sabah-dump.deck.json",
+      "checkpoint": "../../runs/models/generalist-base-v2/best.pt",
+      "weight": 0.33
+    },
+    {
+      "key": "train-model-strong-guy",
+      "kind": "model",
+      "split": "train",
+      "deck": "../../runs/strong-guy.deck.json",
+      "strategy": "../../runs/strong-guy.strategy.json",
+      "checkpoint": "../../runs/models/strong-guy/best.pt",
+      "weight": 0.33
+    },
+    {
+      "key": "validation-greedy-fixed",
+      "kind": "greedy",
+      "split": "validation",
+      "deck": "../../runs/fixed-deck.json",
+      "weight": 0.5
+    },
+    {
+      "key": "validation-random-opponent",
+      "kind": "random",
+      "split": "validation",
+      "deck": "../../runs/opponent-deck.json",
+      "weight": 0.5
+    },
+    {
+      "key": "exam-greedy-arthur",
+      "kind": "greedy",
+      "split": "exam",
+      "deck": "../../runs/arthur-captain-britain.deck.json",
+      "weight": 0.5
+    },
+    {
+      "key": "exam-random-arthur",
+      "kind": "random",
+      "split": "exam",
+      "deck": "../../runs/arthur-captain-britain.deck.json",
+      "weight": 0.5
+    }
+  ]
+}

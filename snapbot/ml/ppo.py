@@ -120,6 +120,10 @@ class PPOConfig:
     d_model: int = 128
     layers: int = 4
     heads: int = 4
+    preview_mode: str = "legacy"
+    simulation_scenarios: int = 1
+    simulation_seed: int = 0
+    feature_mode: str = "auto"
     league: LeagueConfig = field(default_factory=LeagueConfig)
     alternate_decks: bool = False
     trace_matches: bool = False
@@ -159,6 +163,7 @@ class PPOConfig:
     generalist_base_model: bool = False
     training_locations: tuple[str, ...] | None = None
     reset_history: bool = False
+    reset_best_score: bool = False
     phase_log: bool = False
 
 
@@ -540,12 +545,15 @@ def _restored_best_score(
     payload: Mapping[str, Any],
     *,
     reset_history: bool,
+    history_start_update: int = 0,
 ) -> tuple[float, float, float] | None:
     if reset_history:
         return None
     best_value = payload.get("best_score")
     best = tuple(best_value) if best_value else None
     for item in payload.get("history") or ():
+        if int(item.get("update", 0) or 0) < int(history_start_update):
+            continue
         evaluation = item.get("eval_vs_greedy")
         if not isinstance(evaluation, Mapping):
             continue
@@ -905,7 +913,21 @@ def effective_evidence_eligible(
 
 def _model_for(vocab_size: int, config: PPOConfig) -> "SnapPolicy":
     return SnapPolicy(
-        ModelConfig(vocab_size=vocab_size, d_model=config.d_model, layers=config.layers, heads=config.heads)
+        ModelConfig(
+            vocab_size=vocab_size,
+            d_model=config.d_model,
+            layers=config.layers,
+            heads=config.heads,
+            preview_mode=config.preview_mode,
+            simulation_scenarios=config.simulation_scenarios,
+            simulation_seed=config.simulation_seed,
+            feature_mode=(
+                "pure"
+                if config.preview_mode != "legacy"
+                and config.feature_mode == "auto"
+                else config.feature_mode
+            ),
+        )
     ).to(config.device)
 
 
@@ -1677,6 +1699,21 @@ def collect_update(
                         vocab=opponent.vocab,
                         registry=registry,
                         profiles=opponent.profiles,
+                        preview_mode=getattr(
+                            opponent.model.config,
+                            "preview_mode",
+                            "legacy",
+                        ),
+                        simulation_scenarios=config.simulation_scenarios,
+                        simulation_seed=config.simulation_seed,
+                        feature_mode=(
+                            opponent.model.config.resolved_feature_mode()
+                            if hasattr(
+                                opponent.model.config,
+                                "resolved_feature_mode",
+                            )
+                            else "legacy"
+                        ),
                     )
                     encoded["legal_mask"] = _encoded_legal_mask(
                         encoded,
@@ -1802,6 +1839,18 @@ def collect_update(
                     vocab=vocab,
                     registry=registry,
                     profiles=profiles,
+                    preview_mode=getattr(
+                        model.config,
+                        "preview_mode",
+                        "legacy",
+                    ),
+                    feature_mode=(
+                        model.config.resolved_feature_mode()
+                        if hasattr(model.config, "resolved_feature_mode")
+                        else "legacy"
+                    ),
+                    simulation_scenarios=config.simulation_scenarios,
+                    simulation_seed=config.simulation_seed,
                 )
                 encoded["legal_mask"] = _encoded_legal_mask(
                     encoded,
@@ -3301,6 +3350,19 @@ def train_ppo(
         if warm_start is not None
         else None
     )
+    if resume_payload is not None:
+        saved_preview_mode = (
+            (resume_payload.get("model_config") or {}).get(
+                "preview_mode",
+                "legacy",
+            )
+        )
+        if saved_preview_mode != config.preview_mode:
+            raise ValueError(
+                "cannot resume across preview modes: "
+                f"checkpoint={saved_preview_mode!r}, "
+                f"requested={config.preview_mode!r}"
+            )
     if resume_payload is not None and not config.curriculum_baseline:
         inherited_baseline = resume_curriculum_baseline(resume_payload)
         if inherited_baseline:
@@ -3453,6 +3515,7 @@ def train_ppo(
     completed_updates = 0
     best_score: tuple[float, float, float] | None = None
     run_best_score: tuple[float, float, float] | None = None
+    best_score_history_start_update = 0
     gates: list[dict[str, Any]] = []
     screening_candidates: list[dict[str, Any]] = []
     consecutive_non_promotions = 0
@@ -3490,6 +3553,10 @@ def train_ppo(
             config.curriculum_baseline
         )
     training_metadata["policy_ownership"] = ownership_audit
+    training_metadata["feature_mode"] = model.config.resolved_feature_mode()
+    training_metadata["strategy_profile_features_enabled"] = (
+        model.config.resolved_feature_mode() != "pure"
+    )
     training_metadata["validation_seed"] = validation_seed
     training_metadata["promotion_seeds"] = list(promotion_seeds)
     training_metadata["exam_seeds"] = list(exam_seeds)
@@ -3647,9 +3714,13 @@ def train_ppo(
             ),
             default=0,
         )
+        best_score_history_start_update = int(
+            payload.get("best_score_history_start_update", 0) or 0
+        )
         best_score = _restored_best_score(
             payload,
             reset_history=config.reset_history,
+            history_start_update=best_score_history_start_update,
         )
         run_best_score = best_score
         gates = list(payload.get("gates", ()))
@@ -3761,6 +3832,22 @@ def train_ppo(
                 def_id: {"matches": 0, "outcome": 0.0, "cubes": 0.0}
                 for def_id in sampled_location_ids
             }
+        if config.reset_best_score:
+            prior_best = best_score
+            best_score_history_start_update = completed_updates + 1
+            best_score = None
+            run_best_score = None
+            training_metadata["best_score_reset"] = {
+                "source_update": completed_updates,
+                "history_start_update": best_score_history_start_update,
+                "previous_best_score": (
+                    list(prior_best) if prior_best is not None else None
+                ),
+                "new_best_checkpoint": "best.pt",
+            }
+            # One-shot CLI action: later automatic resumes must retain the
+            # newly established best-tracking lineage.
+            config.reset_best_score = False
         current_location_pool = (
             None
             if config.training_locations is None
@@ -3857,6 +3944,9 @@ def train_ppo(
             "screening_candidates": screening_candidates,
             "consecutive_non_promotions": consecutive_non_promotions,
             "best_score": best_score,
+            "best_score_history_start_update": (
+                best_score_history_start_update
+            ),
             "critic_samples_seen": critic_samples_seen,
             "critic_active": critic_active,
             "deck_stats": deck_stats,

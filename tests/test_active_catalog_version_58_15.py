@@ -1,4 +1,5 @@
 from snapbot.engine.effects import run_effects
+from snapbot.engine.rules import resolve_turn
 from snapbot.engine.state import LocationInPlay, MatchState
 
 
@@ -51,15 +52,19 @@ def test_captain_britain_buffs_four_cost_and_discounts_one_hand_card() -> None:
     state = _state()
     _place(state, "CaptainBritain", location=0)
     four_cost = _hand(state, "TheThing")
-    hand_target = _hand(state, "MistyKnight")
-    _hand(state, "Shocker")
+    zero_cost = _hand(state, "Yellowjacket")
+    positive_target = _hand(state, "Shocker")
     state.players[0].energy = 10
     state.rng.choice = lambda values: values[0]
 
     assert state.play_card(0, four_cost, 0)
+    assert state.cards[four_cost].power_delta == 0
+    assert state.cost_of(positive_target) == 2
+    resolve_turn(state)
 
     assert state.cards[four_cost].power_delta == 1
-    assert state.cost_of(hand_target) == 0
+    assert state.cost_of(zero_cost) == 0
+    assert state.cost_of(positive_target) == 1
 
 
 def test_excalibur_only_buffs_cards_costing_four_or_more() -> None:
@@ -74,6 +79,17 @@ def test_excalibur_only_buffs_cards_costing_four_or_more() -> None:
     assert state.card_power(thing) == 9
     assert state.card_power(misty) == 2
     assert state.card_power(enemy_hulk) == 12
+
+
+def test_monstro_uses_the_current_cost_of_the_deck_top_card() -> None:
+    state = _state()
+    top = state.new_card("Hulk", 0, "deck")
+    state.cards[top].cost_delta = -2
+    state.players[0].deck.append(top)
+    monstro = _hand(state, "MonstroOctopus")
+
+    assert state.cost_of(top) == 4
+    assert state.cost_of(monstro) == 4
 
 
 def test_grand_design_discount_and_other_location_buffs() -> None:

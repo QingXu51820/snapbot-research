@@ -489,10 +489,17 @@ class League:
             }
             for snapshot in state.get("snapshots", ())
         ]
-        self.results = {
-            str(key): [float(item) for item in values]
-            for key, values in (state.get("results") or {}).items()
-        }
+        calibrated_keys = {key for key, *_rest in self._calibrated}
+        self.results = {}
+        for raw_key, values in (state.get("results") or {}).items():
+            key = str(raw_key)
+            if (
+                calibrated_keys
+                and opponent_category(key) == "calibrated"
+                and key not in calibrated_keys
+            ):
+                continue
+            self.results[key] = [float(item) for item in values]
         self._snapshot_agents = [None] * len(self.snapshots)
 
     def describe(self) -> dict[str, Any]:

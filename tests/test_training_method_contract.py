@@ -876,7 +876,7 @@ def test_train_cli_accepts_phase_log() -> None:
 
 def test_ppo_evaluation_splits_use_opponent_library(tmp_path) -> None:
     library = OpponentLibrary.load(
-        Path("configs/opponent-libraries/strong-guy-v1.json")
+        Path("configs/opponent-libraries/active-models-v1.json")
     )
 
     splits = _evaluation_splits_for_run(
@@ -1007,7 +1007,7 @@ def test_train_cli_derives_four_exam_seeds_when_omitted(tmp_path) -> None:
             "--deck",
             "runs/strong-guy.deck.json",
             "--opponent-library",
-            "configs/opponent-libraries/strong-guy-v1.json",
+            "configs/opponent-libraries/active-models-v1.json",
             "--seed",
             "7",
             "--gate-matches",

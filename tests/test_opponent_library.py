@@ -270,12 +270,12 @@ def test_library_rejects_checkpoint_shared_between_exam_and_train(
         OpponentLibrary.load(path)
 
 
-def test_strong_guy_library_has_real_paths_and_disjoint_exam() -> None:
+def test_active_models_library_has_real_paths_and_disjoint_splits() -> None:
     path = (
         Path(__file__).resolve().parents[1]
         / "configs"
         / "opponent-libraries"
-        / "strong-guy-v1.json"
+        / "active-models-v1.json"
     )
     library = OpponentLibrary.load(path)
 
@@ -289,18 +289,18 @@ def test_strong_guy_library_has_real_paths_and_disjoint_exam() -> None:
     assert any(entry.kind == "model" for entry in library.by_split("train"))
 
 
-def test_strong_guy_frozen_hybrid_entry_has_a_strategy() -> None:
+def test_active_models_hybrid_entry_has_a_strategy() -> None:
     path = (
         Path(__file__).resolve().parents[1]
         / "configs"
         / "opponent-libraries"
-        / "strong-guy-v1.json"
+        / "active-models-v1.json"
     )
     library = OpponentLibrary.load(path)
     frozen = next(
         entry
         for entry in library.by_split("train")
-        if entry.key == "train-frozen-hybrid"
+        if entry.key == "train-model-strong-guy"
     )
 
     assert frozen.strategy is not None

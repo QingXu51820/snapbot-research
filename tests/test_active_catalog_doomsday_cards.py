@@ -128,6 +128,35 @@ def test_doctor_doom_doomsday_copies_reveal_then_ongoing_text() -> None:
     assert state.cards[doom].copied_def_id == "BlueMarvel"
 
 
+def test_cyclops_doomsday_generates_optic_blast_and_optic_blast_afflicts() -> None:
+    state = _state()
+    cyclops = _place(state, "CyclopsDoomsday", location=0)
+    player = state.players[0]
+
+    player.energy = 5
+    run_effects(state, cyclops, "start_of_turn", location=0, player=0)
+    assert not any(
+        state.cards[eid].def_id == "OpticBlast" for eid in player.hand
+    )
+
+    player.energy = 6
+    run_effects(state, cyclops, "start_of_turn", location=0, player=0)
+    blast = next(
+        eid for eid in player.hand if state.cards[eid].def_id == "OpticBlast"
+    )
+    player.hand.remove(blast)
+    state.cards[blast].zone = "board"
+    state.cards[blast].location = 0
+    state.cards[blast].revealed = True
+    player.lanes[0].append(blast)
+
+    enemy = _place(state, "Hulk", owner=1, location=0)
+    enemy_power_before = state.card_power(enemy)
+    run_effects(state, blast, "on_reveal", location=0, player=0)
+
+    assert state.card_power(enemy) == enemy_power_before - 7
+
+
 def test_doomsday_copies_current_power_ongoing_gorr_over_sir_percy() -> None:
     state = _state()
     for def_id in (

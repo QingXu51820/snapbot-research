@@ -1658,7 +1658,7 @@
    "triggers": [{"event": "on_reveal", "effects": [{"op": "add_to_self_location", "card_def_id": "Excalibur"}]}]},
   {"card_def_id": "CaptainBritain", "name": "Captain Britain", "cost": 2, "power": 2, "series": "5",
    "text": "After you play a 4-Cost or more card, give it +1 Power and a card in your hand -1 Cost.",
-   "triggers": [{"event": "after_you_play", "params": {"min_cost": 4}, "effects": [{"op": "modify_power", "target": "trigger_card", "amount": 1}, {"op": "modify_cost", "target": "hand_random", "amount": -1}]}]},
+   "triggers": [{"event": "after_card_resolved", "condition": {"op": "event_card_owner_matches", "min_cost": 4}, "effects": [{"op": "modify_power", "target": "trigger_card", "amount": 1}, {"op": "modify_cost", "target": "hand_random_positive_then_zero", "amount": -1}]}]},
   {"card_def_id": "Excalibur", "name": "Excalibur", "kind": "card_token", "cost": 1, "power": 1, "series": "Token", "token": true,
    "text": "Ongoing: Your 4-Cost or more cards have +2 Power.",
    "statics": [{"op": "aura_filtered_cards", "owner": "your", "cost_min": 4, "amount": 2}]},

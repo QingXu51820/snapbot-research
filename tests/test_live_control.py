@@ -414,6 +414,125 @@ def test_bridge_control_starts_home_ranked_battle() -> None:
     )
 
 
+def test_bridge_control_confirms_infinity_conquest_final_battle() -> None:
+    confirm_deck_path = (
+        "Canvas-Dialogs/DialogPanel/WidgetContainer(Clone)/"
+        "ConfirmDeckDialog(Clone)/Contents/MessageAnchor/"
+        "ButtonContainer/BasicButton(Clone)"
+    )
+    final_battle_root = (
+        "Canvas-Dialogs/DialogPanel/WidgetContainer(Clone)/"
+        "FinalBattleDialog(Clone)/Contents/MessageAnchor/ButtonContainer/"
+    )
+
+    class FinalBattleBridge:
+        def __init__(self) -> None:
+            self.stage = 0
+            self.clicks = []
+
+        def ui(self):
+            if self.stage == 0:
+                return [
+                    {
+                        "instance_id": 10,
+                        "path": (
+                            "ConquestMode/Root/container_Bottom/"
+                            "PlayConquest/btn_start"
+                        ),
+                        "label": "Play",
+                        "interactable": True,
+                    }
+                ]
+            if self.stage == 1:
+                return [
+                    {
+                        "instance_id": 20,
+                        "path": confirm_deck_path,
+                        "label": "Confirm",
+                        "interactable": True,
+                    }
+                ]
+            if self.stage == 2:
+                return [
+                    {
+                        "instance_id": 31,
+                        "path": final_battle_root
+                        + "BasicButton_Red(Clone)",
+                        "label": "Not Ready",
+                        "interactable": True,
+                    },
+                    {
+                        "instance_id": 30,
+                        "path": final_battle_root + "BasicButton(Clone)",
+                        "label": "Enter",
+                        "interactable": True,
+                    },
+                ]
+            return []
+
+        def click_matching(self, fragment):
+            self.clicks.append(fragment)
+            if fragment == "PlayConquest/btn_start":
+                self.stage = 1
+
+        def click_path(self, fragment):
+            self.clicks.append(fragment)
+            if "ConfirmDeckDialog" in fragment:
+                self.stage = 2
+
+        def click(self, instance_id):
+            self.clicks.append(instance_id)
+            if instance_id == 30:
+                self.stage = 3
+
+        def inspect(self):
+            return {"controller": self.stage == 3}
+
+        def battle(self):
+            return BridgeBattleState(
+                1,
+                1,
+                False,
+                1,
+                "ConquestInfinity",
+                [],
+                [],
+            )
+
+    class Source:
+        def __init__(self, bridge) -> None:
+            self.bridge = bridge
+
+        def observe(self):
+            if self.bridge.stage == 3:
+                return _observation()
+            return GameObservation("menu", 1, LivePhase.MENU)
+
+    bridge = FinalBattleBridge()
+    center = LiveControlCenter(
+        source=Source(bridge),
+        bridge=bridge,
+        policy=None,
+        poll_interval=0,
+        sleep=lambda _seconds: None,
+    )
+    infinite = next(
+        mode for mode in LIVE_MODES if mode.key == "conquest-infinite"
+    )
+
+    observation = center.start_mode(infinite)
+
+    assert observation.phase == LivePhase.IN_MATCH
+    assert bridge.clicks == [
+        "PlayConquest/btn_start",
+        (
+            "ConfirmDeckDialog(Clone)/Contents/MessageAnchor/"
+            "ButtonContainer/BasicButton(Clone)"
+        ),
+        30,
+    ]
+
+
 def test_bridge_control_starts_grand_arena_from_game_modes() -> None:
     class GrandArenaBridge:
         def __init__(self) -> None:

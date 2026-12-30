@@ -12,6 +12,7 @@ from snapbot.cards.registry import (
     Registry,
     coverage_report,
     default_registry,
+    location_lane_capacity,
 )
 
 __all__ = [
@@ -20,4 +21,5 @@ __all__ = [
     "Registry",
     "coverage_report",
     "default_registry",
+    "location_lane_capacity",
 ]

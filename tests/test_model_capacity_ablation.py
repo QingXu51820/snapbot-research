@@ -230,7 +230,7 @@ def test_capacity_runs_change_only_architecture(tmp_path: Path) -> None:
     baseline, larger = build_capacity_runs(
         output_root=tmp_path / "runs",
         deck="runs/strong-guy.deck.json",
-        opponent_library="configs/opponent-libraries/strong-guy-v1.json",
+        opponent_library="configs/opponent-libraries/active-models-v1.json",
         seed=20261208,
     )
 
@@ -262,7 +262,7 @@ def test_capacity_runs_apply_controlled_schedule_to_both(
     baseline, larger = build_capacity_runs(
         output_root=tmp_path / "runs",
         deck="runs/strong-guy.deck.json",
-        opponent_library="configs/opponent-libraries/strong-guy-v1.json",
+        opponent_library="configs/opponent-libraries/active-models-v1.json",
         catalog_root="runs/strong-guy-fixed.catalog",
         seed=20261208,
         matches_per_update=128,

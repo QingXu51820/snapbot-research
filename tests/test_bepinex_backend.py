@@ -18,6 +18,7 @@ from snapbot.live.control import (
 )
 from snapbot.live.observation import GameObservation, LivePhase
 from snapbot.types import Action, ActionType
+from snapbot.cards import Registry, default_registry
 
 
 @pytest.fixture(autouse=True)
@@ -95,7 +96,8 @@ def test_bridge_preserves_current_and_initial_hand_cost():
     responses["BATTLE"] = (
         "OK turn=2;energy=4;finished=False;localPlayer=1;"
         "league=RankedIntermediate;"
-        "hand0=101:Hulk:cost2:defcost6:power12:defpower12:draggableTrue;"
+        "hand0=101:Hulk:cost2:defcost6:power12:defpower12:"
+        "quickdrawTrue:abilitytextHulk:draggableTrue;"
         "loc0=15:Ruins:p1=0:p2=0:winner=0;"
         "loc1=16:Wakanda:p1=0:p2=0:winner=0;"
         "loc2=17:Nexus:p1=0:p2=0:winner=0"
@@ -111,9 +113,154 @@ def test_bridge_preserves_current_and_initial_hand_cost():
 
     assert battle.hand[0]["cost"] == 2
     assert battle.hand[0]["initial_cost"] == 6
+    assert battle.hand[0]["quickdraw"] is True
+    assert battle.hand[0]["ability_text_def_id"] == "Hulk"
     assert observation is not None
     assert observation.hand[0]["cost"] == 2
     assert observation.hand[0]["initial_cost"] == 6
+    assert observation.hand[0]["quickdraw"] is True
+
+
+def test_bridge_preserves_board_card_current_cost():
+    responses = _bridge_responses()
+    responses["BATTLE"] = (
+        "OK turn=2;energy=2;finished=False;localPlayer=1;"
+        "league=RankedIntermediate;"
+        "hand0=101:ArthurPendragon:cost4:defcost4:power4:defpower4:draggableTrue;"
+        "loc0=15:Genosha:p1=4:p2=0:winner=1;"
+        "loc0card0=0:201:ArthurPendragon:4:"
+        "draggableFalse:activatableFalse:revealedTrue:"
+        "textremovedTrue:cost4:defcost5:abilitytextIronMan:resolution11;"
+        "loc1=16:Ruins:p1=0:p2=0:winner=0;"
+        "loc2=17:Ruins:p1=0:p2=0:winner=0"
+    )
+    bridge = FakeBridge(responses)
+
+    battle = bridge.battle()
+    observation = BepInExObservationSource(
+        bridge,
+        empty_turn_grace=0,
+        turn_start_grace=0,
+    ).observe()
+
+    assert battle.locations[0]["friendly"][0]["cost"] == 4
+    assert battle.locations[0]["friendly"][0]["initial_cost"] == 5
+    assert battle.locations[0]["friendly"][0]["revealed"] is True
+    assert battle.locations[0]["friendly"][0]["ability_removed"] is True
+    assert battle.locations[0]["friendly"][0]["slot_index"] == 0
+    assert battle.locations[0]["friendly"][0]["resolution_order"] == 11
+    assert observation is not None
+    assert observation.board[0][0][0]["cost"] == 4
+    policy_observation = observation_for_policy(observation)
+    assert policy_observation["board"][0][0][0]["slot_index"] == 0
+    assert policy_observation["board"][0][0][0]["ability_removed"] is True
+    assert policy_observation["board"][0][0][0]["resolution_order"] == 11
+    assert policy_observation["board"][0][0][0]["copied_def_id"] == "IronMan"
+    assert policy_observation["hand"][0]["quickdraw"] is False
+
+
+def test_bridge_preserves_remaining_deck_and_opponent_counts():
+    responses = _bridge_responses()
+    responses["BATTLE"] = (
+        "OK turn=2;energy=2;finished=False;localPlayer=1;"
+        "league=RankedIntermediate;"
+        "deckCount=3;deck=Hulk,IronMan,MistyKnight;"
+        "opponentHandCount=4;opponentDeckCount=5;"
+        "hand0=101:MistyKnight:cost1:defcost1:power2:defpower2:draggableTrue;"
+        "loc0=15:Ruins:p1=0:p2=0:winner=0;"
+        "loc1=16:Ruins:p1=0:p2=0:winner=0;"
+        "loc2=17:Ruins:p1=0:p2=0:winner=0"
+    )
+    bridge = FakeBridge(responses)
+
+    observation = BepInExObservationSource(
+        bridge,
+        empty_turn_grace=0,
+        turn_start_grace=0,
+    ).observe()
+
+    assert observation is not None
+    assert observation.deck == ["Hulk", "IronMan", "MistyKnight"]
+    assert observation.opponent_hand_count == 4
+    assert observation.opponent_deck_count == 5
+    policy_observation = observation_for_policy(observation)
+    assert policy_observation["deck_count"] == 3
+    assert policy_observation["deck"] == ["Hulk", "IronMan", "MistyKnight"]
+    assert policy_observation["opponent_hand_count"] == 4
+    assert policy_observation["opponent_deck_count"] == 5
+
+
+def test_bepinex_observation_infers_hidden_deck_identities_from_known_deck():
+    responses = _bridge_responses()
+    responses["BATTLE"] = (
+        "OK turn=1;energy=1;finished=False;localPlayer=1;"
+        "league=ConquestProvingGrounds;"
+        "deckCount=2;deck=None,None;deckEntities=901,902;"
+        "opponentHandCount=3;opponentDeckCount=8;"
+        "hand0=101:MistyKnight:cost1:defcost1:power2:defpower2:draggableTrue;"
+        "loc0=15:Ruins:p1=0:p2=0:winner=0;"
+        "loc1=16:Ruins:p1=0:p2=0:winner=0;"
+        "loc2=17:Ruins:p1=0:p2=0:winner=0"
+    )
+    bridge = FakeBridge(responses)
+    observation = BepInExObservationSource(
+        bridge,
+        deck_def_ids=["Hulk", "IronMan", "MistyKnight"],
+        empty_turn_grace=0,
+        turn_start_grace=0,
+    ).observe()
+
+    assert observation is not None
+    assert observation.deck == ["Hulk", "IronMan"]
+
+
+def test_bepinex_observation_tracks_next_galactus_herald():
+    responses = _bridge_responses()
+    responses["BATTLE"] = (
+        "OK turn=1;energy=1;finished=False;localPlayer=1;"
+        "league=ConquestProvingGrounds;"
+        "deckCount=2;deck=Hulk,IronMan;deckEntities=901,902;"
+        "opponentHandCount=3;opponentDeckCount=8;"
+        "hand0=50:GalactusFirstSteps:cost6:defcost6:"
+        "power11:defpower11:draggableFalse;"
+        "loc0=15:Ruins:p1=0:p2=0:winner=0;"
+        "loc1=16:Ruins:p1=0:p2=0:winner=0;"
+        "loc2=17:Ruins:p1=0:p2=0:winner=0"
+    )
+    bridge = FakeBridge(responses)
+    source = BepInExObservationSource(
+        bridge,
+        registry=default_registry(),
+        deck_def_ids=["GalactusFirstSteps", "Hulk", "IronMan"],
+        empty_turn_grace=0,
+        turn_start_grace=0,
+    )
+    first = source.observe()
+    assert first is not None
+    assert first.hand[0]["herald_eid"] is None
+
+    responses["BATTLE"] = (
+        "OK turn=2;energy=2;finished=False;localPlayer=1;"
+        "league=ConquestProvingGrounds;"
+        "deckCount=1;deck=IronMan;deckEntities=902;"
+        "opponentHandCount=3;opponentDeckCount=7;"
+        "hand0=50:GalactusFirstSteps:cost6:defcost6:"
+        "power11:defpower11:draggableFalse;"
+        "loc0=15:Ruins:p1=0:p2=0:winner=0;"
+        "loc1=16:Ruins:p1=0:p2=12:winner=2;"
+        "loc1card0=0:70:Hulk:12:draggableFalse:"
+        "activatableFalse:revealedTrue:textremovedFalse:"
+        "cost6:defcost6:resolution1;"
+        "loc2=17:Ruins:p1=0:p2=0:winner=0"
+    )
+    second = source.observe()
+    assert second is not None
+    assert second.hand[0]["herald_eid"] == 70
+    policy_observation = observation_for_policy(
+        second,
+        registry=default_registry(),
+    )
+    assert policy_observation["hand"][0]["herald_eid"] == 70
 
 
 def test_bridge_detects_and_dismisses_non_button_card_overlay():
@@ -366,6 +513,40 @@ def test_bepinex_observation_builds_legal_actions_without_state_files():
     assert all(item.card_slot == 0 for item in plays)
     rendered = observation_for_policy(observation)
     assert rendered["hand"][0]["cost"] == 1
+
+
+def test_bepinex_observation_respects_location_capacity_for_play_actions():
+    registry = Registry.from_json(
+        [{"card_def_id": "MistyKnight", "name": "Misty Knight", "cost": 1, "power": 2}],
+        [
+            {
+                "def_id": "SpaceThrone",
+                "name": "Space Throne",
+                "effects": [{"op": "location_capacity", "amount": 1}],
+            },
+            {"def_id": "Ruins", "name": "Ruins"},
+        ],
+    )
+    responses = _bridge_responses()
+    responses["BATTLE"] = (
+        "OK turn=2;energy=2;finished=False;localPlayer=1;"
+        "league=ConquestProvingGrounds;"
+        "hand0=101:MistyKnight:cost1:defcost1:power2:defpower2:draggableTrue;"
+        "loc0=15:SpaceThrone:p1=2:p2=0:winner=1;"
+        "loc0card0=0:201:MistyKnight:2:draggableFalse:activatableFalse:cost1;"
+        "loc1=16:Ruins:p1=0:p2=0:winner=0;"
+        "loc2=17:Ruins:p1=0:p2=0:winner=0"
+    )
+    bridge = FakeBridge(responses)
+
+    observation = BepInExObservationSource(
+        bridge,
+        registry=registry,
+    ).observe()
+
+    assert observation is not None
+    plays = [item for item in observation.legal_actions if item.kind == "play"]
+    assert {item.lane for item in plays} == {1, 2}
 
 
 def test_bepinex_observation_normalizes_power_for_local_player_two():

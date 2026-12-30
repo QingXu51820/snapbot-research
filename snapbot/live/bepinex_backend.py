@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 import json
 import re
@@ -10,6 +10,7 @@ import socket
 import time
 from typing import Any
 
+from snapbot.cards import location_lane_capacity
 from snapbot.live.observation import (
     ActionRef,
     GameObservation,
@@ -100,6 +101,10 @@ class BridgeBattleState:
     max_cube_value: int = 8
     stakes_multiplier_end: int = 1
     local_is_player1: bool | None = None
+    deck: list[str] = field(default_factory=list)
+    opponent_hand_count: int = 0
+    opponent_deck_count: int = 0
+    deck_entities: list[int] = field(default_factory=list)
 
 
 class BepInExBridgeClient:
@@ -187,7 +192,14 @@ class BepInExBridgeClient:
             entity_id, def_id = parts[:2]
             fields: dict[str, str] = {}
             for part in parts[2:]:
-                for prefix in ("defcost", "cost", "defpower", "power"):
+                for prefix in (
+                    "quickdraw",
+                    "abilitytext",
+                    "defcost",
+                    "cost",
+                    "defpower",
+                    "power",
+                ):
                     if part.startswith(prefix):
                         fields[prefix] = part.removeprefix(prefix)
                         break
@@ -205,6 +217,12 @@ class BepInExBridgeClient:
                     "cost": current_cost,
                     "initial_cost": initial_cost,
                     "power": current_power,
+                    "quickdraw": (
+                        fields.get("quickdraw", "false").lower() == "true"
+                    ),
+                    "ability_text_def_id": (
+                        fields.get("abilitytext", def_id) or def_id
+                    ),
                     "draggable": (
                         fields.get("draggable", "true").lower() == "true"
                     ),
@@ -257,30 +275,69 @@ class BepInExBridgeClient:
                 raw = values.get(f"loc{slot}card{card_index}")
                 if raw is None:
                     continue
-                parts = raw.split(":", 5)
+                parts = raw.split(":")
                 owner, entity_id, def_id, power = parts[:4]
                 side = "friendly" if owner == "0" else "opponent"
-                flags = {
-                    part.removeprefix("draggable").removeprefix("activatable").lower()
-                    for part in parts[4:]
+                card_state: dict[str, Any] = {
+                    "entity_id": int(entity_id),
+                    "def_id": def_id,
+                    "power": int(power),
+                    "draggable": False,
+                    "activatable": False,
+                    "revealed": True,
+                    "ability_removed": False,
+                    "slot_index": card_index,
+                    "resolution_order": 0,
                 }
-                location[side].append(
-                    {
-                        "entity_id": int(entity_id),
-                        "def_id": def_id,
-                        "power": int(power),
-                        "draggable": "true" in flags
-                        and any(
-                            part.startswith("draggable")
-                            for part in parts[4:]
-                        ),
-                        "activatable": "true" in flags
-                        and any(
-                            part.startswith("activatable")
-                            for part in parts[4:]
-                        ),
-                    }
-                )
+                for part in parts[4:]:
+                    lowered = part.lower()
+                    if lowered.startswith("draggable"):
+                        card_state["draggable"] = lowered.removeprefix(
+                            "draggable"
+                        ) == "true"
+                    elif lowered.startswith("activatable"):
+                        card_state["activatable"] = lowered.removeprefix(
+                            "activatable"
+                        ) == "true"
+                    elif lowered.startswith("revealed"):
+                        card_state["revealed"] = lowered.removeprefix(
+                            "revealed"
+                        ) == "true"
+                    elif lowered.startswith("textremoved"):
+                        card_state["ability_removed"] = (
+                            lowered.removeprefix("textremoved") == "true"
+                        )
+                    elif lowered.startswith("resolution"):
+                        try:
+                            card_state["resolution_order"] = int(
+                                part.removeprefix("resolution")
+                            )
+                        except ValueError:
+                            pass
+                    elif lowered.startswith("abilitytext"):
+                        ability_text = part.removeprefix("abilitytext")
+                        card_state["ability_text_def_id"] = (
+                            ability_text or def_id
+                        )
+                    elif lowered.startswith("quickdraw"):
+                        card_state["quickdraw"] = (
+                            lowered.removeprefix("quickdraw") == "true"
+                        )
+                    elif lowered.startswith("defcost"):
+                        try:
+                            card_state["initial_cost"] = int(
+                                part.removeprefix("defcost")
+                            )
+                        except ValueError:
+                            pass
+                    elif lowered.startswith("cost"):
+                        try:
+                            card_state["cost"] = int(
+                                part.removeprefix("cost")
+                            )
+                        except ValueError:
+                            pass
+                location[side].append(card_state)
 
         explicit_local_is_player1 = values.get("localIsPlayer1")
         local_is_player1 = (
@@ -346,6 +403,18 @@ class BepInExBridgeClient:
             stakes_multiplier_end=int(
                 values.get("stakesEnd", "1").removesuffix(".0")
             ),
+            deck=[
+                item
+                for item in values.get("deck", "").split(",")
+                if item
+            ],
+            opponent_hand_count=int(values.get("opponentHandCount", "0")),
+            opponent_deck_count=int(values.get("opponentDeckCount", "0")),
+            deck_entities=[
+                int(item)
+                for item in values.get("deckEntities", "").split(",")
+                if item
+            ],
         )
 
     def special(self) -> dict[str, Any]:
@@ -990,13 +1059,23 @@ class BepInExObservationSource:
         self,
         bridge: BepInExBridgeClient,
         *,
+        registry: Any | None = None,
+        deck_def_ids: list[str] | None = None,
         empty_turn_grace: float = 3.0,
         turn_start_grace: float | None = None,
     ):
         self.bridge = bridge
+        self.registry = registry
+        self._initial_deck_defs = list(deck_def_ids or [])
+        self._original_deck_eids: set[int] = set()
+        self._deck_identity_by_eid: dict[int, str] = {}
         self._revision = 0
         self._turn_started_at = 0.0
         self._active_turn = -1
+        self._galactus_match_started = False
+        self._galactus_active_eids: set[int] = set()
+        self._galactus_herald_eid: int | None = None
+        self._galactus_initial_board_eids: set[int] = set()
         self._turn_ready = False
         self._turn_energy_limit = 0
         self._last_ui_energy = 0
@@ -1184,6 +1263,10 @@ class BepInExObservationSource:
                     cubes=battle.cube_value,
                 )
             if battle.turn <= 0:
+                self._galactus_match_started = False
+                self._galactus_active_eids.clear()
+                self._galactus_herald_eid = None
+                self._galactus_initial_board_eids.clear()
                 if ui_energy > 0:
                     self._stale_ui_energy = ui_energy
                 self._reset_turn_tracking()
@@ -1203,11 +1286,55 @@ class BepInExObservationSource:
                         card["cost"],
                     ),
                     "power": card["power"],
+                    "quickdraw": bool(card.get("quickdraw", False)),
+                    "ability_text_def_id": card.get(
+                        "ability_text_def_id",
+                        card["def_id"],
+                    ),
                     "entity_id": card["entity_id"],
                     "draggable": card["draggable"],
                 }
                 for card in battle.hand
             ]
+            for card in battle.hand:
+                self._deck_identity_by_eid[int(card["entity_id"])] = str(
+                    card["def_id"]
+                )
+            for location in battle.locations:
+                for card in location.get("friendly", ()):
+                    self._deck_identity_by_eid[int(card["entity_id"])] = str(
+                        card["def_id"]
+                    )
+            if not self._original_deck_eids:
+                self._original_deck_eids = set(battle.deck_entities)
+                self._original_deck_eids.update(
+                    int(card["entity_id"]) for card in battle.hand
+                )
+                self._original_deck_eids.update(
+                    int(card["entity_id"])
+                    for location in battle.locations
+                    for card in location.get("friendly", ())
+                )
+            remaining_deck: list[str] = []
+            unknown_deck_slots = 0
+            for entity_id in battle.deck_entities:
+                known_def = self._deck_identity_by_eid.get(entity_id)
+                if known_def is None:
+                    unknown_deck_slots += 1
+                else:
+                    remaining_deck.append(known_def)
+            unseen_pool = list(self._initial_deck_defs)
+            for entity_id in sorted(self._original_deck_eids):
+                known_def = self._deck_identity_by_eid.get(entity_id)
+                if known_def in unseen_pool:
+                    unseen_pool.remove(known_def)
+            remaining_deck.extend(sorted(unseen_pool)[:unknown_deck_slots])
+            if not self._initial_deck_defs:
+                remaining_deck = [
+                    str(def_id)
+                    for def_id in battle.deck
+                    if def_id and str(def_id) != "None"
+                ]
             board: list[list[list[dict[str, Any]]]] = [
                 [[], [], []],
                 [[], [], []],
@@ -1215,13 +1342,20 @@ class BepInExObservationSource:
             rendered_locations: list[dict[str, Any]] = []
             by_slot = {int(location["slot"]): location for location in battle.locations}
             active_slots = sorted(by_slot)
+            lane_capacities: dict[int, int] = {}
             for slot in range(3):
                 location = by_slot.get(slot, {})
                 board[0][slot] = list(location.get("friendly", []))
                 board[1][slot] = list(location.get("opponent", []))
+                location_def_id = str(location.get("def_id", ""))
+                lane_capacities[slot] = location_lane_capacity(
+                    self.registry,
+                    location_def_id,
+                    default=4,
+                )
                 rendered_locations.append(
                     {
-                        "def_id": str(location.get("def_id", "")),
+                        "def_id": location_def_id,
                         "entity_id": locations.get(
                             slot,
                             location.get("entity_id"),
@@ -1231,6 +1365,72 @@ class BepInExObservationSource:
                         "blocked": slot not in by_slot,
                     }
                 )
+            if battle.turn == 1 and not self._galactus_match_started:
+                self._galactus_match_started = True
+                self._galactus_active_eids.clear()
+                self._galactus_herald_eid = None
+                self._galactus_initial_board_eids = {
+                    int(card["entity_id"])
+                    for lane in board[0]
+                    for card in lane
+                }
+            friendly_board_cards = [
+                card for lane in board[0] for card in lane
+            ]
+            for card in list(hand) + friendly_board_cards:
+                if str(card.get("def_id", "")) == "GalactusFirstSteps":
+                    entity_id = int(card["entity_id"])
+                    if entity_id not in self._galactus_active_eids:
+                        self._galactus_active_eids.add(entity_id)
+                        self._galactus_initial_board_eids.update(
+                            int(item["entity_id"])
+                            for item in friendly_board_cards
+                        )
+            galactus_in_zone = bool(self._galactus_active_eids)
+            if galactus_in_zone and self._galactus_herald_eid is None:
+                revealed_characters = sorted(
+                    (
+                        card
+                        for card in friendly_board_cards
+                        if card.get("revealed", True)
+                        and int(card["entity_id"])
+                        not in self._galactus_initial_board_eids
+                        and (
+                            self.registry is None
+                            or (
+                                (spec := self.registry.try_card(
+                                    str(card.get("def_id", ""))
+                                ))
+                                is not None
+                                and spec.kind == "character"
+                            )
+                        )
+                    ),
+                    key=lambda card: (
+                        int(card.get("resolution_order", 0) or 0),
+                        int(card.get("slot_index", 99) or 99),
+                    ),
+                )
+                if revealed_characters:
+                    self._galactus_herald_eid = int(
+                        revealed_characters[0]["entity_id"]
+                    )
+            for card in list(hand) + friendly_board_cards:
+                if str(card.get("def_id", "")) == "GalactusFirstSteps":
+                    card["herald_eid"] = self._galactus_herald_eid
+                    spec = (
+                        self.registry.try_card("GalactusFirstSteps")
+                        if self.registry is not None
+                        else None
+                    )
+                    base_power = int(
+                        spec.power if spec is not None else 11
+                    )
+                    card["galactus_bonus_power"] = max(
+                        0,
+                        int(card.get("power", base_power) or base_power)
+                        - base_power,
+                    )
 
             end_turn_buttons = [
                 row
@@ -1292,7 +1492,8 @@ class BepInExObservationSource:
                         for lane in active_slots:
                             if (
                                 card["cost"] > energy
-                                or len(board[0][lane]) >= 4
+                                or len(board[0][lane])
+                                >= lane_capacities.get(lane, 4)
                             ):
                                 continue
                             actions.append(
@@ -1314,7 +1515,10 @@ class BepInExObservationSource:
                             for lane in active_slots:
                                 if lane == source_lane:
                                     continue
-                                if len(board[0][lane]) >= 4:
+                                if len(board[0][lane]) >= lane_capacities.get(
+                                    lane,
+                                    4,
+                                ):
                                     continue
                                 actions.append(
                                     ActionRef(
@@ -1339,7 +1543,8 @@ class BepInExObservationSource:
                     and any(
                         card["cost"] <= energy
                         and any(
-                            len(board[0][lane]) < 4
+                            len(board[0][lane])
+                            < lane_capacities.get(lane, 4)
                             for lane in active_slots
                         )
                         for card in hand
@@ -1369,12 +1574,15 @@ class BepInExObservationSource:
                 energy=energy,
                 max_energy=self._turn_energy_limit,
                 hand=hand,
+                deck=sorted(remaining_deck),
                 board=board,
                 locations=rendered_locations,
                 legal_actions=actions,
                 stake=max(1, battle.cube_value),
                 special_state=special_state,
                 retreat_available=retreat_available,
+                opponent_hand_count=battle.opponent_hand_count,
+                opponent_deck_count=battle.opponent_deck_count,
                 visible_warnings=(
                     ["end_turn_pending"]
                     if end_turn_pending

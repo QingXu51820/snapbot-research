@@ -44,6 +44,22 @@ def _legal_mask_from_actions(
     return mask
 
 
+def _preview_kwargs(model) -> dict[str, Any]:
+    config = getattr(model, "config", None)
+    return {
+        "preview_mode": getattr(config, "preview_mode", "legacy"),
+        "feature_mode": (
+            config.resolved_feature_mode()
+            if hasattr(config, "resolved_feature_mode")
+            else ("pure" if getattr(config, "preview_mode", "legacy") != "legacy" else "legacy")
+        ),
+        "simulation_scenarios": int(
+            getattr(config, "simulation_scenarios", 1)
+        ),
+        "simulation_seed": int(getattr(config, "simulation_seed", 0)),
+    }
+
+
 def _candidate_power_records(
     model,
     observation: Mapping[str, Any],
@@ -61,6 +77,7 @@ def _candidate_power_records(
         vocab=vocab,
         registry=registry,
         profiles=profiles,
+        **_preview_kwargs(model),
     )
     batch = {
         key: torch.as_tensor(value[None, ...], device=device)
@@ -100,6 +117,7 @@ def _candidate_allocation_records(
         vocab=vocab,
         registry=registry,
         profiles=profiles,
+        **_preview_kwargs(model),
     )
     batch = {
         key: torch.as_tensor(value[None, ...], device=device)
@@ -204,6 +222,7 @@ class PolicyAgent:
             vocab=self.vocab,
             registry=self.registry,
             profiles=self.profiles,
+            **_preview_kwargs(self.model),
         )
         encoded["legal_mask"] = _legal_mask_from_actions(
             observation,
@@ -477,6 +496,7 @@ class ModelContinuationAgent:
             vocab=self.vocab,
             registry=self.registry,
             profiles=self.profiles,
+            **_preview_kwargs(self.model),
         )
         encoded["legal_mask"] = _legal_mask_from_actions(
             observation,
@@ -853,6 +873,7 @@ class GrowthAwareAgent:
             vocab=self.vocab,
             registry=self.registry,
             profiles=self.profiles,
+            **_preview_kwargs(self.model),
         )
         encoded["legal_mask"] = _legal_mask_from_actions(
             observation,

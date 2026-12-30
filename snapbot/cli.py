@@ -1028,6 +1028,7 @@ def cmd_train_ppo(args: argparse.Namespace) -> int:
         ),
         production_floor=production_floor,
         reset_history=args.reset_history,
+        reset_best_score=args.reset_best_score,
         phase_log=args.phase_log,
         profile_evidence_eligible=(
             training_profile.evidence_eligible
@@ -1039,6 +1040,9 @@ def cmd_train_ppo(args: argparse.Namespace) -> int:
             if training_profile is not None
             else None
         ),
+        preview_mode=args.preview_mode,
+        simulation_scenarios=max(1, int(args.simulation_scenarios)),
+        simulation_seed=int(args.simulation_seed),
         hybrid_margin=args.hybrid_margin,
         long_horizon_coef=args.long_horizon_coef,
         curriculum=curriculum,
@@ -1359,7 +1363,7 @@ def cmd_live_control(args: argparse.Namespace) -> int:
         if not bridge.ping():
             print("SNAP BepInEx bridge is not responding", file=sys.stderr)
             return 2
-        source = BepInExObservationSource(bridge)
+        source = BepInExObservationSource(bridge, registry=registry)
         window = None
     else:
         info = find_snap_window()
@@ -1885,6 +1889,7 @@ def cmd_autoplay(args: argparse.Namespace) -> int:
     )
     if not bool(policy_manifest.get("use_deck_strategy", True)):
         strategy = None
+        strategy_path = None
     strategy_model_id = (
         manifest.get("strategy_id")
         if isinstance(manifest, dict)
@@ -2107,7 +2112,9 @@ def cmd_autoplay(args: argparse.Namespace) -> int:
         "deck": str(deck_path),
         "deck_sha256": file_sha256(deck_path),
         "strategy": (
-            str(strategy_path) if strategy_path.exists() else None
+            str(strategy_path)
+            if strategy_path is not None and strategy_path.exists()
+            else None
         ),
         "strategy_sha256": file_sha256(strategy_path),
         "shadow_checkpoint": (
@@ -2193,7 +2200,11 @@ def cmd_autoplay(args: argparse.Namespace) -> int:
         print("SNAP BepInEx bridge did not start", file=sys.stderr)
         return 2
 
-    source = BepInExObservationSource(bridge)
+    source = BepInExObservationSource(
+        bridge,
+        registry=registry,
+        deck_def_ids=list(deck_config.card_def_ids),
+    )
     reward_options = RewardClaimOptions(
         missions=args.claim_mission_rewards,
         shop=args.claim_shop_rewards,
@@ -3097,6 +3108,13 @@ def build_parser() -> argparse.ArgumentParser:
     ppo.add_argument("--layers", type=int, default=4)
     ppo.add_argument("--heads", type=int, default=4)
     ppo.add_argument(
+        "--preview-mode",
+        choices=["legacy", "full_simulation"],
+        default="full_simulation",
+    )
+    ppo.add_argument("--simulation-scenarios", type=int, default=1)
+    ppo.add_argument("--simulation-seed", type=int, default=0)
+    ppo.add_argument(
         "--generalist",
         action="store_true",
         help=(
@@ -3348,6 +3366,15 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "start a new experiment from resumed weights without "
             "inheriting prior episode/history evidence"
+        ),
+    )
+    ppo.add_argument(
+        "--reset-best-score",
+        action="store_true",
+        help=(
+            "one-shot on resume: reset the best-evaluation threshold and "
+            "score-history floor without resetting model, optimizer or "
+            "training history"
         ),
     )
     ppo.add_argument(

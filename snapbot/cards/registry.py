@@ -60,6 +60,36 @@ def normalise_id(value: str) -> str:
     return _NON_ALNUM.sub("", value.lower())
 
 
+def location_lane_capacity(
+    registry: "Registry | None",
+    def_id: str,
+    *,
+    default: int = 4,
+) -> int:
+    """Return the effective per-side card capacity for a location."""
+
+    capacity = max(0, int(default))
+    if registry is None or not def_id:
+        return capacity
+    spec = registry.try_location(def_id)
+    if spec is None:
+        return capacity
+    for effect in spec.effects:
+        if (
+            isinstance(effect, Mapping)
+            and str(effect.get("op", "")) == "location_capacity"
+            and not effect.get("condition")
+        ):
+            try:
+                capacity = min(
+                    capacity,
+                    int(effect.get("amount", capacity)),
+                )
+            except (TypeError, ValueError):
+                continue
+    return max(0, capacity)
+
+
 @dataclass(frozen=True)
 class CardSpec:
     card_def_id: str

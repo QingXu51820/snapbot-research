@@ -7,7 +7,7 @@ from pathlib import Path
 import time
 from typing import Any, Callable, Mapping, Sequence, TYPE_CHECKING
 
-from snapbot.cards import Registry, default_registry
+from snapbot.cards import Registry, default_registry, location_lane_capacity
 from snapbot.live.first_fill import first_fill_available
 from snapbot.live.geometry import LiveLayout, Rect
 from snapbot.live.observation import GameObservation
@@ -38,6 +38,10 @@ GRAND_ARENA_ENTRY = "ChampionArena_GameModeButtonRoot"
 GRAND_ARENA_START = (
     "ChampionArenaModeView(Clone)/Root/"
     "container_PlayMatchPanelAnchor/container_matchStart/btn_start"
+)
+CONQUEST_FINAL_BATTLE_CONFIRM = (
+    "FinalBattleDialog(Clone)/Contents/MessageAnchor/ButtonContainer/"
+    "BasicButton(Clone)"
 )
 
 
@@ -231,19 +235,33 @@ def _has_affordable_play(
     observation: GameObservation,
     *,
     include_turn_limit: bool = False,
+    registry: Registry | None = None,
 ) -> bool:
     energy = max(0, int(observation.energy))
     if include_turn_limit:
         energy = max(energy, int(observation.max_energy))
-    active_lanes = [
-        lane
-        for lane in range(3)
-        if (
-            len(observation.board) < 2
-            or len(observation.board[0]) <= lane
-            or len(observation.board[0][lane]) < 4
+    active_lanes: list[int] = []
+    for lane in range(3):
+        def_id = (
+            str(observation.locations[lane].get("def_id", ""))
+            if lane < len(observation.locations)
+            else ""
         )
-    ]
+        capacity = location_lane_capacity(
+            registry,
+            def_id,
+            default=4,
+        )
+        occupied = (
+            len(observation.board[0][lane])
+            if (
+                len(observation.board) >= 2
+                and len(observation.board[0]) > lane
+            )
+            else 0
+        )
+        if occupied < capacity:
+            active_lanes.append(lane)
     return bool(active_lanes) and any(
         int(card.get("cost", 0) or 0) <= energy
         for card in observation.hand
@@ -311,18 +329,38 @@ def observation_for_policy(
         nonlocal next_eid
         def_id = str(card.get("def_id", ""))
         spec = registry.try_card(def_id)
+        ability_text_def_id = card.get("ability_text_def_id")
+        copied_def_id = card.get("copied_def_id")
+        if copied_def_id is None and ability_text_def_id != def_id:
+            copied_def_id = ability_text_def_id
         payload = {
             "eid": next_eid,
             "def_id": def_id,
             "cost": card.get("cost", spec.cost if spec else 0),
+            "initial_cost": card.get(
+                "initial_cost",
+                spec.cost if spec else card.get("cost", 0),
+            ),
+            "declared_cost": card.get(
+                "initial_cost",
+                spec.cost if spec else card.get("cost", 0),
+            ),
             "power": card.get("power", spec.power if spec else 0),
             "revealed": bool(card.get("revealed", hand_slot is not None)),
+            "ability_removed": bool(card.get("ability_removed", False)),
+            "copied_def_id": copied_def_id,
+            "quickdraw": bool(card.get("quickdraw", False)),
+            "herald_eid": card.get("herald_eid"),
+            "galactus_bonus_power": int(
+                card.get("galactus_bonus_power", 0) or 0
+            ),
             "location": (
                 card.get("location")
                 if card.get("location") is not None
                 else (-1 if hand_slot is not None else 0)
             ),
             "turn_resolved": card.get("turn_resolved"),
+            "resolution_order": card.get("resolution_order", 0),
         }
         if hand_slot is not None:
             payload["hand_slot"] = hand_slot
@@ -339,9 +377,12 @@ def observation_for_policy(
         for location in range(3):
             source = lanes[location] if location < len(lanes) else []
             rendered = []
-            for card in source:
+            for index, card in enumerate(source):
                 payload = card_payload(card)
                 payload["location"] = location
+                payload["slot_index"] = int(
+                    card.get("slot_index", index) or index
+                )
                 rendered.append(payload)
             board[owner].append(rendered)
             card_power = sum(
@@ -368,22 +409,26 @@ def observation_for_policy(
         observation.locations,
         registry=registry,
     )
+    deck = sorted(str(def_id) for def_id in observation.deck if def_id)
 
     return {
+        "match_id": observation.match_id,
         "turn": observation.turn,
         "total_turns": total_turns,
         "player": 0,
-        "finished": False,
+        "finished": bool(observation.winner is not None),
+        "winner": observation.winner,
         "energy": observation.energy,
         "max_energy": observation.max_energy or observation.energy,
         "stake": observation.stake,
         "priority": False,
         "snaps_left": 1,
         "hand": hand,
+        "deck": deck,
         "hand_count": len(hand),
-        "deck_count": 0,
-        "opponent_hand_count": 0,
-        "opponent_deck_count": 0,
+        "deck_count": len(deck),
+        "opponent_hand_count": int(observation.opponent_hand_count),
+        "opponent_deck_count": int(observation.opponent_deck_count),
         "opponent_snaps": 0,
         "board": board,
         "lane_power": lane_power,
@@ -399,6 +444,27 @@ def observation_for_policy(
             observation.locations,
             turn_start_lane_counts,
         ),
+        "discard": list(observation.discard),
+        "opponent_revealed": [
+            str(card.get("def_id", ""))
+            for lane in (
+                observation.board[1]
+                if len(observation.board) > 1
+                else []
+            )
+            for card in lane
+            if card.get("revealed", True)
+        ],
+        "opponent_staged": [],
+        "own_deck_top": observation.own_deck_top,
+        "visibility": {
+            "opponent_hand_visible": False,
+            "opponent_deck_order_visible": False,
+            "own_hand_visible": True,
+            "own_deck_order_known": False,
+            "own_deck_top_visible": observation.own_deck_top is not None,
+            "opponent_staged_visible": False,
+        },
         "history": list(history or observation.history[-24:]),
         "discard": [],
         "available_moves": [
@@ -1485,7 +1551,23 @@ class LiveControlCenter:
                     "ConfirmDeckDialog(Clone)/Contents/MessageAnchor/"
                     "ButtonContainer/BasicButton(Clone)"
                 )
-                if any(
+                final_battle_confirm = next(
+                    (
+                        row
+                        for row in rows
+                        if row.get("interactable")
+                        and CONQUEST_FINAL_BATTLE_CONFIRM in row["path"]
+                    ),
+                    None,
+                )
+                if final_battle_confirm is not None:
+                    try:
+                        self.bridge.click(
+                            int(final_battle_confirm["instance_id"])
+                        )
+                    except Exception:
+                        pass
+                elif any(
                     confirm_path in row["path"] and row["interactable"]
                     for row in rows
                 ):
@@ -2013,6 +2095,7 @@ class LiveControlCenter:
                     _has_affordable_play(
                         current,
                         include_turn_limit=True,
+                        registry=self.registry,
                     )
                     and self._undo_end_turn()
                 ):

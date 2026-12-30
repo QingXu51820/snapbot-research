@@ -164,6 +164,45 @@ def test_legal_mask_matches_engine_actions():
     assert len(engine_indices) == expected_action_count
 
 
+def test_legal_mask_respects_location_capacity_effect():
+    registry = Registry.from_json(
+        [{"card_def_id": "Hulk", "name": "Hulk", "cost": 6, "power": 12}],
+        [
+            {
+                "def_id": "SpaceThrone",
+                "name": "Space Throne",
+                "effects": [{"op": "location_capacity", "amount": 1}],
+            },
+            {"def_id": "Ruins", "name": "Ruins"},
+        ],
+    )
+    observation = {
+        "energy": 6,
+        "hand": [{"eid": 10, "def_id": "Hulk", "cost": 1, "power": 12}],
+        "board": [
+            [
+                [{"eid": 1, "def_id": "Hulk", "power": 12}],
+                [],
+                [],
+            ],
+            [[], [], []],
+        ],
+        "locations": [
+            {"def_id": "SpaceThrone"},
+            {"def_id": "Ruins"},
+            {"def_id": "Ruins"},
+        ],
+        "available_moves": [],
+        "available_activates": [],
+    }
+
+    mask = legal_mask(observation, registry)
+
+    assert mask[0] is False
+    assert mask[1] is True
+    assert mask[2] is True
+
+
 def test_index_roundtrip():
     env = make_env(seed=6)
     observation = env.observation()

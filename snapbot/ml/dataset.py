@@ -42,11 +42,20 @@ def stack_sample_arrays(samples: Sequence[Mapping[str, Any]]) -> dict[str, np.nd
     if not samples:
         raise ValueError("cannot stack an empty sample list")
     max_candidates = max(len(sample["candidate_ids"]) for sample in samples)
+    preview_width = max(
+        (
+            int(np.asarray(sample["preview_features"]).shape[-1])
+            for sample in samples
+            if "preview_features" in sample
+            and np.asarray(sample["preview_features"]).ndim >= 2
+        ),
+        default=ACTION_PREVIEW_FEATURES,
+    )
     output: dict[str, np.ndarray] = {}
     for key in KEYS:
         first = (
             np.zeros(
-                (len(samples[0]["candidate_ids"]), ACTION_PREVIEW_FEATURES),
+                (len(samples[0]["candidate_ids"]), preview_width),
                 dtype=np.float16,
             )
             if key == "preview_features"
@@ -60,7 +69,7 @@ def stack_sample_arrays(samples: Sequence[Mapping[str, Any]]) -> dict[str, np.nd
             )
         elif key == "preview_features":
             values = np.zeros(
-                (len(samples), max_candidates, ACTION_PREVIEW_FEATURES),
+                (len(samples), max_candidates, preview_width),
                 dtype=np.float16,
             )
         elif key == "legal_mask":
@@ -72,7 +81,7 @@ def stack_sample_arrays(samples: Sequence[Mapping[str, Any]]) -> dict[str, np.nd
                 source = np.asarray(sample[key])
             elif key == "preview_features":
                 source = np.zeros(
-                    (len(sample["candidate_ids"]), ACTION_PREVIEW_FEATURES),
+                    (len(sample["candidate_ids"]), preview_width),
                     dtype=np.float16,
                 )
             else:

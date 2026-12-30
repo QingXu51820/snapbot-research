@@ -147,6 +147,17 @@ dotnet publish tools\SnapAutoplayLauncher\SnapAutoplayLauncher.csproj `
 | `live` | 运行实时智能体，支持 `shadow`、`assist`、`semi`、`auto`。 |
 | `agent-run` | 运行固定卡组的连续天梯监督器和逐局 MCP 智能体循环。 |
 
+## 卡组分享码
+
+`tools.deck_code` 按当前桌面客户端的紧凑格式，把 12 个按顺序排列的卡牌 ID 或英文
+名转换成游戏可导入的卡组分享码。规则、客户端证据和示例见
+[docs/deck-code-format.md](docs/deck-code-format.md)。
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.deck_code `
+  --deck-json runs\new-sabah-dump.deck.json
+```
+
 ## 连续 MCP 智能体
 
 连续运行器使用本机标准输入输出 MCP 服务器，提供按可见性过滤的观察、语义动作、

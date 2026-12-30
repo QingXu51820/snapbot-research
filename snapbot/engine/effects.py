@@ -487,6 +487,8 @@ def _check_condition(state: MatchState, ctx: EffectContext, condition: Mapping[s
         return location is not None and state.lane_winner(location) == 1 - card.owner
     if op == "opponent_unspent_energy":
         return state.players[1 - card.owner].energy > 0
+    if op == "energy_at_least":
+        return player.energy >= int(condition.get("n", 0))
     if op == "played_one_cost_this_turn":
         return any(
             state.declared_cost(eid) == int(condition.get("cost", 1))
@@ -576,6 +578,11 @@ def _check_condition(state: MatchState, ctx: EffectContext, condition: Mapping[s
         ):
             return False
         if "cost" in condition and event_spec.cost != int(condition["cost"]):
+            return False
+        if (
+            "min_cost" in condition
+            and event_spec.cost < int(condition["min_cost"])
+        ):
             return False
         if (
             "min_power" in condition
@@ -859,6 +866,14 @@ def _select(state: MatchState, ctx: EffectContext, target: str, params: Mapping[
     if target == "hand_random":
         hand = state.players[owner].hand
         return [state.rng.choice(hand)] if hand else []
+    if target == "hand_random_positive_then_zero":
+        hand = state.players[owner].hand
+        positive = [
+            eid for eid in hand if state.declared_cost(eid) > 0
+        ]
+        zero = [eid for eid in hand if state.declared_cost(eid) == 0]
+        candidates = positive or zero
+        return [state.rng.choice(candidates)] if candidates else []
     if target == "your_cards_here":
         return [eid for eid in state.players[owner].lanes[location]] if location is not None else []
     if target == "your_other_cards_here":
@@ -4702,11 +4717,11 @@ def _op_play_deck_top_here(
     card = state.cards[eid]
     card.zone = "board"
     card.location = location
-    card.revealed = True
-    card.turn_resolved = state.turn
     state.players[owner].lanes[location].append(eid)
-    state.assign_reveal_order(eid)
     state.invalidate_power()
+    from snapbot.engine.rules import resolve_card_now
+
+    resolve_card_now(state, eid)
 
 
 def _put_hand_card_on_board(
@@ -4724,10 +4739,12 @@ def _put_hand_card_on_board(
     card.zone = "board"
     card.location = location
     card.revealed = revealed
-    card.turn_resolved = state.turn if revealed else None
+    card.turn_resolved = None
     state.players[owner].lanes[location].append(eid)
     if revealed:
-        state.assign_reveal_order(eid)
+        from snapbot.engine.rules import resolve_card_now
+
+        resolve_card_now(state, eid)
     return True
 
 
@@ -7606,7 +7623,11 @@ def _op_galactus_gain_power_if_winning_herald(
         or state.lane_winner(herald.location) != source.owner
     ):
         return
-    source.power_delta += int(params.get("amount", 2))
+    amount = int(params.get("amount", 2))
+    source.power_delta += amount
+    source.flags["galactus_bonus_power"] = int(
+        source.flags.get("galactus_bonus_power", 0)
+    ) + amount
     state.invalidate_power()
 
 

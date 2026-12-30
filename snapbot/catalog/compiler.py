@@ -416,6 +416,51 @@ def _infer_effects(
         }
 
     if match := re.fullmatch(
+        r"On Reveal: Afflict an enemy here with -(\d+) Power\.",
+        text,
+    ):
+        return {
+            "triggers": [
+                {
+                    "event": "on_reveal",
+                    "effects": [
+                        {
+                            "op": "afflict_random_enemy_here",
+                            "amount": -int(match.group(1)),
+                        }
+                    ],
+                }
+            ]
+        }
+
+    if match := re.fullmatch(
+        r"Start of Turn: If you have (\d+) or more Energy, "
+        r"add (?:a |an |the )?(.+?) to (?:your )?hand\.",
+        text,
+    ):
+        def_id = _resolve_name(match.group(2), names)
+        if def_id is not None:
+            return {
+                "triggers": [
+                    {
+                        "event": "start_of_turn",
+                        "condition": {
+                            "op": "energy_at_least",
+                            "n": int(match.group(1)),
+                        },
+                        "effects": [
+                            {
+                                "op": "add_to_hand",
+                                "source": "card_def",
+                                "card_def_id": def_id,
+                                "count": 1,
+                            }
+                        ],
+                    }
+                ]
+            }
+
+    if match := re.fullmatch(
         r"End of Turn: If you played a 1-Cost card this turn, "
         r"afflict an enemy here with -(\d+) Power\.",
         text,

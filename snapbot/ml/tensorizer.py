@@ -22,6 +22,9 @@ from snapbot.knowledge.strategy_profiles import (
 )
 from snapbot.ml.action_preview import encode_action_previews
 from snapbot.ml.actions import CANDIDATE_COUNT, HAND_SLOTS, LOCATIONS, legal_mask
+from snapbot.ml.full_simulation_preview import (
+    encode_full_simulation_previews,
+)
 
 LOCATION_CONTEXT_FEATURES = 16
 COST_PAIR_FEATURES = 2
@@ -246,7 +249,10 @@ def _card_row(
         0.0,
         min(float(card.get("resolution_order") or 0), 50.0) / 50.0,
     ]
-    numeric.extend(profiles.card_features(str(card.get("def_id", ""))))
+    if profiles is not None:
+        numeric.extend(profiles.card_features(str(card.get("def_id", ""))))
+    else:
+        numeric.extend([0.0] * PROFILE_FEATURES)
     numeric.extend([0.0] * (TOKEN_FEATURES - len(numeric)))
     initial_cost, cost_delta = _cost_feature_pair(
         card,
@@ -260,7 +266,7 @@ def _card_row(
 
 def _hand_signal_summary(
     observation: Mapping[str, Any],
-    profiles: StrategyProfiles,
+    profiles: StrategyProfiles | None,
 ) -> dict[str, float]:
     hand = [
         card
@@ -270,7 +276,7 @@ def _hand_signal_summary(
     card_profiles = [
         profiles.cards.get(normalise_id(str(card.get("def_id", ""))))
         for card in hand
-    ]
+    ] if profiles is not None else []
     costs = [float(card.get("cost", 0) or 0) for card in hand]
     initial_costs = [
         float(
@@ -358,7 +364,7 @@ def _hand_signal_summary(
 def _location_context(
     observation: Mapping[str, Any],
     location_index: int,
-    profiles: StrategyProfiles,
+    profiles: StrategyProfiles | None,
 ) -> tuple[float, ...]:
     locations = list(observation.get("locations", ()))
     raw = (
@@ -367,8 +373,10 @@ def _location_context(
         and isinstance(locations[location_index], Mapping)
         else {}
     )
-    profile = profiles.locations.get(
-        normalise_id(str(raw.get("def_id", "")))
+    profile = (
+        profiles.locations.get(normalise_id(str(raw.get("def_id", ""))))
+        if profiles is not None
+        else None
     )
     semantics = profile.semantics if profile else {}
     turn = max(1, int(observation.get("turn", 1) or 1))
@@ -423,8 +431,12 @@ def _location_context(
         item = locations[index]
         if not isinstance(item, Mapping):
             continue
-        candidate = profiles.locations.get(
-            normalise_id(str(item.get("def_id", "")))
+        candidate = (
+            profiles.locations.get(
+                normalise_id(str(item.get("def_id", "")))
+            )
+            if profiles is not None
+            else None
         )
         if candidate is not None:
             neighbor_profiles.append(candidate)
@@ -435,18 +447,23 @@ def _location_context(
         item = locations[index]
         if not isinstance(item, Mapping):
             continue
-        candidate = profiles.locations.get(
-            normalise_id(str(item.get("def_id", "")))
+        candidate = (
+            profiles.locations.get(
+                normalise_id(str(item.get("def_id", "")))
+            )
+            if profiles is not None
+            else None
         )
         if candidate is not None:
             destination_profiles.append(candidate)
-    active = (
-        normalise_id(str(raw.get("def_id", "")))
-        in profiles.active_locations
-    )
     unknown = (
         normalise_id(str(raw.get("def_id", ""))) == "unknown"
         or not bool(raw.get("revealed", True))
+    )
+    active = not unknown and (
+        profiles is None
+        or normalise_id(str(raw.get("def_id", "")))
+        in profiles.active_locations
     )
     hot = bool(
         raw.get("hot")
@@ -527,10 +544,24 @@ def encode_observation(
     vocab: CardVocab | None = None,
     registry: Registry | None = None,
     profiles: StrategyProfiles | None = None,
+    preview_mode: str = "legacy",
+    simulation_scenarios: int = 1,
+    simulation_seed: int = 0,
+    feature_mode: str = "auto",
 ) -> dict[str, np.ndarray]:
     registry = registry or default_registry()
     vocab = vocab or CardVocab(registry)
-    profiles = profiles or default_profiles(registry)
+    resolved_feature_mode = (
+        ("legacy" if preview_mode == "legacy" else "pure")
+        if feature_mode == "auto"
+        else feature_mode
+    )
+    if resolved_feature_mode not in {"pure", "legacy"}:
+        raise ValueError(f"unknown feature mode: {feature_mode!r}")
+    if resolved_feature_mode == "pure":
+        profiles = None
+    else:
+        profiles = profiles or default_profiles(registry)
     turn = int(observation.get("turn", 0))
     hand_signals = _hand_signal_summary(observation, profiles)
 
@@ -539,6 +570,21 @@ def encode_observation(
 
     hand = list(observation.get("hand", []))
     board = observation.get("board") or [[], []]
+
+    def previews() -> np.ndarray:
+        if preview_mode == "full_simulation":
+            return encode_full_simulation_previews(
+                observation,
+                registry=registry,
+                scenarios=simulation_scenarios,
+                seed=simulation_seed,
+            )
+        if preview_mode == "legacy":
+            return encode_action_previews(
+                observation,
+                registry=registry,
+            )
+        raise ValueError(f"unknown preview mode: {preview_mode!r}")
     visible_by_eid = {
         int(card["eid"]): card
         for card in hand
@@ -583,9 +629,10 @@ def encode_observation(
         row[12] = 1.0
         row[14] = event_codes.get(str(event.get("event")), 0.0)
         row[15] = (index + 1) / max(1, len(history))
-        row[18 : 18 + PROFILE_FEATURES] = list(
-            profiles.card_features(str(def_id or ""))
-        )
+        if profiles is not None:
+            row[18 : 18 + PROFILE_FEATURES] = list(
+                profiles.card_features(str(def_id or ""))
+            )
         token_ids.append(vocab.get(str(def_id)) if def_id else 0)
         token_rows.append(row)
 
@@ -614,11 +661,12 @@ def encode_observation(
             )
             row[16] = max(-1.0, min(own_power / 20.0, 1.0))
             row[17] = max(-1.0, min(enemy_power / 20.0, 1.0))
-        row[18 : 18 + PROFILE_FEATURES] = list(
-            profiles.location_features(
-                str(location_state.get("def_id", ""))
+        if profiles is not None:
+            row[18 : 18 + PROFILE_FEATURES] = list(
+                profiles.location_features(
+                    str(location_state.get("def_id", ""))
+                )
             )
-        )
         context_start = 18 + PROFILE_FEATURES
         row[
             context_start : context_start + LOCATION_CONTEXT_FEATURES
@@ -744,8 +792,17 @@ def encode_observation(
     active_count = sum(
         1
         for row in location_rows
-        if normalise_id(str(row.get("def_id", "")))
-        in profiles.active_locations
+        if (
+            profiles is None
+            and normalise_id(str(row.get("def_id", "")))
+            not in {"", "unknown"}
+            and bool(row.get("revealed", True))
+        )
+        or (
+            profiles is not None
+            and normalise_id(str(row.get("def_id", "")))
+            in profiles.active_locations
+        )
     )
     hot_count = sum(
         1
@@ -760,18 +817,22 @@ def encode_observation(
         if normalise_id(str(row.get("def_id", ""))) == "unknown"
         or not bool(row.get("revealed", True))
     )
-    collapse_count = sum(
-        1
-        for row in location_rows
-        if (
-            (
-                profile := profiles.locations.get(
-                    normalise_id(str(row.get("def_id", "")))
+    collapse_count = (
+        sum(
+            1
+            for row in location_rows
+            if (
+                (
+                    profile := profiles.locations.get(
+                        normalise_id(str(row.get("def_id", "")))
+                    )
                 )
+                is not None
+                and profile.semantics.get("future_instability", 0.0) >= 0.8
             )
-            is not None
-            and profile.semantics.get("future_instability", 0.0) >= 0.8
         )
+        if profiles is not None
+        else 0
     )
     total_turns = max(
         int(observation.get("turn", 0) or 0),
@@ -872,10 +933,7 @@ def encode_observation(
             "candidate_ids": candidate_ids,
             "candidate_features": candidate_rows,
             "legal_mask": legal,
-            "preview_features": encode_action_previews(
-                observation,
-                registry=registry,
-            ),
+            "preview_features": previews(),
         }
 
     move_actions = list(observation.get("available_moves", ()))
@@ -899,16 +957,20 @@ def encode_observation(
                 if location < len(observation.get("locations", ()))
                 else ""
             )
-            synergy, risk = profiles.interaction(
-                str(card.get("def_id", "")),
-                location_def_id,
-            )
-            evaluation = profiles.evaluate_play(
-                str(card.get("def_id", "")),
-                location_def_id,
-                observation,
-                location_index=location,
-            )
+            if profiles is None:
+                synergy, risk = 0.0, 0.0
+                evaluation_context = (0.0,) * PLAY_CONTEXT_FEATURES
+            else:
+                synergy, risk = profiles.interaction(
+                    str(card.get("def_id", "")),
+                    location_def_id,
+                )
+                evaluation_context = profiles.evaluate_play(
+                    str(card.get("def_id", "")),
+                    location_def_id,
+                    observation,
+                    location_index=location,
+                ).context
             initial_cost, cost_delta = _cost_feature_pair(card, spec)
             candidate_ids[index] = vocab.get(str(card.get("def_id", "")))
             candidate_rows[index] = [
@@ -924,7 +986,7 @@ def encode_observation(
                 1.0 if "on_reveal" in keywords else 0.0,
                 synergy,
                 risk,
-                *evaluation.context,
+                *evaluation_context,
                 initial_cost,
                 cost_delta,
             ]
@@ -996,16 +1058,20 @@ def encode_observation(
                 if location < len(observation.get("locations", ()))
                 else ""
             )
-            synergy, risk = profiles.interaction(
-                str(card.get("def_id", "")),
-                location_def_id,
-            )
-            evaluation = profiles.evaluate_play(
-                str(card.get("def_id", "")),
-                location_def_id,
-                observation,
-                location_index=location,
-            )
+            if profiles is None:
+                synergy, risk = 0.0, 0.0
+                evaluation_context = (0.0,) * PLAY_CONTEXT_FEATURES
+            else:
+                synergy, risk = profiles.interaction(
+                    str(card.get("def_id", "")),
+                    location_def_id,
+                )
+                evaluation_context = profiles.evaluate_play(
+                    str(card.get("def_id", "")),
+                    location_def_id,
+                    observation,
+                    location_index=location,
+                ).context
             initial_cost, cost_delta = _cost_feature_pair(card, spec)
             candidate_ids[index] = vocab.get(str(card.get("def_id", "")))
             candidate_rows[index] = [
@@ -1021,7 +1087,7 @@ def encode_observation(
                 1.0 if "on_reveal" in keywords else 0.0,
                 synergy,
                 risk,
-                *evaluation.context,
+                *evaluation_context,
                 initial_cost,
                 cost_delta,
             ]
@@ -1035,10 +1101,7 @@ def encode_observation(
         "candidate_ids": candidate_ids,
         "candidate_features": candidate_rows,
         "legal_mask": legal,
-        "preview_features": encode_action_previews(
-            observation,
-            registry=registry,
-        ),
+        "preview_features": previews(),
     }
 
 

@@ -52,6 +52,48 @@ def test_resume_keeps_historical_best_threshold() -> None:
     )
 
 
+def test_best_score_history_floor_ignores_pre_rebase_evaluations() -> None:
+    payload = {
+        "best_score": None,
+        "history": [
+            {
+                "update": 1120,
+                "eval_vs_greedy": {
+                    "mean_cubes": 1.2,
+                    "win_rate": 0.8,
+                    "retreats": 5,
+                },
+            },
+            {
+                "update": 1200,
+                "eval_vs_greedy": {
+                    "mean_cubes": 0.4,
+                    "win_rate": 0.7,
+                    "retreats": 20,
+                },
+            },
+        ],
+    }
+
+    restored = _restored_best_score(
+        payload,
+        reset_history=False,
+        history_start_update=1160,
+    )
+
+    assert restored == (0.4, 0.7, -20.0)
+    assert not _is_better_score((0.4, 0.7, -20.0), restored)
+    assert _is_better_score((0.5, 0.7, -20.0), restored)
+    assert (
+        _restored_best_score(
+            payload,
+            reset_history=False,
+            history_start_update=1201,
+        )
+        is None
+    )
+
+
 def test_training_rejects_invalid_checkpoint_frequency(tmp_path) -> None:
     with pytest.raises(ValueError, match="snapshot_every cannot be negative"):
         train_ppo(

@@ -1142,7 +1142,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--deck", default="runs/strong-guy.deck.json")
     parser.add_argument(
         "--opponent-library",
-        default="configs/opponent-libraries/strong-guy-v1.json",
+        default="configs/opponent-libraries/active-models-v1.json",
     )
     parser.add_argument("--catalog-root", default="data/catalog")
     parser.add_argument("--matches-per-update", type=int)

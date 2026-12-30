@@ -987,6 +987,147 @@ def _assign_next_priority(state: MatchState) -> None:
     state.players[1].priority = winner == 1
 
 
+def resolve_card_now(state: MatchState, eid: int) -> None:
+    """Reveal and resolve one card immediately through the real reveal path.
+
+    The client calls this path from ``Game.MoveCardToZone`` when Jubilee or
+    Dragon Lord moves a card from the deck/hand onto the board.  Such cards
+    reveal immediately and execute On Reveal, followed by the normal
+    after-card-resolved triggers.
+    """
+
+    from snapbot.engine.effects import run_effects
+
+    card = state.cards.get(eid)
+    if (
+        card is None
+        or card.zone != "board"
+        or card.flags.get("reveal_at_game_end")
+    ):
+        return
+    state.fire_trigger(
+        "pre_card_resolved",
+        card=eid,
+        location=card.location,
+        player=card.owner,
+    )
+    state.mark_card_resolved(eid)
+    power_source = card.flags.pop("bonus_on_reveal_from", None)
+    if (
+        power_source in state.cards
+        and state.cards[power_source].zone == "board"
+        and state.cards[power_source].revealed
+    ):
+        card.power_delta += state.card_power(power_source)
+    state.invalidate_power()
+    repeats = 1
+    if card.location is not None:
+        if state.location_effect(
+            card.location, "location_repeat_on_reveal"
+        ):
+            repeats += 1
+        repeats += sum(
+            1
+            for other in state.players[card.owner].lanes[card.location]
+            if other != eid
+            and state.is_ability_active(other)
+            and any(
+                static.get("op") == "repeat_on_reveal_here"
+                or (
+                    static.get("op")
+                    == "repeat_cost_one_on_reveal_here"
+                    and state.cost_of(eid) == 1
+                )
+                for static in state._spec_of(other).statics
+            )
+        )
+    for _ in range(repeats):
+        run_effects(
+            state,
+            eid,
+            "on_reveal",
+            location=card.location,
+            player=card.owner,
+        )
+
+    if (
+        card.flags.pop("post_resolve_double_power", False)
+        and card.zone == "board"
+    ):
+        card.power_delta += state.card_power(eid)
+        state.invalidate_power()
+
+    arana_source = card.flags.pop("post_resolve_arana_source", None)
+    if (
+        arana_source is not None
+        and card.zone == "board"
+        and card.location is not None
+    ):
+        card.power_delta += 1
+        if card.location + 1 < BOARD_LOCATIONS:
+            state.move_card(eid, card.location + 1)
+
+    destroy_source = card.flags.pop(
+        "post_resolve_destroy_for_source", None
+    )
+    if destroy_source is not None and card.zone == "board":
+        power = max(0, state.card_power(eid))
+        if state.destroy(eid, cause="kid_omega"):
+            source = state.cards.get(destroy_source)
+            if (
+                source is not None
+                and source.zone == "board"
+                and source.revealed
+            ):
+                source.power_delta += power
+
+    if (
+        card.flags.pop("post_resolve_lockjaw_swap", False)
+        and card.zone == "board"
+        and card.location is not None
+    ):
+        deck = state.players[card.owner].deck
+        candidates = [
+            candidate
+            for candidate in deck
+            if state._spec_of(candidate).is_character
+        ]
+        if candidates:
+            incoming = state.rng.choice(candidates)
+            location = card.location
+            state.players[card.owner].lanes[location].remove(eid)
+            card.zone = "deck"
+            card.location = None
+            deck.append(eid)
+            deck.remove(incoming)
+            incoming_card = state.cards[incoming]
+            incoming_card.zone = "board"
+            incoming_card.location = location
+            state.mark_card_resolved(incoming)
+            state.players[card.owner].lanes[location].append(incoming)
+            state.rng.shuffle(deck)
+            run_effects(
+                state,
+                incoming,
+                "on_reveal",
+                location=location,
+                player=card.owner,
+            )
+    state.fire_trigger(
+        "after_card_resolved",
+        card=eid,
+        location=card.location,
+        player=card.owner,
+    )
+    _resolve_location_after_card_resolved(
+        state,
+        card=eid,
+        location=card.location,
+        player=card.owner,
+    )
+    _resolve_grapple_watch(state, eid)
+
+
 def resolve_turn(state: MatchState, rules: RuleSpec | None = None) -> None:
     rules = rules or RuleSpec()
     from snapbot.engine.effects import run_effects, triggered_sources
@@ -1012,123 +1153,7 @@ def resolve_turn(state: MatchState, rules: RuleSpec | None = None) -> None:
             continue
         if card.flags.get("reveal_at_game_end"):
             continue
-        state.fire_trigger(
-            "pre_card_resolved",
-            card=eid,
-            location=card.location,
-            player=card.owner,
-        )
-        state.mark_card_resolved(eid)
-        power_source = card.flags.pop("bonus_on_reveal_from", None)
-        if (
-            power_source in state.cards
-            and state.cards[power_source].zone == "board"
-            and state.cards[power_source].revealed
-        ):
-            card.power_delta += state.card_power(power_source)
-        state.invalidate_power()
-        repeats = 1
-        if card.location is not None:
-            if state.location_effect(
-                card.location, "location_repeat_on_reveal"
-            ):
-                repeats += 1
-            repeats += sum(
-                1
-                for other in state.players[card.owner].lanes[card.location]
-                if other != eid
-                and state.is_ability_active(other)
-                and any(
-                    static.get("op") == "repeat_on_reveal_here"
-                    or (
-                        static.get("op") == "repeat_cost_one_on_reveal_here"
-                        and state.cost_of(eid) == 1
-                    )
-                    for static in state._spec_of(other).statics
-                )
-            )
-        for _ in range(repeats):
-            run_effects(
-                state,
-                eid,
-                "on_reveal",
-                location=card.location,
-                player=card.owner,
-            )
-
-        if card.flags.pop("post_resolve_double_power", False) and card.zone == "board":
-            card.power_delta += state.card_power(eid)
-            state.invalidate_power()
-
-        arana_source = card.flags.pop("post_resolve_arana_source", None)
-        if (
-            arana_source is not None
-            and card.zone == "board"
-            and card.location is not None
-        ):
-            card.power_delta += 1
-            if card.location + 1 < BOARD_LOCATIONS:
-                state.move_card(eid, card.location + 1)
-
-        destroy_source = card.flags.pop(
-            "post_resolve_destroy_for_source", None
-        )
-        if destroy_source is not None and card.zone == "board":
-            power = max(0, state.card_power(eid))
-            if state.destroy(eid, cause="kid_omega"):
-                source = state.cards.get(destroy_source)
-                if (
-                    source is not None
-                    and source.zone == "board"
-                    and source.revealed
-                ):
-                    source.power_delta += power
-
-        if (
-            card.flags.pop("post_resolve_lockjaw_swap", False)
-            and card.zone == "board"
-            and card.location is not None
-        ):
-            deck = state.players[card.owner].deck
-            candidates = [
-                candidate
-                for candidate in deck
-                if state._spec_of(candidate).is_character
-            ]
-            if candidates:
-                incoming = state.rng.choice(candidates)
-                location = card.location
-                state.players[card.owner].lanes[location].remove(eid)
-                card.zone = "deck"
-                card.location = None
-                deck.append(eid)
-                deck.remove(incoming)
-                incoming_card = state.cards[incoming]
-                incoming_card.zone = "board"
-                incoming_card.location = location
-                state.mark_card_resolved(incoming)
-                state.players[card.owner].lanes[location].append(incoming)
-                state.rng.shuffle(deck)
-                run_effects(
-                    state,
-                    incoming,
-                    "on_reveal",
-                    location=location,
-                    player=card.owner,
-                )
-        state.fire_trigger(
-            "after_card_resolved",
-            card=eid,
-            location=card.location,
-            player=card.owner,
-        )
-        _resolve_location_after_card_resolved(
-            state,
-            card=eid,
-            location=card.location,
-            player=card.owner,
-        )
-        _resolve_grapple_watch(state, eid)
+        resolve_card_now(state, eid)
 
     state.invalidate_power()
 
