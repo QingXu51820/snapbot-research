@@ -1,0 +1,50 @@
+{
+  "deck_id": "snapcomplete-fixed",
+  "snapshot_version": "ae34b162122f8054",
+  "ordering_pairs": [
+    {
+      "before": "Killmonger",
+      "after": "Demon",
+      "reason": "Play Killmonger before Demon in the same turn so the created Demon survives."
+    }
+  ],
+  "activation_requirements": {
+    "Fantomex": [
+      "discard",
+      "destroy"
+    ]
+  },
+  "discard_rules": {
+    "Blade": {
+      "position": "rightmost",
+      "preferred_targets": [
+        "Marrow"
+      ],
+      "trigger_cards": [
+        "WildChild",
+        "Fantomex"
+      ],
+      "allow_for_body": true
+    }
+  },
+  "placement_rules": {
+    "max_stack_advantage": 1,
+    "prefer_losing": true,
+    "preserve_card_choice": true,
+    "location_sensitive_cards": [
+      "Carnage",
+      "Rogue",
+      "ShadowKing",
+      "ZombieCaptainMarvel"
+    ]
+  },
+  "play_by_turn": {
+    "Fantomex": 5
+  },
+  "conditional_play": {
+    "ShadowKing": {
+      "min_reset_benefit": 2,
+      "reason": "Do not reset a location unless it removes enemy buffs or repairs allied Power loss."
+    }
+  }
+}

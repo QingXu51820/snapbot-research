@@ -1,0 +1,18 @@
+{
+  "name": "Generalist Starter",
+  "card_def_ids": [
+    "AntMan",
+    "Angela",
+    "Armor",
+    "Bishop",
+    "CaptainAmerica",
+    "Gamora",
+    "Hawkeye",
+    "Hulk",
+    "IronMan",
+    "MistyKnight",
+    "Punisher",
+    "SquirrelGirl"
+  ],
+  "model_id": "generalist-base-v2"
+}

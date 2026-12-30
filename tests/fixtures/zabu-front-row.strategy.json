@@ -1,0 +1,309 @@
+{
+  "deck_id": "zabu-front-row-v1",
+  "deck_code": "QW50UGxyTWdudDEwLEFydGhyUG5kcmduRixDcHRuQnJ0bkUsQ3NtY0doc3RSZHIxMCxEbTIwOTk4LERyRG02LERyeEF2dHJPZkxmMTAsRW5TYmhOckEsSXJuTGQ3LExuY2x0OCxNcmRyZDcsWmI0",
+  "snapshot_version": "2072a6b44b8bf9dd",
+  "description_language": "en",
+  "ordering_pairs": [
+    {
+      "before": "CaptainBritain",
+      "after": "ArthurPendragon",
+      "reason": "Captain Britain should turn on before large cards begin arriving."
+    },
+    {
+      "before": "CaptainBritain",
+      "after": "EnSabahNur",
+      "reason": "Captain Britain improves the 4-Cost front-row body and discounts another hand card."
+    },
+    {
+      "before": "CaptainBritain",
+      "after": "Doom2099",
+      "reason": "Doom 2099 receives Captain Britain's permanent buff."
+    },
+    {
+      "before": "CaptainBritain",
+      "after": "IronLad",
+      "reason": "Iron Lad receives the permanent buff and Captain Britain lowers a follow-up card."
+    },
+    {
+      "before": "CaptainBritain",
+      "after": "CosmicGhostRider",
+      "reason": "Cosmic Ghost Rider is another 4+ Cost body that triggers Captain Britain."
+    },
+    {
+      "before": "Warlock",
+      "after": "Jocasta",
+      "reason": "Jocasta has profitable work only when another Activate card, primarily Warlock, is in its lane."
+    }
+  ],
+  "priority_on_turns": {
+    "1": [
+      "Zabu"
+    ],
+    "2": [
+      "CaptainBritain"
+    ],
+    "3": [
+      "EnSabahNur"
+    ]
+  },
+  "combo_requirements": {
+    "Jocasta": {
+      "requires_any_in_play": [
+        "Warlock"
+      ]
+    }
+  },
+  "priority_cards": [
+    "Doom2099"
+  ],
+  "play_by_turn": {
+    "Zabu": 4,
+    "CaptainBritain": 4,
+    "EnSabahNur": 5,
+    "Jocasta": 6
+  },
+  "activation_rules": {
+    "Warlock": {
+      "min_unspent_energy": 1,
+      "min_hand": 1
+    },
+    "Jocasta": {
+      "same_lane_in_play": "Warlock"
+    }
+  },
+  "max_plays_when_in_play": {
+    "Doom2099": {
+      "max_plays": 1,
+      "through_turn": 6
+    }
+  },
+  "retreat_rules": {
+    "min_turn": 5,
+    "require_opponent_snap": true,
+    "losing_lanes": 2,
+    "deficit": 14
+  },
+  "snap_rules": {
+    "min_turn": 4,
+    "min_winning_lanes": 2,
+    "min_total_advantage": 0,
+    "force_min_turn": 5,
+    "force_min_winning_lanes": 2,
+    "force_min_total_advantage": 10
+  },
+  "play_selection": {
+    "maximize_energy": true,
+    "tie_break": "total_power"
+  },
+  "lane_occupancy_rules": {
+    "avoid_filling_before_turn": 6
+  },
+  "placement_rules": {
+    "max_stack_advantage": 1,
+    "prefer_losing": true,
+    "card_location_preferences": {
+      "EnSabahNur": [
+        "fewest_front_row_cards",
+        "fewest_cards",
+        "losing"
+      ],
+      "CosmicGhostRider": [
+        "enemy_front_text",
+        "enemy_front_cards",
+        "losing"
+      ],
+      "Jocasta": [
+        "same_lane_as:Warlock",
+        "fewest_cards"
+      ],
+      "ArthurPendragon": [
+        "fewest_cards",
+        "losing"
+      ]
+    }
+  },
+  "card_combo_rules": {
+    "Zabu": {
+      "role": "early cost enabler",
+      "combos": [
+        {
+          "with": [
+            "ArthurPendragon",
+            "EnSabahNur",
+            "Doom2099",
+            "IronLad"
+          ],
+          "plan": "Play Zabu before drawing and playing the discounted 4-Cost cards.",
+          "model_decision": "Placement has no direct effect on Zabu's discount."
+        }
+      ]
+    },
+    "CaptainBritain": {
+      "role": "permanent buff and hand-cost engine",
+      "combos": [
+        {
+          "with": [
+            "ArthurPendragon",
+            "EnSabahNur",
+            "Doom2099",
+            "IronLad",
+            "CosmicGhostRider"
+          ],
+          "plan": "Establish Captain Britain before a 4+ Cost play so the played card gains 1 Power and a random hand card loses 1 Cost.",
+          "model_decision": "Use the model's lane choice; Captain Britain's trigger is not lane-limited."
+        }
+      ]
+    },
+    "DraxAvatarOfLife": {
+      "role": "adaptive power and movement",
+      "combos": [
+        {
+          "with": [
+            "CaptainBritain",
+            "Excalibur"
+          ],
+          "plan": "Let Drax resolve at End of Turn against visible opposing Power; movement is engine-driven.",
+          "model_decision": "Prefer lanes where Drax can still become winning after its movement or where a high-Power reply is likely."
+        }
+      ]
+    },
+    "Warlock": {
+      "role": "unspent-energy cost reducer",
+      "combos": [
+        {
+          "with": [
+            "Jocasta"
+          ],
+          "plan": "Activate Warlock before spending the rest of the turn; Jocasta can trigger it again without consuming Warlock's Activate use.",
+          "model_decision": "Place Warlock for body; keep Jocasta in the same lane through the code prior."
+        }
+      ]
+    },
+    "ArthurPendragon": {
+      "role": "free ongoing aura body",
+      "combos": [
+        {
+          "with": [
+            "Excalibur",
+            "Doom2099",
+            "IronLad",
+            "EnSabahNur"
+          ],
+          "plan": "Arthur pulls Excalibur to its lane and Excalibur gives all 4+ Cost cards +2 Power.",
+          "model_decision": "Choose a lane with room for the extra token and future 4+ Cost cards."
+        }
+      ]
+    },
+    "EnSabahNur": {
+      "role": "front-row objective payoff",
+      "combos": [
+        {
+          "with": [
+            "Zabu",
+            "CaptainBritain",
+            "Doom2099",
+            "IronLad"
+          ],
+          "plan": "Build two front-row slots in every lane early; En Sabah Nur transforms into the 4/8 Apocalypse, Celestials' Chosen.",
+          "model_decision": "Land first plays across lanes and reserve each lane's first two slots for the front row."
+        }
+      ]
+    },
+    "Doom2099": {
+      "role": "exactly-one-card End of Turn engine",
+      "combos": [
+        {
+          "with": [
+            "DrDoom",
+            "DoomBot2099"
+          ],
+          "plan": "During setup turns, play exactly one card with Doom 2099 on board to create a DoomBot 2099 at End of Turn.",
+          "model_decision": "Spread DoomBots across lanes; on turn 6 the model may trade the extra token for two immediate cards."
+        }
+      ]
+    },
+    "Jocasta": {
+      "role": "Activate replay body",
+      "combos": [
+        {
+          "with": [
+            "Warlock"
+          ],
+          "plan": "Play Jocasta in Warlock's lane, then Activate Jocasta to trigger Warlock again without using Warlock's Activate.",
+          "model_decision": "The code fixes the partner lane; the model can still choose whether the body is worth developing."
+        }
+      ]
+    },
+    "IronLad": {
+      "role": "deck-top text copier",
+      "combos": [
+        {
+          "with": [
+            "Zabu",
+            "CaptainBritain",
+            "EnSabahNur",
+            "Doom2099"
+          ],
+          "plan": "Iron Lad turns into a flexible copy of the top card and still benefits from Zabu/Captain Britain/Excalibur.",
+          "model_decision": "Choose the lane that best fits the copied effect only when it is already visible; otherwise use the model's power allocation."
+        }
+      ]
+    },
+    "CosmicGhostRider": {
+      "role": "enemy front-row silence",
+      "combos": [
+        {
+          "with": [
+            "CaptainBritain",
+            "Excalibur"
+          ],
+          "plan": "Use Cosmic Ghost Rider on a lane with valuable text on enemy front-row cards.",
+          "model_decision": "Compare the silenced text value against the contested lane's Power gap."
+        }
+      ]
+    },
+    "DrDoom": {
+      "role": "cross-lane point distribution",
+      "combos": [
+        {
+          "with": [
+            "Doom2099",
+            "DoomBot2099",
+            "Excalibur"
+          ],
+          "plan": "Doctor Doom adds a 5-Power DoomBot to each other lane, while Doom 2099 auras add further Power.",
+          "model_decision": "Play where the extra bodies are not blocked and where the other lanes need points."
+        }
+      ]
+    },
+    "AntiPolarMagneto": {
+      "role": "free hand-card placement",
+      "combos": [
+        {
+          "with": [
+            "ArthurPendragon",
+            "EnSabahNur",
+            "Doom2099",
+            "IronLad"
+          ],
+          "plan": "Keep a 3- or 4-Cost card available so Anti-Polar Magneto can place one at each other lane.",
+          "model_decision": "Choose the anchor lane after accounting for the hand cards that will populate the other two lanes."
+        }
+      ]
+    }
+  },
+  "combo_notes": [
+    "Zabu is the turn-1 setup card; all four 4-Cost cards in the deck become cheaper when drawn from the discounted deck.",
+    "Captain Britain turns later 4+ Cost plays into permanent Power plus a random hand discount.",
+    "Drax, Avatar Of Life uses the opponent's visible played Power and its own movement; do not treat movement as a player choice.",
+    "Warlock converts unspent Energy into hand cost reductions and should be activated before spending the remainder of the turn.",
+    "Jocasta is a Warlock replay card: play them together and Activate Jocasta without consuming Warlock's Activate.",
+    "Arthur Pendragon adds free Excalibur, which grants all 4+ Cost cards +2 Power.",
+    "En Sabah Nur is the front-row objective: two front-row cards at each lane transforms it into Apocalypse, Celestials' Chosen.",
+    "Doom 2099 wants exactly one played card at End of Turn during setup; its DoomBots and Doctor Doom share a Power aura.",
+    "Iron Lad is intentionally flexible because its copied text depends on the current top deck card.",
+    "Cosmic Ghost Rider targets enemy front-row text; its lane is selected from the visible enemy board.",
+    "Doctor Doom and Anti-Polar Magneto distribute bodies to the other lanes, making lane-balance decisions especially important on turn 6.",
+    "Zabu, Captain Britain, Arthur/Excalibur and the Doom family overlap; this deck can generate more Power than a simple per-card sum suggests."
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "name": "Venus Kitty Quickdraw",
+  "card_def_ids": [
+    "AdamWarlock",
+    "AmericaChavez",
+    "ElsaBloodstone",
+    "JaneFosterFracturedFrontier",
+    "KittyPryde",
+    "MarvelBoy",
+    "Nebula",
+    "NicoMinoru",
+    "Nightcrawler",
+    "SpiderHam",
+    "ThanosFracturedFrontier",
+    "Venus"
+  ],
+  "deck_code": "QWRtV3JsY2tCLEFtcmNDaHZ6RCxFbHNCbGRzdG5FLEpuRnN0ckZyY3RyZEZybnRyMUIsS3R0UHJkQSxNcnZsQjksTmJsNixOY01uckEsTmdodGNyd2xyQyxTcGRySG05LFRobnNGcmN0cmRGcm50cjE3LFZuczU=",
+  "source": "user-provided-deck-code",
+  "snapshot_version": "97d6a9b1c7826a4a",
+  "mode": "ai-test",
+  "period": "current",
+  "model_id": "venus-kitty-prior-v2",
+  "base_model": "runs/models/venus-kitty-prior-v1/best.pt"
+}

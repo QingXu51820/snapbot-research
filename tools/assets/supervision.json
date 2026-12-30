@@ -1,0 +1,39 @@
+{
+  "minimum_eval_points": 2,
+  "window": 3,
+  "rollback": {
+    "win_rate_drop": 0.15,
+    "mean_cubes_drop": 0.75,
+    "minimum_eval_matches": 20
+  },
+  "stagnation": {
+    "win_rate_band": 0.05,
+    "mean_cubes_band": 0.25,
+    "learning_rate_scale": 0.5,
+    "matches_scale": 1.5,
+    "eval_matches_scale": 2.0
+  },
+  "entropy_collapse": {
+    "baseline_ratio": 0.35,
+    "exploration_add": 0.05
+  },
+  "value_loss_spike": {
+    "baseline_ratio": 3.0
+  },
+  "acceptance": {
+    "win_rate": 0.5,
+    "mean_cubes": 0.0,
+    "minimum_eval_matches": 100
+  },
+  "bounds": {
+    "learning_rate_min": 1e-6,
+    "learning_rate_max": 0.001,
+    "learning_rate_scale_min": 0.25,
+    "learning_rate_scale_max": 2.0,
+    "matches_min": 8,
+    "matches_max": 256,
+    "exploration_max": 0.3,
+    "eval_matches_min": 20,
+    "eval_matches_max": 400
+  }
+}
